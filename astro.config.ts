@@ -7,7 +7,7 @@ import { tableScroll } from "@cloudflare/nimbus-docs/markdown";
 
 const nimbusConfig = defineNimbusConfig({
   // 站点正式上线时改成真实域名（末尾不带斜杠）。
-  site: "https://netbird-cn.pages.dev",
+  site: "https://netbird.ndjp.net",
   title: "NetBird 中文文档",
   description: "NetBird 中文指南：无需配置的点对点私有网络与集中式访问控制。",
   locale: "zh-CN",
