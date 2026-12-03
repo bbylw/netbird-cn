@@ -10,17 +10,17 @@ NetBird 云版为托管服务提供商（MSP）和托管安全服务提供商（
 MSP 账户是标准的 NetBird 账户，额外带有"租户"部分，用于管理客户网络。有了 MSP 账户，您还可以像使用普通 NetBird 账户一样管理自己的内部网络。
 
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/tenants.png" alt="租户" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/tenants.png" alt="租户" className="imagewrapper-big"/>
 </p>
 
 MSP 门户旨在帮助您高效管理多个租户网络，在租户与 MSP 账户之间切换时提供无缝体验。您无需在不同账户之间反复登录退出，也不必使用特定于客户的不便 URL。
 
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-switch.png" alt="租户切换" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/tenant-switch.png" alt="租户切换" className="imagewrapper"/>
 </p>
 
 <Note>
-    希望自动化租户操作？您可以通过 API 驱动 MSP 账户下每个租户的安装密钥、网络、用户等 —— 请参阅 [MSP API 访问](/api/guides/msp-api-access)。
+    希望自动化租户操作？您可以通过 API 驱动 MSP 账户下每个租户的安装密钥、网络、用户等 —— 请参阅 [MSP API 访问](/ipa/guides/msp-api-access)。
 </Note>
 
 ## 如何申请 MSP 账户？
@@ -43,12 +43,12 @@ MSP 门户旨在帮助您高效管理多个租户网络，在租户与 MSP 账�
 
 1. 提供租户的名称和域名：
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-name-domain.png" alt="添加新租户名称和域名" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-name-domain.png" alt="添加新租户名称和域名" className="imagewrapper"/>
 </p>
 
 2. 通过选择您账户中的用户组以及切换至租户时适用的[用户角色](/manage/team/user-roles)，定义谁可以访问该租户账户。只有来自所选组的用户才能切换到并管理该租户账户。
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-permissions.png" alt="添加新租户权限" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-permissions.png" alt="添加新租户权限" className="imagewrapper"/>
 </p>
 <Note>
     如果用户属于多个具有不同角色的组，则适用最高权限的角色。
@@ -60,7 +60,7 @@ MSP 门户旨在帮助您高效管理多个租户网络，在租户与 MSP 账�
 
 3. 为确保您拥有管理租户的权限，需要向租户域名添加一条 TXT DNS 记录来验证域名所有权：
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-verify-domain.png" alt="添加新租户域名验证" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-verify-domain.png" alt="添加新租户域名验证" className="imagewrapper"/>
 </p>
 
 4. 域名验证完成后，为租户选择套餐。每个租户可以订阅 [Team 或 Business 套餐](https://netbird.io/pricing)。
@@ -72,12 +72,12 @@ MSP 门户旨在帮助您高效管理多个租户网络，在租户与 MSP 账�
 
 1. 如果账户已存在，请按下 "Request Access" 按钮：
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-already-exists.png" alt="租户已存在" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/tenant-already-exists.png" alt="租户已存在" className="imagewrapper"/>
 </p>
 
 2. 请账户所有者登录控制台并按下 "Grant Access"
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-grant-or-deny.png" alt="租户授予或拒绝" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/tenant-grant-or-deny.png" alt="租户授予或拒绝" className="imagewrapper"/>
 </p>
 
 <Note>
@@ -101,7 +101,7 @@ MSP 门户旨在帮助您高效管理多个租户网络，在租户与 MSP 账�
 请注意，您的用户不会出现在租户账户的"用户"部分，因为用户管理是通过 MSP 账户处理的。不过，您的用户会在审计日志中可见，标记为"外部"。
 
 <p>
-    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-audit-log.png" alt="审计日志" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/for-partners/msp-portal/tenant-audit-log.png" alt="审计日志" className="imagewrapper-big"/>
 </p>
 
 ## 租户用量、账单与订阅管理
@@ -111,7 +111,7 @@ MSP 门户旨在帮助您高效管理多个租户网络，在租户与 MSP 账�
 （详情请参阅 [NetBird 套餐](/manage/settings/plans-and-billing#net-bird-plans)）。
 
 用量数据每天刷新一次，反映账期末将计入账单的用户和对等节点数量。
-您可以从"租户"概览页面将用量数据导出为 CSV 或 PDF，也可以通过 [API](/api/guides/msp-api-access) 以编程方式获取。
+您可以从"租户"概览页面将用量数据导出为 CSV 或 PDF，也可以通过 [API](/ipa/guides/msp-api-access) 以编程方式获取。
 
 您添加的每个租户都作为 MSP 账户下的一项独立 Stripe 订阅处理。当您进入"套餐与账单"部分的管理套餐时，会看到订阅列表 —— 每个租户一项。
 

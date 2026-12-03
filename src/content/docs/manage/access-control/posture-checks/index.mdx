@@ -10,7 +10,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 <YouTube videoId="nk7XM8oi-4Y" title="理解态势检查" />
 
-该功能还允许网络级别的限制，使你能**允许或阻止特定的对等节点网络范围**。此外，你可以基于连接设备的操作系统设置约束，**确保只有获批的操作系统版本才能获得访问**。为了实现更细粒度的控制，态势检查可以检查对等节点设备上运行的进程，**根据特定应用程序或服务的存在允许或拒绝访问**。最后，可以要求设备**持有由你自己的证书颁发机构颁发的证书**并证明它仍持有私钥，这将访问权限绑定到你颁发的凭据，而不是设备仅仅报告的任何内容。
+该功能还允许网络级别的限制，使你能**允许或阻止特定的对等节点网络范围<strong>。此外，你可以基于连接设备的操作系统设置约束，</strong>确保只有获批的操作系统版本才能获得访问<strong>。为了实现更细粒度的控制，态势检查可以检查对等节点设备上运行的进程，</strong>根据特定应用程序或服务的存在允许或拒绝访问**。最后，可以要求设备**持有由你自己的证书颁发机构颁发的证书**并证明它仍持有私钥，这将访问权限绑定到你颁发的凭据，而不是设备仅仅报告的任何内容。
 
 通过利用这些多样化的检查能力，NetBird 使你能够为网络创建强大且精细调整的安全态势，显著降低未经授权访问和潜在安全漏洞的风险。
 
@@ -20,30 +20,30 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 登录到 NetBird 控制台，在左侧菜单中导航到 `Networking`（网络）> `Access Control`（访问控制）> `Posture Checks`（态势检查）。点击 `Create Posture Check`（创建态势检查）或编辑现有检查。
 
-![NetBird 态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-01.png)
+![NetBird 态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-01.png)
 
 将打开一个弹出窗口，包含两个选项卡：`Checks`（检查）和 `Name & Description`（名称和描述）。
 
-![创建态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-02.png)
+![创建态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-02.png)
 
 在这里，你可以基于以下几个方面使用态势检查管理访问：
 
 ### NetBird 客户端版本
 限制只有特定 NetBird 客户端版本的对等节点才能访问，从而确保连接到网络的所有设备都使用最新、安全的客户端软件。
 
-![NetBird 客户端版本态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-03.png)
+![NetBird 客户端版本态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-03.png)
 
 ### 国家和地区
 根据地理位置限制网络访问，帮助遵守数据法规或限制来自高风险地区的访问。请注意，此检查有两个可用选项卡：`Allow`（允许，绿色）和 `Block`（阻止，红色），便于设置你偏好的访问规则。
 
-![国家和地区态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-04.png)
+![国家和地区态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-04.png)
 <Note>
     在网络设置中允许来自特定位置的访问时，所有其他位置都会自动被阻止。相反，阻止某些位置意味着仅阻止这些位置，而其他所有位置的访问仍然开放。
 </Note>
 #### 对等节点网络范围
 此态势检查使你通过指定哪些 IP 范围可以连接到网络来精确控制网络访问。你可以创建仅允许来自获批位置（如办公室网络或受信任的远程办公设置）连接的策略。此外，你可以与基于地理位置的态势检查配合阻止高风险 IP 范围，以增强安全性。这种精细控制通过限制对已知、受信任来源的访问并阻止来自潜在危险或未经授权 IP 地址的连接，帮助创建更安全的网络环境。
 
-![对等节点网络范围态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-05.png)
+![对等节点网络范围态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-05.png)
 
 该检查根据两个地址信息来源评估对等节点：
 
@@ -65,7 +65,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 ### 操作系统
 根据连接设备的操作系统限制访问，确保只有获批且可能更安全的操作系统才能连接。
 
-![操作系统态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-06.png)
+![操作系统态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-06.png)
 <Note>
     操作系统检查需要 NetBird [0.26.0](https://github.com/netbirdio/netbird/releases) 或更高版本。
 </Note>
@@ -88,12 +88,12 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 此外，这种基于进程的态势检查使你能够根据不同的用户组或网络段的独特安全需求为其创建特定策略。与 NetBird 中的其他态势检查配合使用时，此设置提供了一种全面且用户友好的网络安全方法。
 
-![进程态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-07.png)
+![进程态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-07.png)
 
 ### 证书
 限制只有持有由你自己的证书颁发机构颁发的证书的对等节点才能访问。与大多数其他检查不同，此项不能通过设备报告的某些内容来满足：对等节点必须提供一张可链接到你在此处粘贴的某个 CA 的证书，并用该证书的私钥对来自管理服务器的挑战进行签名。复制到另一台机器但没有密钥的证书不会通过，密钥被移除或证书过期会在 4 小时内导致检查失败。
 
-![证书态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-certificate.png)
+![证书态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-certificate.png)
 
 客户端会在操作系统保存证书的位置查找证书：Windows 上的计算机和用户存储、macOS 上的系统和登录钥匙串，以及 Linux 上的 PEM 文件目录或 PKCS#11 令牌（包括保存在 TPM 中的密钥）。使用哪个存储、如何在每个平台上放置证书以及如何验证结果，请参见[要求设备证书](/manage/access-control/posture-checks/device-certificates)。
 
@@ -104,11 +104,11 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 ## 名称和描述
 启用所需的态势检查后，进入 `Name & Description`（名称和描述）选项卡。在此为新建的态势检查输入一个描述性名称并保存。
 
-![为态势检查命名](/docs-static/img/manage/access-control/posture-checks/posture-checks-08.png)
+![为态势检查命名](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-08.png)
 
 你会注意到态势检查名称左侧有一个灰点，表示它处于非活动状态。要激活态势检查，需要将其链接到访问控制策略。
 
-![新态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-09.png)
+![新态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-09.png)
 
 ## 将态势检查应用于访问控制策略
 
@@ -120,15 +120,15 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 请注意，你可以根据需要向单条策略添加多个态势检查，以实现全面的安全性。
 
-![向访问控制策略添加态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-10.png)
+![向访问控制策略添加态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-10.png)
 
 添加态势检查后，它将出现在 `POSTURE CHECKS`（态势检查）列中。为便于管理，你可以点击它来编辑访问控制策略，从而根据需要添加或移除态势检查。
 
-![访问控制策略控制台](/docs-static/img/manage/access-control/posture-checks/posture-checks-11.png)
+![访问控制策略控制台](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-11.png)
 
 如果重新访问 `Posture Checks`（态势检查）控制台，你会注意到最近配置的态势检查旁边有一个绿点。这种颜色变化表示该态势检查现已激活并集成到你的网络安全框架中，正在积极为系统保护做贡献。
 
-![态势检查控制台](/docs-static/img/manage/access-control/posture-checks/posture-checks-12.png)
+![态势检查控制台](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-12.png)
 
 按照这些步骤，你可以有效地实施和管理 NetBird 的态势检查，显著增强网络的安全态势。
 
@@ -183,5 +183,5 @@ NetBird iOS 和 Android 应用不收集证书证明，因此移动对等节点�
 
 - 请务必[在 GitHub 上为我们加星](https://github.com/netbirdio/netbird)
 - 在 [X](https://x.com/netbird) 上关注我们
-- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url)或 [Discord 服务器](https://docs.netbird.io/discord-url)
 - 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

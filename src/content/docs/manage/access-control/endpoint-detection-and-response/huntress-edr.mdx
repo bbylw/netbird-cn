@@ -43,25 +43,25 @@ NetBird 与 Huntress 的集成通过确保只有满足你定义的安全标准�
 - 导航到 NetBird 控制台中的[集成 &raquo; EDR](https://app.netbird.io/integrations?tab=edr) 选项卡
 - 点击 **Connect Huntress**（连接 Huntress）以启动配置向导
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/getting-started.png" alt="Huntress 集成入门" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/getting-started.png" alt="Huntress 集成入门" className="imagewrapper-big"/>
 </p>
 - 点击 **Get Started**（开始使用）按钮以启动集成流程
 - 输入你在上一步创建的 API 密钥和机密，并点击 **Continue**（继续）以验证连接
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/api-config.png" alt="Huntress API 配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/api-config.png" alt="Huntress API 配置" className="imagewrapper-big"/>
 </p>
 
 - 选择要应用该集成的**组**并点击 **Connect**（连接）
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/group-config.png" alt="Huntress 组配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/group-config.png" alt="Huntress 组配置" className="imagewrapper-big"/>
 </p>
 
 
 <Note>
     EDR 检查仅应用于所选组中的对等节点，并要求 Huntress 代理正在运行。
-    你也可以使用[从身份提供者（IdP）同步](/how-to/idp-sync)的组。
+    你也可以使用[从身份提供者（IdP）同步](/manage/team/idp-sync/)的组。
 </Note>
 
 - 配置设备访问你的网络必须满足的合规条件。这些安全要求确保只有健康、配置正确的设备才能连接。选择与组织安全策略一致的条件：
@@ -70,14 +70,14 @@ NetBird 与 Huntress 的集成通过确保只有满足你定义的安全标准�
   - **Firewall**（防火墙）：要求防火墙处于活动状态且所有必需的配置文件都已启用。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/compliance-config.png" alt="edr-集成" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/compliance-config.png" alt="edr-集成" className="imagewrapper-big"/>
 </p>
 
 
 - 配置 **Huntress 同步窗口**（默认和最小值为 24 小时）。此设置决定了 NetBird 根据设备在 Huntress 中的近期活动来考虑哪些设备可获得网络访问权限。只有在该时间窗口内处于活跃状态并向 Huntress 报告的设备才会被同步。这些设备随后还必须满足所配置的合规条件才能获得网络访问权限。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/sync-config.png" alt="edr-集成" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/sync-config.png" alt="edr-集成" className="imagewrapper-big"/>
 </p>
 
 - 可选。开启**宽限期**，以便在设备长时间离线后重新上线时，保持对等节点连接一段时间，让设备重新向 Huntress 签到。参见[针对近期未签到设备的宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)。
@@ -88,7 +88,7 @@ NetBird 与 Huntress 的集成通过确保只有满足你定义的安全标准�
   未安装 Huntress 代理或不满足合规要求的对等节点将在对等节点列表中显示 `Approval required`（需要批准）标记，并且在安装代理并满足所有指定安全要求之前无法访问网络。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
 </p>
 
 

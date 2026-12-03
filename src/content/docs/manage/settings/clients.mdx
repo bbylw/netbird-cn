@@ -11,7 +11,7 @@ export const description =
 **[设置](https://app.netbird.io/settings)** 下的 `客户端` 标签页包含控制 NetBird 客户端行为的账户级设置。更改这些设置需要具有更新设置权限的角色，例如 `所有者` 或 `管理员`。对设置只有只读权限的角色可以查看该标签页，但控件是禁用的。
 
 <p>
-    <img src="/docs-static/img/manage/settings/client-settings-tab.png" alt="客户端设置标签页，显示自动更新、从命令行暴露服务和惰性连接" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/settings/client-settings-tab.png" alt="客户端设置标签页，显示自动更新、从命令行暴露服务和惰性连接" className="imagewrapper-big"/>
 </p>
 
 ## 自动更新
@@ -41,7 +41,7 @@ NetBird 不必维持始终开启的连接，而是可以根据活动或信令按
 后缀让每个对等节点拥有自己的 DNS 名称，但也掩盖了两台机器共享同一主机名的事实。如果你希望此类注册明确失败，请在[设置](https://app.netbird.io/settings)的 `客户端` 标签页中，启用 `唯一对等节点主机名` 下的 `拒绝主机名冲突` 开关。该设置适用于整个账户，默认关闭。
 
 <p>
-    <img src="/docs-static/img/manage/settings/unique-peer-hostnames.png" alt="客户端设置标签页的唯一对等节点主机名部分，拒绝主机名冲突开关处于关闭状态" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/settings/unique-peer-hostnames.png" alt="客户端设置标签页的唯一对等节点主机名部分，拒绝主机名冲突开关处于关闭状态" className="imagewrapper"/>
 </p>
 
 无论开关是开还是关，当两个主机名产生相同的 DNS 名称时就会发生冲突。为了构建 DNS 名称，NetBird 取主机名第一个点之前的部分，转为小写，将每一段在 DNS 中无效的字符替换为单个 `-`（非 ASCII 字符会先转换为 punycode），然后保留结果的前 59 个字符，因此仅在该点之后才有差异的主机名会得到相同 DNS 名称并发生冲突。所以 `Laptop` 和 `laptop` 冲突，`my_laptop` 和 `my-laptop` 冲突，`web.prod` 和 `web.staging` 也冲突，因为它们都变成 `web`。

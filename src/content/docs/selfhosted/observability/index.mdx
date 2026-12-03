@@ -54,9 +54,9 @@ curl http://localhost:9090/metrics
 NetBird 服务使用 OpenTelemetry 工具名称注册指标（以点作为分隔符，例如 `management.grpc.sync.request.counter`）。Prometheus 导出器在输出时会重写它们：
 
 - 点变为下划线：`management.grpc.sync.request.counter` → `management_grpc_sync_request_counter`。
-- **计数器（Counters）**会添加 `_total` 后缀，除非工具名称已经以 `_total` 结尾。因此 `management.grpc.sync.request.counter` → `management_grpc_sync_request_counter_total`，而 `registrations_total` 保持为 `registrations_total`。
+- <strong>计数器（Counters）</strong>会添加 `_total` 后缀，除非工具名称已经以 `_total` 结尾。因此 `management.grpc.sync.request.counter` → `management_grpc_sync_request_counter_total`，而 `registrations_total` 保持为 `registrations_total`。
 - **UpDownCounters** 和 **ObservableGauges** 会以 Prometheus `gauge` 类型发出。名称不变（例如 `proxy_domains_count`、`relay_peers_active`）。
-- **直方图（Histograms）**会展开为三个序列 —— `<name>_bucket`、`<name>_sum`、`<name>_count`。当工具注册时带有单位（`milliseconds`、`microseconds`、`bytes` 等）时，除非名称已以该单位结尾，否则该单位会附加到基本名称上。因此，单位为 `milliseconds` 的 `proxy.peer.add.duration.ms` 会变为 `proxy_peer_add_duration_ms_milliseconds_bucket`，而未注册单位的 `relay_peer_authentication_time_milliseconds` 则保持为 `relay_peer_authentication_time_milliseconds_bucket`。
+- <strong>直方图（Histograms）</strong>会展开为三个序列 —— `<name>_bucket`、`<name>_sum`、`<name>_count`。当工具注册时带有单位（`milliseconds`、`microseconds`、`bytes` 等）时，除非名称已以该单位结尾，否则该单位会附加到基本名称上。因此，单位为 `milliseconds` 的 `proxy.peer.add.duration.ms` 会变为 `proxy_peer_add_duration_ms_milliseconds_bucket`，而未注册单位的 `relay_peer_authentication_time_milliseconds` 则保持为 `relay_peer_authentication_time_milliseconds_bucket`。
 
 服务前缀已内置在 OTel 工具名称本身中：
 

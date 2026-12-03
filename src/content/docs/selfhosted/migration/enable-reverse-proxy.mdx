@@ -18,7 +18,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 NetBird 代理容器自行管理其 TLS 证书（通过 Let's Encrypt 或静态文件）。这意味着位于其前面的反向代理**不得终止 TLS** —— 它需要将原始 TLS 连接原封不动地透传到代理容器。
 
-此功能称为 **TLS 透传**，在常见的反向代理中，**只有 Traefik 通过其 TCP 路由器支持该功能**。其他反向代理（Nginx、Caddy、Nginx Proxy Manager）会自行终止 TLS，无法转发原始加密连接，从而破坏代理的证书管理。
+此功能称为 **TLS 透传<strong>，在常见的反向代理中，</strong>只有 Traefik 通过其 TCP 路由器支持该功能**。其他反向代理（Nginx、Caddy、Nginx Proxy Manager）会自行终止 TLS，无法转发原始加密连接，从而破坏代理的证书管理。
 
 如果你当前的部署使用了 Traefik 以外的反向代理，则需要在启用此功能前进行切换。相关说明请参阅[切换到 Traefik](/selfhosted/external-reverse-proxy#traefik)。
 
@@ -527,7 +527,7 @@ netbird-proxy  | INFO proxy/internal/crowdsec/bouncer.go:187: CrowdSec bouncer s
 
 bouncer 每 10 秒重新轮询一次 LAPI。你可以在 CrowdSec 端使用 `cscli bouncers list` 确认，该命令会显示 `netbird-proxy` 最近的 **Last API pull** 时间。
 
-![CrowdSec IP 信誉概览](/docs-static/img/selfhosted/maintenance/crowdsec-overview.png)
+![CrowdSec IP 信誉概览](https://docs.netbird.io/docs-static/img/selfhosted/maintenance/crowdsec-overview.png)
 
 <Warning>
 在 **enforce** 模式下，如果 bouncer 尚未完成与 LAPI 的初始同步，则到该服务的所有连接都将被拒绝。这是设计使然（失败即关闭）。如果你希望在初始部署期间避免这种情况，请先从 **observe** 模式开始。

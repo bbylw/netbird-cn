@@ -120,7 +120,7 @@ NetBird 使用三种 MDM 能力，不添加自己的代理：应用部署、托�
 **Windows**：导入的管理模板配置文件。
 
 1. 每个租户导入一次 `netbird.admx` 和 `netbird.adml`：**设备 → 管理设备 → 配置 → 导入 ADMX → 导入**。
-2. 创建配置文件：**设备 → 管理设备 → 配置 → 创建 → 新建策略**，平台选择 **Windows 10 及更高版本**，配置文件类型选择**模板 → 导入的管理模板（预览）**。命名为 `NetBird: user laptops`。
+2. 创建配置文件：**设备 → 管理设备 → 配置 → 创建 → 新建策略**，平台选择 **Windows 10 及更高版本**，配置文件类型选择<strong>模板 → 导入的管理模板（预览）</strong>。命名为 `NetBird: user laptops`。
 3. 在**NetBird**下，将**管理 URL**设为**已启用**并填入你的 URL，将**禁用更新设置**、**禁用配置文件**和**禁用服务器路由**设为**已启用**。其余全部保持**未配置**：**已禁用**会将设置固定为 `false`。
 4. 将配置文件分配给 `NetBird Pilot` 设备组。
 
@@ -157,12 +157,12 @@ NetBird 使用三种 MDM 能力，不添加自己的代理：应用部署、托�
 4. 将其作为**必需**分配给 `NetBird Pilot` 设备组。
 
 <p>
-    <img src="/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-07.png" alt="NetBird MSI 的 Intune 添加应用界面，显示应用安装上下文、忽略应用版本以及空的命令行参数字段" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-07.png" alt="NetBird MSI 的 Intune 添加应用界面，显示应用安装上下文、忽略应用版本以及空的命令行参数字段" className="imagewrapper-big"/>
 </p>
 
 **macOS**：将 PKG 作为 macOS 应用。
 
-1. **应用 → macOS → 创建**，应用类型选择 **macOS 应用（PKG）**，上传 PKG。Apple Silicon 和 Intel Mac 需要不同的包：分别添加为各自的应用，并各自分配给只包含相应类型 Mac 的组。
+1. **应用 → macOS → 创建**，应用类型选择 <strong>macOS 应用（PKG）</strong>，上传 PKG。Apple Silicon 和 Intel Mac 需要不同的包：分别添加为各自的应用，并各自分配给只包含相应类型 Mac 的组。
 2. Bundle ID 为 `io.netbird.client`。按[第 5 步](#step-5-pick-one-owner-for-updates)所示设置**忽略应用版本**。
 3. 将其作为**必需**分配给 `NetBird Pilot` 设备组。
 
@@ -178,7 +178,7 @@ Intune 安装 NetBird 并启动其服务。设备在用户登录前不会加入�
 由于策略固定了服务器，应用会跳过服务器询问。用户点击**连接**，在浏览器中用 Entra ID 账户登录，即完成连接。新对等节点会出现在 NetBird 控制台中该用户名下，并在启用组同步时进入该用户的组。
 
 <p>
-    <img src="/docs-static/img/client/desktop-app/default-view.png" alt="用户登录后显示已连接状态的 NetBird 桌面应用" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/client/desktop-app/default-view.png" alt="用户登录后显示已连接状态的 NetBird 桌面应用" className="imagewrapper"/>
 </p>
 
 一条简短消息就够了：
@@ -222,7 +222,7 @@ Intune 安装 NetBird 并启动其服务。设备在用户登录前不会加入�
 
 3. **在 macOS 设备上**，同样运行 `netbird debug config` 和 `netbird status`。[macOS 页面](/manage/peers/mdm-deployment/macos-mdm-policy)展示如何检查配置文件本身。
 4. **在 NetBird 控制台中**，每台试点设备都出现在**对等节点**下，带有其用户名和组。
-5. **作为用户**，打开应用：**网络**、**安全**、**SSH**、**高级**和**配置文件**设置选项卡已消失，而**连接**仍然可用。
+5. **作为用户<strong>，打开应用：</strong>网络**、**安全**、**SSH**、**高级**和**配置文件**设置选项卡已消失，而**连接**仍然可用。
 
 试点确认无误后，将 `NetBird Laptops` 组添加到两个应用和两个配置文件的分配中。设备会在下次 Intune 签入时获取。如果出现问题，请参阅[验证强制效果](/client/mdm-integration#verifying-enforcement)和[故障排查](/client/mdm-integration#troubleshooting)。
 
@@ -233,13 +233,13 @@ Intune 安装 NetBird 并启动其服务。设备在用户登录前不会加入�
 在 NetBird 控制台的**集成 → EDR**下连接 Intune，并选择检查适用的组，例如从 Entra ID 为员工同步的组。该集成覆盖 Windows 和 macOS，并适用于 NetBird 云版商业套餐以及持有[企业许可证](/selfhosted/enterprise)的自托管部署。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/groups.png" alt="连接 NetBird 与 Intune 对话框，选择 Intune 检查适用的组" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/groups.png" alt="连接 NetBird 与 Intune 对话框，选择 Intune 检查适用的组" className="imagewrapper-big"/>
 </p>
 
 未通过检查的设备会在对等节点列表中显示**需要批准**，直到 Intune 将其报告为受管且合规：
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="NetBird 对等节点列表中某个对等节点标记为需要批准" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="NetBird 对等节点列表中某个对等节点标记为需要批准" className="imagewrapper-big"/>
 </p>
 
 ## 推出检查清单

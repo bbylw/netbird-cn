@@ -673,7 +673,7 @@ netbird ssh -R 8080:localhost:3000 user@100.119.230.104
   ```
 
 <p>
-    <img src="/docs-static/img/manage/peers/ssh/ssh-dashboard.png" alt="netbird ssh 控制台" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/ssh/ssh-dashboard.png" alt="netbird ssh 控制台" className="imagewrapper-big" />
 </p>
 
 
@@ -1068,14 +1068,14 @@ Final disposition: ALLOWED
 
 各阶段按顺序如下：
 
-1. **Received（接收）**：进入过滤器时的原始数据包。
-2. **Inbound Port DNAT（入站端口 DNAT）**：端口级目标 NAT（例如 SSH 端口 22 被重写为 NetBird SSH 服务器监听的 22022）。
-3. **Inbound 1:1 NAT（入站 1:1 NAT）**：如果为此对等节点配置了 1:1 NAT，则进行完整地址重写。
-4. **Connection Tracking（连接跟踪）**：检查此数据包是否属于已建立的连接。如果是，则立即允许并跳过后续阶段。
-5. **Routing（路由）**：确定数据包是发往本地还是需要转发到其他网络。
-6. **Peer ACL / Route ACL（对等节点 ACL / 路由 ACL）**：评估您策略中的访问控制规则。输出包含策略 ID 以便于调试。
-7. **Forwarding（转发）**（仅路由数据包）：显示哪个路由处理器将转发该数据包。
-8. **Completed（完成）**：最终结果。
+1. <strong>Received（接收）</strong>：进入过滤器时的原始数据包。
+2. <strong>Inbound Port DNAT（入站端口 DNAT）</strong>：端口级目标 NAT（例如 SSH 端口 22 被重写为 NetBird SSH 服务器监听的 22022）。
+3. <strong>Inbound 1:1 NAT（入站 1:1 NAT）</strong>：如果为此对等节点配置了 1:1 NAT，则进行完整地址重写。
+4. <strong>Connection Tracking（连接跟踪）</strong>：检查此数据包是否属于已建立的连接。如果是，则立即允许并跳过后续阶段。
+5. <strong>Routing（路由）</strong>：确定数据包是发往本地还是需要转发到其他网络。
+6. <strong>Peer ACL / Route ACL（对等节点 ACL / 路由 ACL）</strong>：评估您策略中的访问控制规则。输出包含策略 ID 以便于调试。
+7. <strong>Forwarding（转发）</strong>（仅路由数据包）：显示哪个路由处理器将转发该数据包。
+8. <strong>Completed（完成）</strong>：最终结果。
 
 以下是一个被拒绝的数据包（没有匹配的 ACL 规则）：
 

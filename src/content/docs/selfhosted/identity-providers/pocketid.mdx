@@ -28,7 +28,7 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
 4. 点击 **Add** 创建新客户端
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/1_add-oidc-client-pocketid.png" alt="添加 OIDC 客户端" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/1_add-oidc-client-pocketid.png" alt="添加 OIDC 客户端" className="imagewrapper-big"/>
 </p>
 
 5. 填写表单：
@@ -38,13 +38,13 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
 6. 点击 **Save**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/2_save-oidc-client-pocketid.png" alt="保存 OIDC 客户端" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/2_save-oidc-client-pocketid.png" alt="保存 OIDC 客户端" className="imagewrapper-big"/>
 </p>
 
 7. 记下 **Client ID** 和 **Client Secret**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/3_note-client-id-pocketid.png" alt="记下客户端 ID" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/3_note-client-id-pocketid.png" alt="记下客户端 ID" className="imagewrapper-big"/>
 </p>
 
 ### 第 2 步：在 NetBird 中添加身份提供者
@@ -63,13 +63,13 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
 | Issuer | `https://pocketid.example.com` |
 
 <Note>
-**重要：**请确保在 PocketID 的 Issuer URL 后不要添加尾部斜杠“/”。这一点与某些其他提供者不同。
+<strong>重要：</strong>请确保在 PocketID 的 Issuer URL 后不要添加尾部斜杠“/”。这一点与某些其他提供者不同。
 </Note>
 
 5. 点击 **Save**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/4_netbird-config-pocketid.png" alt="NetBird 配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/4_netbird-config-pocketid.png" alt="NetBird 配置" className="imagewrapper-big"/>
 </p>
 
 ### 第 3 步：配置重定向 URI
@@ -77,7 +77,7 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
 保存后，NetBird 会显示**重定向 URL**。复制此 URL 并将其添加到你的 PocketID 客户端：
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/5_copy-redirect-netbird-pocketid.png" alt="从 NetBird 复制重定向 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/5_copy-redirect-netbird-pocketid.png" alt="从 NetBird 复制重定向 URL" className="imagewrapper-big"/>
 </p>
 
 1. 返回 PocketID 控制台 → **OIDC Clients**
@@ -86,7 +86,7 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
    - *（可选）* 在**注销回调 URL** 中，添加 `https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird 控制台域名），以便注销后干净地重定向回 NetBird
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/6_add-callback-url-pocketid.png" alt="添加回调 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/6_add-callback-url-pocketid.png" alt="添加回调 URL" className="imagewrapper-big"/>
 </p>
 
 4. 点击 **Save**
@@ -100,7 +100,7 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
 4. 点击 **Save**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/7_add-user-group-pocketid.png" alt="添加用户组" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/7_add-user-group-pocketid.png" alt="添加用户组" className="imagewrapper-big"/>
 </p>
 
 5. 将用户添加到 NetBird 组：
@@ -110,7 +110,7 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
    - 点击 **Save** 或 **Add**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/8_add-group-to-user-pocketid.png" alt="将用户添加到组" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/8_add-group-to-user-pocketid.png" alt="将用户添加到组" className="imagewrapper-big"/>
 </p>
 
 6. 进入 **OIDC Clients** → **NetBird**（你之前创建的客户端）
@@ -118,7 +118,7 @@ PocketID 安全有效，但在功能上做出了一些取舍。值得注意的�
 8. 将 **NetBird** 组添加到客户端
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/9_add-group-to-oidc-pocketid.png" alt="将组添加到 OIDC 客户端" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/9_add-group-to-oidc-pocketid.png" alt="将组添加到 OIDC 客户端" className="imagewrapper-big"/>
 </p>
 
 9. 点击 **Save**

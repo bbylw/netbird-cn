@@ -103,7 +103,7 @@ Windows 客户端现在会自动与 TCP 一起协商 UDP 传输（连接信息�
 2. 仅为该公司的出口地址添加一条 **IP 允许规则**：`203.0.113.40/32`。
 
 <p>
-    <img src="/docs-static/img/use-cases/clientless-rdp/tcp-service-access-control.png" alt="TCP 服务访问控制选项卡，包含针对 IP 地址 203.0.113.40/32 的仅允许规则，且 CrowdSec IP 信誉已禁用" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/use-cases/clientless-rdp/tcp-service-access-control.png" alt="TCP 服务访问控制选项卡，包含针对 IP 地址 203.0.113.40/32 的仅允许规则，且 CrowdSec IP 信誉已禁用" className="imagewrapper"/>
 </p>
 
 像这样的严格单 IP 白名单，仅这条规则就足够了。如果你的允许规则较宽泛（国家规则或大范围 CIDR），还要将 **CrowdSec IP 信誉**设为**强制**，以丢弃允许范围内已知恶意来源的连接。完整选项请参阅[访问限制](/manage/reverse-proxy/authentication#access-restrictions)。

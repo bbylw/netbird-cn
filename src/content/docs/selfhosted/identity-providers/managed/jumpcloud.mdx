@@ -22,19 +22,19 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 在**用户身份验证**下点击 **SSO Applications**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/1_sso-applications.png" alt="SSO 应用" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/1_sso-applications.png" alt="SSO 应用" className="imagewrapper-big"/>
 </p>
 
 3. 点击 **Add New Application** → **Custom Application**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/2_custom-applications.png" alt="自定义应用" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/2_custom-applications.png" alt="自定义应用" className="imagewrapper-big"/>
 </p>
 4. 确认选择 **Custom application** 并点击 **Next**
 5. 选择 **Manage Single Sign-On (SSO)** 并勾选 **Configure SSO with OIDC**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/3_SSO-with-OIDC.png" alt="使用 OIDC 的 SSO" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/3_SSO-with-OIDC.png" alt="使用 OIDC 的 SSO" className="imagewrapper-big"/>
 </p>
 
 6. 点击 **Next**
@@ -72,13 +72,13 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 | Issuer | `https://oauth.id.jumpcloud.com/` **（必须包含尾部斜杠）** |
 
 <Note>
-**重要：**Issuer 必须完全为 `https://oauth.id.jumpcloud.com/`（带尾部斜杠），以匹配 JumpCloud 返回的值。如果不带尾部斜杠，连接器将无法初始化。
+<strong>重要：</strong>Issuer 必须完全为 `https://oauth.id.jumpcloud.com/`（带尾部斜杠），以匹配 JumpCloud 返回的值。如果不带尾部斜杠，连接器将无法初始化。
 </Note>
 
 5. **复制 NetBird 显示的重定向 URL**（但先不要点击 **Add Provider**）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/4_copy-redirect.png" alt="复制重定向 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/4_copy-redirect.png" alt="复制重定向 URL" className="imagewrapper-big"/>
 </p>
 
 ### 第 3 步：完成 JumpCloud 应用设置
@@ -90,14 +90,14 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 4. 点击 **Save**（如果你做了任何更改）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/5_config-jumpcloud-sso.png" alt="配置 JumpCloud SSO" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/5_config-jumpcloud-sso.png" alt="配置 JumpCloud SSO" className="imagewrapper-big"/>
 </p>
 
 5. 点击 **Activate**
 6. 记下 **Client ID** 和 **Client Secret**——第 4 步会用到
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/6_client-ids.png" alt="客户端 ID" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/6_client-ids.png" alt="客户端 ID" className="imagewrapper-big"/>
 </p>
 
 ### 第 4 步：完成 NetBird 设置
@@ -106,7 +106,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 填入第 3 步中的 **Client ID** 和 **Client Secret**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/7_jumpcloud-config.png" alt="JumpCloud 配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/7_jumpcloud-config.png" alt="JumpCloud 配置" className="imagewrapper-big"/>
 </p>
 
 3. 点击 **Add Provider**
@@ -133,7 +133,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 7. 点击 **Save**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/jwt_add-groups-claim.png" alt="添加组声明" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/jwt_add-groups-claim.png" alt="添加组声明" className="imagewrapper-big"/>
 </p>
 
 #### 第 2 步：将用户组分配给应用
@@ -152,7 +152,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 4. 可选：配置 **JWT allow groups** 以限制访问
 
 <Note>
-**已知问题：**如果用户只属于一个组，JumpCloud 可能会以字符串而非数组的形式返回该组，这可能导致问题。请确保用户至少属于两个组以获得一致的行为，或在你的具体环境中进行测试。
+<strong>已知问题：</strong>如果用户只属于一个组，JumpCloud 可能会以字符串而非数组的形式返回该组，这可能导致问题。请确保用户至少属于两个组以获得一致的行为，或在你的具体环境中进行测试。
 </Note>
 
 ---

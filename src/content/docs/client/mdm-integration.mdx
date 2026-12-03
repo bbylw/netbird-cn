@@ -133,7 +133,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 
 ## 推荐策略
 
-从与设备组匹配的那一列开始，然后根据你的安全态势增删键。**绝不** 表示该键会损坏这类设备；**不需要** 表示该组没有理由设置它。将每条策略发送给一个设备组，并让路由对等节点远离任何接收 `blockInbound` 或 `disableServerRoutes` 的组。
+从与设备组匹配的那一列开始，然后根据你的安全态势增删键。**绝不<strong> 表示该键会损坏这类设备；</strong>不需要** 表示该组没有理由设置它。将每条策略发送给一个设备组，并让路由对等节点远离任何接收 `blockInbound` 或 `disableServerRoutes` 的组。
 
 | 键 | 用户设备 | 共享或信息亭设备 | 路由对等节点和服务器 |
 | --- | --- | --- | --- |
@@ -241,7 +241,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 
 ### 用户看到的内容
 
-自 NetBird v0.75.0 起，桌面应用会 **隐藏** 被固定设置的控件，而不是将其灰显。使用用户设备基线时，服务器地址字段会消失。只读模式会移除 **网络**、**安全**、**SSH** 和 **高级** 设置选项卡，`disableProfiles` 会移除 **配置文件** 选项卡。**常规**、**故障排查** 和 **关于** 仍然存在，**连接** 按钮仍然可用。
+自 NetBird v0.75.0 起，桌面应用会 **隐藏** 被固定设置的控件，而不是将其灰显。使用用户设备基线时，服务器地址字段会消失。只读模式会移除 **网络**、**安全**、**SSH** 和 **高级** 设置选项卡，`disableProfiles` 会移除 **配置文件<strong> 选项卡。</strong>常规**、**故障排查** 和 **关于<strong> 仍然存在，</strong>连接** 按钮仍然可用。
 
 在 CLI 上，更改被固定的设置会失败并返回上述错误。[`disableUpdateSettings`](#disableUpdateSettings)、[`disableProfiles`](#disableProfiles) 和 [`disableNetworks`](#disableNetworks) 键有各自的错误，列在 [故障排查](#troubleshooting) 下。
 

@@ -113,7 +113,7 @@ New-AdfsApplicationGroup -Name "NetBird" -ApplicationGroupIdentifier "NetBird"
 
 ### 1.2 添加服务器应用程序（机密客户端）
 
-NetBird 的嵌入式 IdP (Dex) 充当机密 OIDC 客户端，使用客户端密钥与 ADFS 进行服务器到服务器的授权码交换。请使用**服务器应用程序（Server Application）**，而非本机应用程序（Native Application）。
+NetBird 的嵌入式 IdP (Dex) 充当机密 OIDC 客户端，使用客户端密钥与 ADFS 进行服务器到服务器的授权码交换。请使用<strong>服务器应用程序（Server Application）</strong>，而非本机应用程序（Native Application）。
 
 ```powershell
 $clientId = [guid]::NewGuid().ToString()
@@ -129,7 +129,7 @@ Write-Host "Client ID:     $clientId"
 Write-Host "Client Secret: $($serverApp.ClientSecret)"
 ```
 
-记录**客户端 ID（Client ID）**和**客户端密钥（Client Secret）**。你将在第 2 步将它们粘贴到 NetBird Dashboard 中。
+记录<strong>客户端 ID（Client ID）</strong>和<strong>客户端密钥（Client Secret）</strong>。你将在第 2 步将它们粘贴到 NetBird Dashboard 中。
 
 *（可选）* 要让注销后重定向回 NetBird，请将 NetBird 的注销回调注册为额外的重定向 URI——在上面的 `-RedirectUri` 数组中包含 `"https://<NETBIRD_FQDN>/oauth2/logout/callback"`。ADFS 会根据已注册的重定向 URI 验证 `post_logout_redirect_uri`。
 

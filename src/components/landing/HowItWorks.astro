@@ -43,7 +43,7 @@ const steps = [
 
     <div class="lp-steps-layout">
       <div>
-        <div class="lp-steps" role="tablist" aria-label="快速开始步骤">
+        <div class="lp-steps" role="tablist" aria-label="快速开始步骤" aria-orientation="vertical">
           {steps.map((step, i) => (
             <button
               class="lp-step"
@@ -78,12 +78,11 @@ const steps = [
           <div class="lp-traffic" aria-hidden="true"><i></i><i></i><i></i></div>
           <span class="lp-term-tab" data-term-label>{steps[0].tab}</span>
           <button
-            class="lp-copy"
+            class="lp-copy lp-push"
             type="button"
             data-term-copy
             data-copy={steps[0].command}
             aria-label="复制当前步骤的命令"
-            class="lp-copy lp-push"
           >
             <Icon name="ph:copy" data-copy-icon />
             <Icon name="ph:check" data-copied-icon />
@@ -91,7 +90,7 @@ const steps = [
         </div>
 
         <div class="lp-term-body">
-          <div class="lp-term-panel" id="step-panel-install" role="tabpanel" aria-labelledby="step-tab-install" data-panel="install" data-command={steps[0].command}>
+          <div class="lp-term-panel" id="step-panel-install" role="tabpanel" tabindex="0" aria-labelledby="step-tab-install" data-panel="install" data-command={steps[0].command}>
             <pre><span class="t-dim"># macOS / Linux</span>
 $ curl -fsSL \
     https://pkgs.netbird.io/install.sh | sh
@@ -102,7 +101,7 @@ $ curl -fsSL \
 <span class="t-ok">✓ NetBird 安装完成</span></pre>
           </div>
 
-          <div class="lp-term-panel" id="step-panel-login" role="tabpanel" aria-labelledby="step-tab-login" data-panel="login" data-command={steps[1].command} hidden>
+          <div class="lp-term-panel" id="step-panel-login" role="tabpanel" tabindex="0" aria-labelledby="step-tab-login" data-panel="login" data-command={steps[1].command} hidden>
             <pre>$ netbird up
 <span class="t-dim">Opening browser for authentication…</span>
 <span class="t-ok">✓ Logged in as you@example.com</span>
@@ -112,7 +111,7 @@ $ curl -fsSL \
 $ sudo netbird up --setup-key <span class="t-accent">&lt;YOUR_SETUP_KEY&gt;</span></pre>
           </div>
 
-          <div class="lp-term-panel" id="step-panel-connect" role="tabpanel" aria-labelledby="step-tab-connect" data-panel="connect" data-command={steps[2].command} hidden>
+          <div class="lp-term-panel" id="step-panel-connect" role="tabpanel" tabindex="0" aria-labelledby="step-tab-connect" data-panel="connect" data-command={steps[2].command} hidden>
             <pre>$ netbird status
 OS: linux/amd64
 Management: <span class="t-ok">Connected</span>

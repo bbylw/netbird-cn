@@ -7,7 +7,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 ## 服务用户
 
-服务用户是非交互式账户，用于创建令牌，通过 [NetBird 公共 API](/api) 访问资源并在你组织的网络中执行操作。
+服务用户是非交互式账户，用于创建令牌，通过 [NetBird 公共 API](/ipa) 访问资源并在你组织的网络中执行操作。
 
 服务用户通过限制授予服务用户的访问范围提供了额外的安全性，避免员工离职时失去对关键系统的自动化访问。
 
@@ -25,14 +25,14 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 要创建服务用户，请在 https://app.netbird.io 登录你的组织账户，在侧边栏打开 **用户**，然后选择 **服务用户** 标签页。
 <p>
-    <img src="/docs-static/img/manage/public-api/service-user-overview.png" alt="服务用户概览" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/public-api/service-user-overview.png" alt="服务用户概览" className="imagewrapper-big"/>
 </p>
 
 点击 **创建服务用户**，并为服务用户指定名称和角色。
 用户角色允许只读访问，使用管理员角色可获得写入权限。
 
 <p>
-    <img src="/docs-static/img/manage/public-api/service-user-creation.png" alt="服务用户创建弹窗" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/public-api/service-user-creation.png" alt="服务用户创建弹窗" className="imagewrapper"/>
 </p>
 
 <Note>
@@ -44,20 +44,20 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 要创建访问令牌，请在侧边栏打开 **用户**。在 **用户** 标签页中，打开你自己的用户并选择 **访问令牌**。对于[服务用户](#服务用户)，从 **服务用户** 标签页中打开它；其 **访问令牌** 部分会直接显示。点击 **创建访问令牌**。
 
 <p>
-    <img src="/docs-static/img/manage/public-api/personal-access-token-overview.png" alt="个人访问令牌概览" width="780" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/public-api/personal-access-token-overview.png" alt="个人访问令牌概览" width="780" className="imagewrapper-big"/>
 </p>
 
 在这里，你可以创建新令牌并指定令牌的过期时间。创建后你将无法修改令牌。
 
 <p>
-    <img src="/docs-static/img/manage/public-api/personal-access-token-creation.png" alt="个人访问令牌创建弹窗" width="400" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/public-api/personal-access-token-creation.png" alt="个人访问令牌创建弹窗" width="400" className="imagewrapper"/>
 </p>
 
 令牌成功生成后，你会看到令牌的明文版本，请将其复制并存放在安全的地方。
 请注意，一旦关闭弹窗，就无法再次看到令牌的明文版本，因为 NetBird 只存储令牌的哈希版本。
 
 <p>
-    <img src="/docs-static/img/manage/public-api/personal-access-token-example.png" alt="个人访问令牌示例" width="400" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/public-api/personal-access-token-example.png" alt="个人访问令牌示例" width="400" className="imagewrapper"/>
 </p>
 
 <Note>
@@ -65,12 +65,12 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 </Note>
 
 <Note>
-    **在 MSP 账户下跨租户使用 PAT。** 发给 MSP 账户中真实用户的 PAT 可以作为一把通用密钥，用于该用户可访问的所有租户的自动化操作——在任意 API 调用后追加 `?account=<tenant_id>` 即可将其限定到特定租户。请相应地对待此类令牌：对底层 SSO 身份启用 MFA、定期轮换，并在调用方使用密钥管理服务。完整设置请参阅 [MSP API 访问](/api/guides/msp-api-access)。
+    **在 MSP 账户下跨租户使用 PAT。** 发给 MSP 账户中真实用户的 PAT 可以作为一把通用密钥，用于该用户可访问的所有租户的自动化操作——在任意 API 调用后追加 `?account=<tenant_id>` 即可将其限定到特定租户。请相应地对待此类令牌：对底层 SSO 身份启用 MFA、定期轮换，并在调用方使用密钥管理服务。完整设置请参阅 [MSP API 访问](/ipa/guides/msp-api-access)。
 </Note>
 
 ### 使用访问令牌
 
-创建访问令牌后，你可以用它对发往 NetBird 的 API 请求进行身份验证。详细用法请参阅 [NetBird API](/api/introduction) 文档。
+创建访问令牌后，你可以用它对发往 NetBird 的 API 请求进行身份验证。详细用法请参阅 [NetBird API](/ipa/introduction) 文档。
 
 <Note>
     对于云版方案，我们将使用限制为每分钟 120 个请求，突发上限为 1200 个请求。如果你的工作负载需要更多请求，请通过 [support@netbird.io](mailto:support@netbird.io) 联系我们。

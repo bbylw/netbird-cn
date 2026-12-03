@@ -10,7 +10,7 @@ export const description =
 
 NetBird MCP 服务器让 AI 智能体能够管理您的 NetBird 账户。连接 Claude Code、Codex、Cursor 或 VS Code 等 MCP 客户端后，智能体就可以通过对接 NetBird 管理 API 列出对等节点、编辑组和访问策略、设置网络和 DNS，以及读取审计日志。
 
-- **相同的 API 和相同的权限。** 每个 MCP 工具都对应 [NetBird REST API](/api) 的一项操作。工具调用运行与 REST 调用相同的处理器和权限检查，返回相同的 JSON，因此智能体只能执行您的角色所允许的操作。
+- **相同的 API 和相同的权限。** 每个 MCP 工具都对应 [NetBird REST API](/ipa) 的一项操作。工具调用运行与 REST 调用相同的处理器和权限检查，返回相同的 JSON，因此智能体只能执行您的角色所允许的操作。
 - **使用您的 NetBird 登录凭据登录。** MCP 客户端通过 OAuth 为您完成登录，因此无需创建或粘贴令牌。[个人访问令牌](/manage/public-api)也可使用。
 - **可按需设为只读。** 登录时，您可以选择允许智能体进行更改还是仅读取。
 - **每次调用都会经过检查。** 每次工具调用都是独立的经过身份验证的 API 请求，与 REST API 适用相同的速率限制。
@@ -56,7 +56,7 @@ API 只返回一次的密钥也会以同样方式返回给智能体：`create_se
 
 ### MCP 不提供的功能
 
-NetBird 的以下部分没有 MCP 工具。请使用控制台或 [REST API](/api) 操作它们。
+NetBird 的以下部分没有 MCP 工具。请使用控制台或 [REST API](/ipa) 操作它们。
 
 - 删除账户
 - 个人访问令牌、用户邀请链接和密码修改
@@ -200,5 +200,5 @@ NetBird 的以下部分没有 MCP 工具。请使用控制台或 [REST API](/api
 - [自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server)
 - [用户角色](/manage/team/user-roles)
 - [使用服务用户和令牌访问公共 API](/manage/public-api)
-- [NetBird REST API 参考](/api)
-- [MSP API 访问](/api/guides/msp-api-access)
+- [NetBird REST API 参考](/ipa)
+- [MSP API 访问](/ipa/guides/msp-api-access)

@@ -35,7 +35,7 @@ Bedrock 使用 **Bedrock API 密钥**进行认证，这是你在 AWS 中生成�
 5. 保存提供商。密钥现在保存在服务端，下一步将授权谁可以使用它。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-bedrock-connect.png" alt="在 NetBird 智能体网络中连接 AWS Bedrock 提供商" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-bedrock-connect.png" alt="在 NetBird 智能体网络中连接 AWS Bedrock 提供商" className="imagewrapper" />
 </p>
 
 详细信息请参阅[提供商](/agent-network/providers)。
@@ -45,7 +45,7 @@ Bedrock 使用 **Bedrock API 密钥**进行认证，这是你在 AWS 中生成�
 Bedrock 还提供跨区域推理配置文件，其模型 ID 带有地理代码前缀（如 `eu.` 或 `us.`），可将请求路由到一组区域，而不是固定到单个区域。如果需要的配置文件不在选择器中，请按照与[添加目录中不存在的模型](/agent-network/providers#adding-a-model-not-in-the-catalog)相同的方式添加：在**模型**选项卡的**模型**字段中输入完整的配置文件 ID（例如 `eu.anthropic.claude-sonnet-5`），并自行设置输入/输出定价。
 
 <p>
-    <img src="/docs-static/img/agent-network/providers/agent-network-custom-model.png" alt="模型选项卡，显示带地理区域前缀的 Bedrock 推理配置文件 ID 和手动输入的输入/输出定价" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/providers/agent-network-custom-model.png" alt="模型选项卡，显示带地理区域前缀的 Bedrock 推理配置文件 ID 和手动输入的输入/输出定价" className="imagewrapper" />
 </p>
 
 ## 创建策略
@@ -72,7 +72,7 @@ X-Amzn-Bedrock-Request-Metadata: {"user": "user@example.com", "group": "engineer
 提供商的**映射**选项卡显示 NetBird 实际发送的内容：
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-bedrock-mappings.png" alt="Bedrock 身份元数据映射：user 映射到用户邮箱，group 映射到 X-Amzn-Bedrock-Request-Metadata 请求头中的组" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-bedrock-mappings.png" alt="Bedrock 身份元数据映射：user 映射到用户邮箱，group 映射到 X-Amzn-Bedrock-Request-Metadata 请求头中的组" className="imagewrapper" />
 </p>
 
 ## 与 Claude Code 一起使用

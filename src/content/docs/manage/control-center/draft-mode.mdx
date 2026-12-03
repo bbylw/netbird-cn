@@ -31,7 +31,7 @@ NetBird 控制台中的每一次编辑都会在保存时立即生效。对于单
 - **New Empty Draft**：从空白画布开始。当你从头构建新事物时选择此项，例如我们的 `staging-01` 设置。
 
 <p>
-    <Video src="/docs-static/img/manage/control-center/control-center-draft-enter.mp4"
+    <Video src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-enter.mp4"
            label="切换到草稿模式：选择起点，然后画布底部出现编辑工具栏"/>
 </p>
 
@@ -58,21 +58,21 @@ NetBird 控制台中的每一次编辑都会在保存时立即生效。对于单
 你也可以右键点击画布从上下文菜单中选择组件，或按 `Alt/⌥+1` 到 `Alt/⌥+6` 在视图中心创建新的服务器、智能体、策略、组、网络或资源。
 
 <p>
-    <img src="/docs-static/img/manage/control-center/control-center-draft-components-panel.png"
+    <img src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-components-panel.png"
          alt="组件面板，Add New 下有服务器和智能体模板，以及现有对等节点的可搜索列表" className="imagewrapper-big"/>
 </p>
 
 对于我们的示例，将一个 **Server**（服务器）模板拖到画布上。它作为一个**占位对等节点**出现：代表尚未注册的机器的替身（参见[安装尚不存在的对等节点](#install-peers-that-dont-exist-yet)）。
 
 <p>
-    <Video src="/docs-static/img/manage/control-center/control-center-draft-add-server.mp4"
+    <Video src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-add-server.mp4"
            label="从组件面板向画布添加服务器模板"/>
 </p>
 
 然后将一个 **Group**（组）拖到画布上，用于我们即将授予的访问权限。
 
 <p>
-    <Video src="/docs-static/img/manage/control-center/control-center-draft-add-group.mp4"
+    <Video src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-add-group.mp4"
            label="从组件面板向画布添加组"/>
 </p>
 
@@ -105,14 +105,14 @@ NetBird 控制台中的每一次编辑都会在保存时立即生效。对于单
 将 `staging-01` 节点拖到 `Staging` 组上。该对等节点被吸收进组，组的成员数增加。成员关系随组的更改一起传递，因此你无需单独管理它。
 
 <p>
-    <Video src="/docs-static/img/manage/control-center/control-center-draft-drag-to-group.mp4"
+    <Video src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-drag-to-group.mp4"
            label="将 staging-01 对等节点拖到 Staging 组上，组吸收它并更新成员数"/>
 </p>
 
 要一次将多个对等节点分组，拖过它们进行选择，然后在选择菜单中点击 **Create Group**（创建组）（或按 `G`）并命名组：
 
 <p>
-    <Video src="/docs-static/img/manage/control-center/control-center-draft-group-from-selection.mp4"
+    <Video src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-group-from-selection.mp4"
            label="拖选多个对等节点，在选择菜单中点击创建组，并命名新组"/>
 </p>
 
@@ -121,7 +121,7 @@ NetBird 控制台中的每一次编辑都会在保存时立即生效。对于单
 从组件面板将现有的 `DevOps` 组拖到画布上，然后从 `DevOps` 拖一条连线到 `Staging`。标准策略编辑器会打开，两侧都已预填。将其限制为团队实际需要的内容：Web 应用使用 TCP 端口 `443`，而不是所有流量。你部署的第一条策略应该已经是最小权限的。
 
 <p>
-    <Video src="/docs-static/img/manage/control-center/control-center-draft-connect-policy.mp4"
+    <Video src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-connect-policy.mp4"
            label="绘制从 DevOps 组到 Staging 组的连线，打开预填两侧的策略编辑器"/>
 </p>
 
@@ -142,7 +142,7 @@ NetBird 控制台中的每一次编辑都会在保存时立即生效。对于单
 1. **Install NetBird**（安装 NetBird）对话框打开，显示每个操作系统的说明。点击 **Generate a setup key**（生成安装密钥）并在机器上运行显示的命令。
 
 <p>
-    <img src="/docs-static/img/manage/control-center/control-center-draft-install-modal.png"
+    <img src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-install-modal.png"
          alt="安装 NetBird 对话框，显示生成的安装密钥命令" className="imagewrapper-big"/>
 </p>
 
@@ -172,10 +172,10 @@ NetBird 控制台中的每一次编辑都会在保存时立即生效。对于单
 - 每行显示受影响的组件和将发送的 HTTP 请求（如 `POST /groups`）。点击请求会将其复制为 `cURL` 命令；展开行会以 diff 形式显示请求体。
 - 对于我们的示例，你会看到 `Staging` 组的创建、`DevOps → Staging` 策略的创建以及 `staging-01` 的安装步骤。
 
-如果某处未完成，该行会带有琥珀色问题徽章，你可以点击它就地修复：对于尚无机器的占位节点显示 **Install**（安装），对于未分配到任何网络的资源显示 **No Network**（无网络）。在所有阻塞问题都解决之前，**Approve & Deploy** 保持禁用。
+如果某处未完成，该行会带有琥珀色问题徽章，你可以点击它就地修复：对于尚无机器的占位节点显示 **Install**（安装），对于未分配到任何网络的资源显示 **No Network<strong>（无网络）。在所有阻塞问题都解决之前，</strong>Approve & Deploy** 保持禁用。
 
 <p>
-    <img src="/docs-static/img/manage/control-center/control-center-draft-review-issues.png"
+    <img src="https://docs.netbird.io/docs-static/img/manage/control-center/control-center-draft-review-issues.png"
          alt="审查与部署对话框列出更改，等待中和安装问题徽章阻止部署" className="imagewrapper-big"/>
 </p>
 
@@ -193,7 +193,7 @@ NetBird 控制台中的每一次编辑都会在保存时立即生效。对于单
 
 ## 何时不使用草稿模式
 
-对于单个自包含的编辑，例如放宽一条策略的端口范围，草稿模式是多余的：直接从实时控制中心视图编辑策略（控制台在应用实时更改前会确认）或从其常规页面编辑。草稿也从不存储，因此草稿模式不是存放半成品配置改日再来的地方：它适合你能一次性构建并部署的更改。当更改跨越多个组件、需要一台尚未安装的机器，或在上线前值得审查时，草稿模式才发挥作用。对于自动化或重复性更改，请改用[NetBird API](/api)。
+对于单个自包含的编辑，例如放宽一条策略的端口范围，草稿模式是多余的：直接从实时控制中心视图编辑策略（控制台在应用实时更改前会确认）或从其常规页面编辑。草稿也从不存储，因此草稿模式不是存放半成品配置改日再来的地方：它适合你能一次性构建并部署的更改。当更改跨越多个组件、需要一台尚未安装的机器，或在上线前值得审查时，草稿模式才发挥作用。对于自动化或重复性更改，请改用[NetBird API](/ipa)。
 
 ## 键盘快捷键
 

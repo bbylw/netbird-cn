@@ -26,14 +26,14 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
 2. 如果你还没有项目，点击 **New Project**（或导航到现有项目）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/01_create-project-zitadel.png" alt="创建项目" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/01_create-project-zitadel.png" alt="创建项目" className="imagewrapper-big"/>
 </p>
 
 3. 填写项目详情：
    - **Name**：`NetBird`（或你偏好的名称）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/02_name-project-zitadel.png" alt="项目命名" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/02_name-project-zitadel.png" alt="项目命名" className="imagewrapper-big"/>
 </p>
 
 4. 点击 **Create**
@@ -44,7 +44,7 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
 2. 在**应用**部分点击 **New**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/03_new-app-zitadel.png" alt="新建应用" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/03_new-app-zitadel.png" alt="新建应用" className="imagewrapper-big"/>
 </p>
 
 3. 填写：
@@ -52,7 +52,7 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
    - **Type**：`Web`
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/04_app-new-type-web-zitadel.png" alt="应用类型 Web" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/04_app-new-type-web-zitadel.png" alt="应用类型 Web" className="imagewrapper-big"/>
 </p>
 
 4. 点击 **Continue**
@@ -60,7 +60,7 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
    - **Authentication Method**：`Code`（非 PKCE）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/05_app-select-code-zitadel.png" alt="选择 Code 身份验证" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/05_app-select-code-zitadel.png" alt="选择 Code 身份验证" className="imagewrapper-big"/>
 </p>
 
 6. **暂时不要点击 Create**——你将在第 4 步添加重定向 URI
@@ -83,7 +83,7 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
 5. NetBird 将显示一个**重定向 URL**——**复制此 URL**（但先不要点击 **Save**）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/06_copy-callback-url-netbird-zitadel.png" alt="从 NetBird 复制回调 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/06_copy-callback-url-netbird-zitadel.png" alt="从 NetBird 复制回调 URL" className="imagewrapper-big"/>
 </p>
 
 ### 第 4 步：在 Zitadel 中完成应用配置
@@ -93,19 +93,19 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
    - *（可选）* 在**注销后 URI** 字段中，添加 `https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird 控制台域名），以便注销后干净地重定向回 NetBird
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/07_add_redirect-uri-zitadel.png" alt="添加重定向 URI" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/07_add_redirect-uri-zitadel.png" alt="添加重定向 URI" className="imagewrapper-big"/>
 </p>
 
 3. 点击 **Create**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/08_click-create-app-zitadel.png" alt="点击创建应用" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/08_click-create-app-zitadel.png" alt="点击创建应用" className="imagewrapper-big"/>
 </p>
 
 4. 现在你将看到 Client ID 和 Secret。
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/09_copy-client-id-zitadel.png" alt="复制客户端 ID" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/09_copy-client-id-zitadel.png" alt="复制客户端 ID" className="imagewrapper-big"/>
 </p>
 
 ### 第 5 步：完成 NetBird 设置
@@ -115,7 +115,7 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
 3. 点击 **Save**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/10_fill-netbird-config-zitadel.png" alt="填写 NetBird 配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/10_fill-netbird-config-zitadel.png" alt="填写 NetBird 配置" className="imagewrapper-big"/>
 </p>
 
 ### 第 6 步：在 Zitadel 中配置令牌设置
@@ -127,7 +127,7 @@ Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，
    - **ID 令牌中的用户角色**（如果需要组映射）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/11_token-settings-zitadel.png" alt="令牌设置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/11_token-settings-zitadel.png" alt="令牌设置" className="imagewrapper-big"/>
 </p>
 
 4. 点击 **Save**
@@ -169,7 +169,7 @@ function groupsClaim(ctx, api) {
 5. 点击 **Add**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_create-action.png" alt="创建 Action" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_create-action.png" alt="创建 Action" className="imagewrapper-big"/>
 </p>
 
 #### 第 2 步：配置 Action 触发器
@@ -181,11 +181,11 @@ function groupsClaim(ctx, api) {
    - **Pre access token creation**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_add-trigger.png" alt="添加触发器" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_add-trigger.png" alt="添加触发器" className="imagewrapper-big"/>
 </p>
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_triggers.png" alt="添加触发器" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_triggers.png" alt="添加触发器" className="imagewrapper-big"/>
 </p>
 
 #### 第 3 步：为用户分配角色

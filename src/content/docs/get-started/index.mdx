@@ -20,7 +20,7 @@ sidebar:
 
 首先，让我们创建您的 NetBird 账户。
 
-![NetBird IdP、SSO 与 MFA](/docs-static/img/get-started/onboarding/01_netbird-sso.jpeg)
+![NetBird IdP、SSO 与 MFA](https://docs.netbird.io/docs-static/img/get-started/onboarding/01_netbird-sso.jpeg)
 
 1. 访问 [netbird.io](https://netbird.io/) 并点击右上角的开始使用。或者直接点击[这里](https://app.netbird.io/)。
 2. 您将被重定向到登录页面，NetBird 会使用您的身份提供者（IdP）进行安全认证。它支持任何符合 OIDC 标准的提供者，包括用于个人用途的 Gmail 和 GitHub 等社交登录。
@@ -31,14 +31,14 @@ sidebar:
 ## 对等网络
 
 使用 NetBird 的一种方式是对等网络，即您在设备上运行 NetBird 客户端，将它们直接连接起来。
-![选择入门方式](/docs-static/img/get-started/onboarding/02_p2p-network.jpeg)
+![选择入门方式](https://docs.netbird.io/docs-static/img/get-started/onboarding/02_p2p-network.jpeg)
 
 入门流程现在会引导您连接第一台设备，也称为对等节点。
 在本指南中，我们将选择对等网络。如果您选择远程网络访问选项，可以在[这里](#remote-network-access)查看该流程。
 
 ### 安装您的第一个对等节点
 
-![下载 NetBird](/docs-static/img/get-started/onboarding/03_download-netbird.jpeg)
+![下载 NetBird](https://docs.netbird.io/docs-static/img/get-started/onboarding/03_download-netbird.jpeg)
 
 1. 在"让我们让第一台设备上线"界面，点击 Install NetBird（安装 NetBird）按钮。
 2. 将出现一个[安装弹窗](https://app.netbird.io/install)。选择您的操作系统（例如 macOS、Windows、Linux）。在本示例中，我们在 macOS 机器上安装。
@@ -47,17 +47,17 @@ sidebar:
 ### 连接您的第一个对等节点
 客户端安装完成后，您需要将其连接到您的网络。
 
-![连接 NetBird 客户端](/docs-static/img/get-started/onboarding/04_connect-client.jpeg)
+![连接 NetBird 客户端](https://docs.netbird.io/docs-static/img/get-started/onboarding/04_connect-client.jpeg)
 
 1. 启动 NetBird 桌面应用。首次启动时，欢迎界面会指引您查看 Windows 和 Linux 上的系统托盘或 macOS 上的菜单栏，然后询问您使用的是云版 NetBird 还是自托管部署。
-2. 在主窗口或托盘/菜单栏菜单中点击 **Connect（连接）**。
+2. 在主窗口或托盘/菜单栏菜单中点击 <strong>Connect（连接）</strong>。
 3. NetBird 会打开一个浏览器标签页，以便您使用注册时相同的身份提供者授权该设备。
 4. 授权后，应用会显示已连接状态和分配的 NetBird IP 地址。入门界面也会更新，显示您的第一个对等节点已连接。
 
 ### 添加第二个对等节点（无界面的 Linux 服务器）
 接下来，让我们添加第二个无界面的对等节点，例如 Linux 服务器或树莓派。对于没有图形界面的设备，我们使用[安装密钥](/manage/peers/register-machines-using-setup-keys)。
 
-![以无界面方式安装 NetBird](/docs-static/img/get-started/onboarding/05_headless-installed.jpeg)
+![以无界面方式安装 NetBird](https://docs.netbird.io/docs-static/img/get-started/onboarding/05_headless-installed.jpeg)
 
 1. 在 Web 界面中，入门流程现在会提示您"添加第二台设备"。点击"使用安装密钥安装"的链接。
 2. 会弹出一个窗口，说明将创建一次性安装密钥，您也可以在此处了解更多信息。点击 Continue（继续）。
@@ -96,7 +96,7 @@ Connected
 ### 验证连接
 入门界面现在会显示您已连接的两个对等节点。入门向导提供了一种简单的方法来测试它们能否直接通信。
 
-![在 NetBird 中测试 ping](/docs-static/img/get-started/onboarding/07_ping-test.jpeg)
+![在 NetBird 中测试 ping](https://docs.netbird.io/docs-static/img/get-started/onboarding/07_ping-test.jpeg)
 
 1. 从入门界面复制提供的 ping 命令。该命令使用您第二个对等节点（Ubuntu 服务器）的 NetBird IP 地址。
 2. 在第一个对等节点上打开终端并粘贴该命令。将下面的示例替换为您机器的 NetBird IP。
@@ -110,13 +110,13 @@ ping 100.74.76.17
 ### 了解访问控制
 入门的最后一步介绍 NetBird 强大的访问控制策略。
 
-![已禁用 NetBird 策略](/docs-static/img/get-started/onboarding/08_policy-disabled-example.jpeg)
+![已禁用 NetBird 策略](https://docs.netbird.io/docs-static/img/get-started/onboarding/08_policy-disabled-example.jpeg)
 1. 默认情况下，有一条策略处于活动状态，允许您的所有设备之间相互连接。这就是上一步中 ping 命令能够成功的原因。
 2. 向导通过允许您切换策略来演示这一点。如果禁用"默认策略"，设备之间的 ping 会立即失败，并出现"请求超时"错误。
 3. 重新启用策略后，连接会立即恢复。这让您基本了解如何控制网络内的流量。您可以在[这里](/manage/access-control/manage-network-access)详细了解策略。
 4. 点击 Continue（继续）完成。
 
-![策略示例](/docs-static/img/get-started/onboarding/09_policy-example.jpeg)
+![策略示例](https://docs.netbird.io/docs-static/img/get-started/onboarding/09_policy-example.jpeg)
 在上面的策略示例中，我们允许 _IT Admins_ 对 _AWS Servers_ 组下的对等节点进行特定端口的访问。策略是 NetBird 中实现访问控制的关键组成部分。您可以在[这里](/manage/access-control/manage-network-access)进一步了解策略的强大功能。
 
 <Note>
@@ -137,12 +137,12 @@ ping 100.74.76.17
 2. 输入您的私有网络的 CIDR 范围。例如 `10.0.0.0/32`。
 3. 点击 Create Resource（创建资源）。您的控制台中将创建一个"网络"，用于容纳该资源及其访问规则。
 
-![NetBird 子网设置](/docs-static/img/get-started/onboarding/11_entire-subnet.jpeg)
+![NetBird 子网设置](https://docs.netbird.io/docs-static/img/get-started/onboarding/11_entire-subnet.jpeg)
 
 ### 添加并配置路由对等节点
 [路由对等节点](/manage/network-routes)是位于您私有网络内部的 NetBird 对等节点，充当网关，在远程用户和内部资源之间转发流量。
 
-![添加路由对等节点](/docs-static/img/get-started/onboarding/12_add-routing-peer.jpeg)
+![添加路由对等节点](https://docs.netbird.io/docs-static/img/get-started/onboarding/12_add-routing-peer.jpeg)
 
 1. 控制台现在会提示您"添加路由对等节点"。首先，点击 Generate Setup Key（生成安装密钥）。这会创建一次性密钥，用于将网关机器注册到您的 NetBird 账户。
 2. 接下来，点击 Install Routing Peer（安装路由对等节点）。选择网关机器的操作系统（视频中使用的是 Linux）。
@@ -171,7 +171,7 @@ sudo netbird up --setup-key <YOUR_SETUP_KEY>
 现在，设置您将用于连接私有网络的设备。
 1. 返回 Web 界面，向导会提示您"是时候添加客户端设备了"。点击 Install NetBird（安装 NetBird）。
 2. 下载并运行适用于客户端机器操作系统的安装程序（例如 macOS）。
-3. 安装完成后，启动桌面应用，并在主窗口或托盘/菜单栏菜单中点击 **Connect（连接）**。
+3. 安装完成后，启动桌面应用，并在主窗口或托盘/菜单栏菜单中点击 <strong>Connect（连接）</strong>。
 4. 在打开的浏览器标签页中授权这台新设备。
 
 ### 测试连接
@@ -184,14 +184,14 @@ sudo netbird up --setup-key <YOUR_SETUP_KEY>
 ### 了解您的访问策略
 入门向导的最后一步会解释为您自动创建的访问规则。
 
-![测试成功](/docs-static/img/get-started/onboarding/14_it-worked.jpeg)
+![测试成功](https://docs.netbird.io/docs-static/img/get-started/onboarding/14_it-worked.jpeg)
 
 1. 名为"Users to My Subnet"（用户到我的子网）的策略默认处于启用状态。该策略允许所有已认证用户访问您所定义子网内的资源。
 2. 为了演示这一点，您可以关闭该策略。禁用后，来自客户端设备的 ping 会开始失败并出现"请求超时"错误，表明连接已被阻止。
 3. 重新启用策略后，访问权限会立即恢复。
 4. 点击 Continue（继续）完成设置。
 
-![了解您的访问策略](/docs-static/img/get-started/onboarding/16_onboarding-policies.jpeg)
+![了解您的访问策略](https://docs.netbird.io/docs-static/img/get-started/onboarding/16_onboarding-policies.jpeg)
 
 点击 **Go to Dashboard（前往控制台）** 打开 NetBird 主管理面板。
 
@@ -203,8 +203,8 @@ sudo netbird up --setup-key <YOUR_SETUP_KEY>
 
 | 分组 | 页面 |
 | --- | --- |
-| **网络** | **访问控制**（策略和姿态检查）、**网络路由**（网络和路由）、**反向代理**、**DNS** 和 **流量事件** |
-| **智能体网络** | **智能体**（连接智能体、提供者及智能体策略）、**用量与日志** 以及 **配置** |
+| **网络** | **访问控制<strong>（策略和姿态检查）、</strong>网络路由<strong>（网络和路由）、</strong>反向代理**、**DNS** 和 **流量事件** |
+| **智能体网络** | **智能体<strong>（连接智能体、提供者及智能体策略）、</strong>用量与日志** 以及 **配置** |
 | 底部的 **账户** 标题 | **设置**、MSP 账户用的 **租户**、**集成** 以及 **审计事件** |
 
 点击 **网络** 或 **智能体网络** 标题可展开或折叠。控制台会记住您的选择，并打开包含您所导航页面的分组。可用的分组和页面取决于您的权限以及为您的账户启用的功能。
@@ -219,5 +219,5 @@ sudo netbird up --setup-key <YOUR_SETUP_KEY>
 
 - 在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
 - 在 [X](https://x.com/netbird) 上关注我们
-- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url) 或 [Discord 服务器](https://docs.netbird.io/discord-url)
 - NetBird 在 GitHub 上的发布页面：[releases](https://github.com/netbirdio/netbird/releases/latest)

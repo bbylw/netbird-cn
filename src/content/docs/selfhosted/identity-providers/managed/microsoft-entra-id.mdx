@@ -27,7 +27,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 点击 **App registrations** → **New registration**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/1_new-registration-microsoft-entra.png" alt="新建注册" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/1_new-registration-microsoft-entra.png" alt="新建注册" className="imagewrapper-big"/>
 </p>
 
 3. 填写：
@@ -74,7 +74,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 5. **复制 NetBird 显示的重定向 URL**（但先不要点击 **Add Provider**）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/2_copy-url-redirect-microsoft-entra.png" alt="复制重定向 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/2_copy-url-redirect-microsoft-entra.png" alt="复制重定向 URL" className="imagewrapper-big"/>
 </p>
 
 ### 第 3 步：完成应用注册
@@ -93,7 +93,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
    - *（可选）* 将 NetBird 的注销回调添加为另一个 **Web** 重定向 URI：`https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird 控制台域名）。Entra 会根据已注册的重定向 URI 校验注销后重定向，因此这样可以让注销后干净地返回 NetBird。
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/3_select-web-paste-uri-microsoft-entra.png" alt="选择 Web 并粘贴 URI" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/3_select-web-paste-uri-microsoft-entra.png" alt="选择 Web 并粘贴 URI" className="imagewrapper-big"/>
 </p>
 
 5. 点击 **Configure**
@@ -104,7 +104,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 点击 **New client secret**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/4_new-client-secret-microsoft-entra.png" alt="新建客户端密钥" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/4_new-client-secret-microsoft-entra.png" alt="新建客户端密钥" className="imagewrapper-big"/>
 </p>
 
 3. 添加描述和到期时间
@@ -112,7 +112,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 5. 立即复制**Value**（它不会再次显示）——第 6 步会用到
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/5_copy-secret-microsoft-entra.png" alt="复制密钥" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/5_copy-secret-microsoft-entra.png" alt="复制密钥" className="imagewrapper-big"/>
 </p>
 
 ### 第 6 步：完成 NetBird 设置
@@ -124,7 +124,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
    - **Issuer URL**：粘贴你在第 3 步构造的 **Issuer URL**（仅 Entra ID 需要）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/6_netbird-config-filled-microsoft-entra.png" alt="NetBird 配置已填写" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/6_netbird-config-filled-microsoft-entra.png" alt="NetBird 配置已填写" className="imagewrapper-big"/>
 </p>
 
 3. 点击 **Add Provider**
@@ -147,7 +147,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 3. 点击 **Add groups claim**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/jwt_add-groups-claim.png" alt="添加组声明" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/jwt_add-groups-claim.png" alt="添加组声明" className="imagewrapper-big"/>
 </p>
 
 4. 选择要包含的组类型：
@@ -158,11 +158,11 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 6. 点击 **Add**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/jwt_configure-groups-claim.png" alt="添加组声明" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/jwt_configure-groups-claim.png" alt="添加组声明" className="imagewrapper-big"/>
 </p>
 
 <Note>
-**令牌大小限制：**Entra ID 将 JWT 令牌中的组数量限制为 200。如果用户属于更多组，该声明将被完全省略。使用**分配给应用程序的组**可以仅包含相关组，从而避免此问题。
+<strong>令牌大小限制：</strong>Entra ID 将 JWT 令牌中的组数量限制为 200。如果用户属于更多组，该声明将被完全省略。使用**分配给应用程序的组**可以仅包含相关组，从而避免此问题。
 </Note>
 
 #### 第 2 步：将组分配给应用（推荐）

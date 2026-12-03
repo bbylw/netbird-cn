@@ -44,7 +44,7 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 - 将源组设为 `Development`（或从 Entra ID 同步的适当团队组），目标组设为 `Servers`
 - 根据所需的访问模式配置协议和端口设置（例如，TCP 22 用于 SSH 访问服务器）
 
-![创建访问控制策略](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-01.png)
+![创建访问控制策略](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-01.png)
 
 为策略提供描述性名称，如“Dev Team Server Access”以表明其用途，然后点击 `保存` 创建并激活策略。
 
@@ -77,13 +77,13 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 
 - 在 `应用类型` 下拉菜单中，选择 `Windows 应用 (Win32)` 并点击 `选择`
 
-![Win32 应用](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-14.png)
+![Win32 应用](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-14.png)
 
 - 在 `添加应用` 屏幕上，点击 `选择应用包文件` 并浏览到您之前创建的 NetBird `.intunewin` 文件的位置
 
 - 选择 `.intunewin` 文件并点击 `确定`
 
-![上传 NetBird Intunewin](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-15.png)
+![上传 NetBird Intunewin](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-15.png)
 
 - 在 `应用信息` 选项卡上，使用以下值配置 NetBird：
 
@@ -98,7 +98,7 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 
 您可以将其余字段留空。
 
-![NetBird 配置](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-16.png)
+![NetBird 配置](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-16.png)
 
 - 点击 `下一步` 进入 `程序` 选项卡。在安装和卸载字段中使用以下命令：
 
@@ -111,14 +111,14 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 
 对于本示例，其余配置保持不变。请注意，如有需要，您可以更改安装行为和用户卸载 NetBird 的能力。
 
-![程序选项卡](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-17.png)
+![程序选项卡](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-17.png)
 
 - 点击 `下一步` 进入 `要求` 选项卡。在这里您可以指定安装 NetBird 所需的体系结构和最低操作系统版本。例如：
 
 - **操作系统体系结构：** 64 位
 - **最低操作系统：** Windows 10 22H2
 
-![要求选项卡](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-18.png)
+![要求选项卡](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-18.png)
 
 - 点击 `下一步` 进入 `检测规则` 选项卡。Intune 允许您选择**使用自定义检测脚本**或**手动配置检测规则**。选择后者并配置如下：
 
@@ -130,7 +130,7 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 
 准备好后点击 `确定`。
 
-![检测规则选项卡](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-19.png)
+![检测规则选项卡](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-19.png)
 
 有关基于注册表的检测规则示例，请参阅 [Intune 文档](https://learn.microsoft.com/en-us/intune/intune-service/apps/apps-win32-add#step-4-detection-rules)
 
@@ -140,11 +140,11 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 
 - 在 `分配` 选项卡上，在 `必需` 下点击 `+ 添加组`
 
-![向 NetBird 应用添加组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-20.png)
+![向 NetBird 应用添加组](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-20.png)
 
 - 选择包含您用户的适当组（如从 Entra ID 同步的 `Development` 组）并点击 `选择`
 
-![分配组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-09.png)
+![分配组](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-09.png)
 
 - 要继续，点击 `下一步`。在 `查看 + 创建` 选项卡中检查您的配置，然后点击 `创建` 将 NetBird 添加到您的 Intune 应用目录。
 
@@ -161,12 +161,12 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 
 - 在 `应用类型` 下拉菜单中，选择 `业务线应用` 并点击 `选择`
 
-![LOB 应用](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-05.png)
+![LOB 应用](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-05.png)
 
 - 在 `添加应用` 屏幕上，点击 `选择应用包文件` 并浏览到您之前下载的 NetBird MSI 文件的位置
 - 选择 NetBird MSI 安装程序并点击 `确定`
 
-![上传 NetBird MSI](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-06.png)
+![上传 NetBird MSI](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-06.png)
 
 点击 `下一步`，使用以下详细信息配置 NetBird：
 
@@ -182,15 +182,15 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 
 您可以将其余字段留空。
 
-![NetBird 配置](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-07.png)
+![NetBird 配置](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-07.png)
 
 准备好后，点击 `下一步` 进入 `分配` 选项卡。在 `必需` 下点击 `+ 添加组`
 
-![向 NetBird 应用添加组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-08.png)
+![向 NetBird 应用添加组](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-08.png)
 
 - 选择包含您用户的适当组（如从 Entra ID 同步的 `Development` 组）并点击 `选择`
 
-![分配组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-09.png)
+![分配组](https://docs.netbird.io/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-09.png)
 
 - 要继续，点击 `下一步`。在 `查看 + 创建` 选项卡中检查您的配置，然后点击 `创建` 将 NetBird 添加到您的 Intune 应用目录。
 

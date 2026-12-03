@@ -17,7 +17,7 @@ NetBird 支持双栈覆盖网络，其中每个对等节点都可以同时获得
 
 导航到 **Settings > Networks**（设置 > 网络）并选择哪些组应启用 IPv6。只有属于至少一个所选组的对等节点才会获得 IPv6 地址。
 
-![控制台中的 IPv6 网络设置](/docs-static/img/manage/settings/ipv6/ipv6-network-settings.png)
+![控制台中的 IPv6 网络设置](https://docs.netbird.io/docs-static/img/manage/settings/ipv6/ipv6-network-settings.png)
 
 当对等节点属于启用了 IPv6 的组时，它会从账户的 IPv6 范围中获得一个覆盖地址。不属于任何启用 IPv6 组的对等节点只会获得 IPv4 地址。
 
@@ -41,7 +41,7 @@ netbird up --disable-ipv6
 
 每个对等节点最多接收一个 IPv4 和一个 IPv6 覆盖地址。管理服务根据组成员关系分配 IPv6 地址：在保存已注册对等节点的设置时，或在新对等节点注册时。该地址仅在客户端通告支持 IPv6 的对等节点上生效。
 
-![显示 IPv4 和 IPv6 覆盖地址的对等节点详情页](/docs-static/img/manage/settings/ipv6/ipv6-peer-page.png)
+![显示 IPv4 和 IPv6 覆盖地址的对等节点详情页](https://docs.netbird.io/docs-static/img/manage/settings/ipv6/ipv6-peer-page.png)
 
 ### DNS
 
@@ -84,14 +84,14 @@ $ netbird status --ipv6
 fd00:1234:5678::1f/64
 ```
 
-![显示 IPv6 地址和出口节点使用情况的 NetBird 客户端状态](/docs-static/img/manage/settings/ipv6/ipv6-status-client-exit-node.png)
+![显示 IPv6 地址和出口节点使用情况的 NetBird 客户端状态](https://docs.netbird.io/docs-static/img/manage/settings/ipv6/ipv6-status-client-exit-node.png)
 
 ## API
 
 以下 API 字段与 IPv6 相关：
 
-- **账户设置**：`ipv6_enabled_groups`（组 ID 列表）和 `network_range_v6`（CIDR 字符串）。请参阅[更新账户](/api/accounts#update-an-account)。
-- **对等节点**：`ipv6`（只读，已分配的 IPv6 地址）。请参阅[检索对等节点](/api/peers#retrieve-a-peer)。
+- **账户设置**：`ipv6_enabled_groups`（组 ID 列表）和 `network_range_v6`（CIDR 字符串）。请参阅[更新账户](/ipa/resources/accounts#update-an-account)。
+- **对等节点**：`ipv6`（只读，已分配的 IPv6 地址）。请参阅[检索对等节点](/ipa/resources/peers#retrieve-a-peer)。
 
 ## 限制
 

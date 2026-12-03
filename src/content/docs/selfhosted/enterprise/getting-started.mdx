@@ -337,7 +337,7 @@ Docker Compose 会自动将 `docker-compose.override.yml` 与现有的 `docker-c
 
 ## 附录：使用自定义 TLS 证书
 
-默认情况下，Traefik 从 Let's Encrypt 获取证书并自动续期。除非你需要自己的证书，否则请保持该路径，因为下面的所有操作都会让续期成为你的责任。使用内部 PKI、企业 CA 或预先签发的通配符证书的运维人员，可以通过 Traefik 的**文件提供者（file provider）**提供自己的证书，你需要在下面启用它。
+默认情况下，Traefik 从 Let's Encrypt 获取证书并自动续期。除非你需要自己的证书，否则请保持该路径，因为下面的所有操作都会让续期成为你的责任。使用内部 PKI、企业 CA 或预先签发的通配符证书的运维人员，可以通过 Traefik 的<strong>文件提供者（file provider）</strong>提供自己的证书，你需要在下面启用它。
 
 <Note>
 不要动 `config.yaml`。`netbird-server` 在 Traefik 后面监听纯 HTTP，因此其空的 `server.tls` 块对客户端看到的内容没有影响。

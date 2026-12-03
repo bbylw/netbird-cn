@@ -27,12 +27,12 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 为此集成选择你的 **Microsoft Entra ID** 身份提供者连接器，然后点击 **Continue**（继续）。
 
 <p>
-    <img src="/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/select-idp.png" alt="连接器选择器，已选中 Microsoft Entra ID 身份提供者" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/select-idp.png" alt="连接器选择器，已选中 Microsoft Entra ID 身份提供者" className="imagewrapper-big"/>
 </p>
 
 这将打开一个弹出窗口，其中包含一个易于使用的向导，引导你完成 NetBird 与 Azure AD 之间的同步过程。
 
-![NetBird 身份提供者同步选项卡上的 Entra ID (API) 卡片](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/entra-req-permissions.png)
+![NetBird 身份提供者同步选项卡上的 Entra ID (API) 卡片](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/entra-req-permissions.png)
 
 ## 先决条件
 
@@ -49,7 +49,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 
 要检查你的权限：
 
-* 登录 [Azure 门户](portal.azure.com)。
+* 登录 [Azure 门户](https://portal.azure.com)。
 * 导航到管理 Microsoft Entra ID 并点击 `View`。
 * 展开 `Manage` 选项卡并点击左侧菜单中的 `Roles and administrators`。
 * 查找你的用户名并验证你是否被分配了上述任何角色。
@@ -73,7 +73,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 
 注册成功后，你将被重定向到一个类似以下的确认屏幕：
 
-![Entra ID 中已注册的 NetBird 应用概览，显示应用程序(客户端) ID 和目录(租户) ID](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/netbird-app-azure.png)
+![Entra ID 中已注册的 NetBird 应用概览，显示应用程序(客户端) ID 和目录(租户) ID](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/netbird-app-azure.png)
 
 复制并安全存储生成的 `Application (client) ID` 和 `Directory (tenant) ID`，你很快就会用到它们。
 
@@ -95,7 +95,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 * 在搜索结果中，点击 `User` 选项卡展开它并查看可用权限。
 * 点击复选框以选择并启用 `User.Read.All` 权限。
 
-![已选中 User.Read.All 的 Microsoft Graph 应用程序权限选择器](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/request-api-perms.png)
+![已选中 User.Read.All 的 Microsoft Graph 应用程序权限选择器](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/request-api-perms.png)
 
 `User.Read.All` 权限允许 NetBird 读取已登录用户和你组织中其他用户的完整配置文件属性集、组成员关系和报告。
 
@@ -103,7 +103,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 
 完成后，点击 `Add permissions` 按钮。你会看到几条警告：
 
-![API 权限列表，User.Read.All 和 Group.Read.All 在授予管理员同意按钮旁显示未授予警告](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/needed-netbird-api-perms.png)
+![API 权限列表，User.Read.All 和 Group.Read.All 在授予管理员同意按钮旁显示未授予警告](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/needed-netbird-api-perms.png)
 
 让 **Privileged Role Administrator** 或 **Global Administrator** 打开应用注册的 **API permissions** 页面，点击 `Grant admin consent for [Your Organization Name]` 授予所需权限。
 
@@ -119,7 +119,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 
 将生成一个新的客户端密钥并显示在屏幕上。立即复制并安全存储 `Value` 字段，因为下一步会用到它。
 
-![Entra ID 中的新客户端密钥，包含要复制的 Value 列](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/certs-secrets.png)
+![Entra ID 中的新客户端密钥，包含要复制的 Value 列](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/certs-secrets.png)
 
 ## 在 NetBird 中输入应用程序 ID 和目录 ID
 
@@ -127,7 +127,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 
 粘贴这些值并点击 `Continue →` 按钮。
 
-![要求输入应用程序(客户端) ID 和目录(租户) ID 的 NetBird 向导步骤](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/entra-copy-ids.png)
+![要求输入应用程序(客户端) ID 和目录(租户) ID 的 NetBird 向导步骤](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/entra-copy-ids.png)
 
 ## 选择要从 Entra ID 同步的组
 
@@ -136,7 +136,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
 * 如果你想同步所有组，只需点击 `Continue →` 按钮。
 * 要仅同步特定组，请点击 `+ Add group filter` 按钮，这将打开一个新面板，你可以在其中设置包含或排除组的条件。
 
-![NetBird 组同步步骤，带有添加组过滤器按钮](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/add-group-filter.png)
+![NetBird 组同步步骤，带有添加组过滤器按钮](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/add-group-filter.png)
 
 ## 选择要从 Entra ID 同步的用户
 
@@ -166,7 +166,7 @@ NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步
     你可以通过点击身份提供者屏幕中的 Microsoft Entra ID 部分来手动触发同步或调整设置。
 </Note>
 
-![身份提供者同步选项卡，Entra ID 集成已启用并标记为已同步](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/idp-synced.png)
+![身份提供者同步选项卡，Entra ID 集成已启用并标记为已同步](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/idp-synced.png)
 
 ## 验证集成
 

@@ -20,19 +20,19 @@ export const description = "重新设计的 NetBird 桌面应用概览：默认�
 主窗口以紧凑的 **默认** 视图打开，显示核心信息：当前配置文件、连接状态、主机名、覆盖网络 IP 和当前出口节点。
 
 <p>
-    <img src="/docs-static/img/client/desktop-app/default-view.png" alt="NetBird 桌面应用默认视图" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/client/desktop-app/default-view.png" alt="NetBird 桌面应用默认视图" className="imagewrapper"/>
 </p>
 
-切换到 **高级** 视图后，窗口会展开，右侧显示对等节点和资源浏览器。**对等节点** 选项卡列出你网络中的对等节点。
+切换到 **高级<strong> 视图后，窗口会展开，右侧显示对等节点和资源浏览器。</strong>对等节点** 选项卡列出你网络中的对等节点。
 
 <p>
-    <img src="/docs-static/img/client/desktop-app/peers-view.png" alt="显示对等节点选项卡的高级视图" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/client/desktop-app/peers-view.png" alt="显示对等节点选项卡的高级视图" className="imagewrapper"/>
 </p>
 
 **资源** 选项卡列出你可用的网络资源。你可以搜索资源、仅显示活动或重叠的条目、切换单个资源，或一次性启用和禁用所有资源。
 
 <p>
-    <img src="/docs-static/img/client/desktop-app/resources-view.png" alt="显示资源选项卡的高级视图" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/client/desktop-app/resources-view.png" alt="显示资源选项卡的高级视图" className="imagewrapper"/>
 </p>
 
 ## 对等节点详情
@@ -52,7 +52,7 @@ export const description = "重新设计的 NetBird 桌面应用概览：默认�
 * **灰色** 表示已断开连接。
 
 <p>
-    <img src="/docs-static/img/client/desktop-app/tray-status.png" alt="NetBird 系统托盘状态指示器" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/client/desktop-app/tray-status.png" alt="NetBird 系统托盘状态指示器" className="imagewrapper"/>
 </p>
 
 托盘菜单还提供配置文件切换、会话续期入口、出口节点选择、设置、帮助与支持，以及 **退出 NetBird**。关闭主窗口只会将其隐藏，守护进程和网络连接会继续运行。选择 **退出 NetBird** 会在桌面应用退出前断开守护进程连接，除非在 **设置 → 常规** 中启用了 **退出后保持连接**（需要客户端 v0.76.2 或更高版本）。该设置默认关闭；启用后，退出后连接会继续保持，直到你手动断开。
@@ -78,7 +78,7 @@ export const description = "重新设计的 NetBird 桌面应用概览：默认�
 * **关于**：版本信息、有用链接以及应用更新。
 
 <p>
-    <img src="/docs-static/img/client/desktop-app/settings-language.png" alt="设置页面，显示常规选项卡和显示语言选择器" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/client/desktop-app/settings-language.png" alt="设置页面，显示常规选项卡和显示语言选择器" className="imagewrapper"/>
 </p>
 
 <Note>
@@ -87,7 +87,7 @@ export const description = "重新设计的 NetBird 桌面应用概览：默认�
   **启用 VNC 服务器** 和关闭 **要求连接批准** 的工作方式相同，原因也相同：VNC 服务器会附加到控制台会话，而共享机器上的控制台会话属于其他人，批准提示是那个人对连接唯一的发言权。这些也可以通过 [MDM](#mdm-driven-ui) 用 `allowServerVNC` 和 `disableVNCApproval` 设置。关闭服务器或重新开启提示不需要特权。
 </Note>
 
-**启动时连接** 控制后台服务启动时是否重新连接。**登录时启动 NetBird UI** 仅控制当你登录操作系统时是否打开图形界面。在全新桌面安装中，登录时启动默认启用一次。升级会保留用户现有的偏好。管理员可以通过 [`disableAutostart`](/client/mdm-integration#disableAutostart) 管理此行为。
+**启动时连接<strong> 控制后台服务启动时是否重新连接。</strong>登录时启动 NetBird UI** 仅控制当你登录操作系统时是否打开图形界面。在全新桌面安装中，登录时启动默认启用一次。升级会保留用户现有的偏好。管理员可以通过 [`disableAutostart`](/client/mdm-integration#disableAutostart) 管理此行为。
 
 ## MDM 驱动的界面
 
@@ -106,7 +106,7 @@ export const description = "重新设计的 NetBird 桌面应用概览：默认�
 当会话即将过期时，应用会显示一个带有倒计时的对话框，并提供两个明确操作：续期或登出。操作系统通知会提前触发，且会话截止时间在重新连接后仍然可见。
 
 <p>
-    <img src="/docs-static/img/client/desktop-app/session-expiration.png" alt="带有倒计时以及续期或登出操作的会话过期对话框" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/client/desktop-app/session-expiration.png" alt="带有倒计时以及续期或登出操作的会话过期对话框" className="imagewrapper"/>
 </p>
 
 续期流程遵循一条原则：重新身份验证永远不会关闭活动连接。**续期会话** 会在你现有连接保持的情况下运行浏览器登录流程。你的隧道、SSH 会话和远程桌面会话在续期期间会继续运行。只有底层的会话票据发生变化。
@@ -122,5 +122,5 @@ export const description = "重新设计的 NetBird 桌面应用概览：默认�
 **故障排查** 选项卡可以捕获调试包，一步收集守护进程和界面日志。你可以收集 1–30 分钟的新跟踪日志、切换连接、包含数据包捕获和系统信息、对敏感数据进行匿名处理，然后将结果上传到 NetBird 或保存在本地。完整流程参见 [客户端故障排查](/help/troubleshooting-client#debug-bundle-uploads-with-gui)。
 
 <p>
-    <img src="/docs-static/img/help/troubleshooting-client/ui-bundle-local-success.png" alt="在 NetBird 桌面应用中保存到本地的已完成调试包" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/help/troubleshooting-client/ui-bundle-local-success.png" alt="在 NetBird 桌面应用中保存到本地的已完成调试包" className="imagewrapper"/>
 </p>

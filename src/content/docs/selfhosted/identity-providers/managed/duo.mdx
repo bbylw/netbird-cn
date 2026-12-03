@@ -23,14 +23,14 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 导航到 **Applications** → **Application Catalog**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/1_application-catalog.png" alt="应用目录" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/duo/1_application-catalog.png" alt="应用目录" className="imagewrapper-big"/>
 </p>
 
 3. 搜索 **Generic OIDC Relying Party**（寻找带有“SSO”标签的条目）
 4. 点击 **+ Add** 按钮
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/2_generic-oidc.png" alt="通用 OIDC 依赖方" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/duo/2_generic-oidc.png" alt="通用 OIDC 依赖方" className="imagewrapper-big"/>
 </p>
 
 5. 为该应用命名，例如 `NetBird SSO`
@@ -41,7 +41,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
     - **Issuer**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/3_metadata.png" alt="Duo 元数据" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/duo/3_metadata.png" alt="Duo 元数据" className="imagewrapper-big"/>
 </p>
 
 8. 保持此选项卡打开，继续执行第 2 步
@@ -62,13 +62,13 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 | Client Secret | 来自 Duo 应用元数据（第 3 步后填写） |
 
 <Note>
-**重要：**请完全按照 Duo 元数据部分显示的内容复制 Issuer URL。其格式为 `https://sso-{your-id}.sso.duosecurity.com/oidc/{application-id}`。
+<strong>重要：</strong>请完全按照 Duo 元数据部分显示的内容复制 Issuer URL。其格式为 `https://sso-{your-id}.sso.duosecurity.com/oidc/{application-id}`。
 </Note>
 
 5. **复制 NetBird 显示的重定向 URL**（但先不要点击 **Add Provider**）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/4_copy-redirect.png" alt="复制重定向 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/duo/4_copy-redirect.png" alt="复制重定向 URL" className="imagewrapper-big"/>
 </p>
 
 ### 第 3 步：完成 Duo 应用设置
@@ -78,7 +78,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 3. 在**登录重定向 URL** 下，输入你从 NetBird 复制的重定向 URL（例如 `https://netbird.example.com/oauth2/callback`）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/5_redirect-urls.png" alt="配置重定向 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/duo/5_redirect-urls.png" alt="配置重定向 URL" className="imagewrapper-big"/>
 </p>
 
 <Note>
@@ -91,7 +91,7 @@ Duo SSO 的通用 OIDC 依赖方仅公开**登录重定向 URL**——没有单�
     - **email**（勾选该框）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/6_scopes.png" alt="配置作用域" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/duo/6_scopes.png" alt="配置作用域" className="imagewrapper-big"/>
 </p>
 
 5. 向下滚动并点击 **Save**
@@ -102,7 +102,7 @@ Duo SSO 的通用 OIDC 依赖方仅公开**登录重定向 URL**——没有单�
 2. 填入 Duo 元数据部分的 **Client ID** 和 **Client Secret**
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/7_netbird-config.png" alt="NetBird 中的 Duo 配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/managed/duo/7_netbird-config.png" alt="NetBird 中的 Duo 配置" className="imagewrapper-big"/>
 </p>
 
 3. 点击 **Add Provider**
@@ -175,7 +175,7 @@ Duo Single Sign-On 要求用户完成双因素身份验证。在尝试登录之�
 ### 双因素身份验证问题
 
 - Duo 要求所有 SSO 登录都进行 MFA——确保用户已设置好 Duo 身份验证方式
-- 检查你的应用在 Duo 中的[身份验证策略](/docs/policy)设置
+- 检查你的应用在 Duo 中的[身份验证策略](https://duo.com/docs/policy)设置
 - 确认用户的设备已在 Duo 中注册
 
 ### 组未同步

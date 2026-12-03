@@ -52,7 +52,7 @@ NetBird 可在 OpenWrt 官方软件包仓库中获取。打包版本取决于您
     apk add netbird
     ```
 
-    <img src="/docs-static/img/get-started/openwrt/openwrt-package-update.png" alt="安装 NetBird 前在 OpenWrt 路由器上更新软件包列表" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/get-started/openwrt/openwrt-package-update.png" alt="安装 NetBird 前在 OpenWrt 路由器上更新软件包列表" className="imagewrapper-big"/>
 
 3. **启用并启动 NetBird 服务**
 
@@ -63,7 +63,7 @@ NetBird 可在 OpenWrt 官方软件包仓库中获取。打包版本取决于您
     /etc/init.d/netbird start
     ```
 
-    <img src="/docs-static/img/get-started/openwrt/netbird-installed.png" alt="NetBird 已在 OpenWrt 上安装并运行，等待登录后连接" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/get-started/openwrt/netbird-installed.png" alt="NetBird 已在 OpenWrt 上安装并运行，等待登录后连接" className="imagewrapper-big"/>
 
 ## 将路由器连接到您的 NetBird 网络
 
@@ -85,7 +85,7 @@ netbird up --setup-key <SETUP_KEY> --management-url https://netbird.example.com:
 netbird status -d
 ```
 
-<img src="/docs-static/img/get-started/openwrt/netbird-connected-setup-key.png" alt="使用安装密钥认证后 OpenWrt 上的 NetBird 已连接" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/openwrt/netbird-connected-setup-key.png" alt="使用安装密钥认证后 OpenWrt 上的 NetBird 已连接" className="imagewrapper-big"/>
 
 连接后，路由器会出现在 NetBird 控制台的 **Peers（对等节点）** 页面。NetBird 会创建一个名为 `wt0` 的 WireGuard 接口并直接管理它。请勿通过 OpenWrt WireGuard UI 或 LuCI 配置 `wt0`，NetBird 会完全管理该接口和密钥。
 
@@ -169,5 +169,5 @@ OpenWrt 软件包会在 sysupgrade 期间保留 NetBird 的配置，因此固件
 
 - 请务必在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
 - 在 [X](https://x.com/netbird) 上关注我们
-- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url) 或 [Discord 服务器](https://docs.netbird.io/discord-url)
 - GitHub 上 NetBird 的[最新版本](https://github.com/netbirdio/netbird/releases)

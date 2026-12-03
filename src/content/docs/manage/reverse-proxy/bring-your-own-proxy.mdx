@@ -44,7 +44,7 @@ NetBird 识别两种集群类型，通过 `/api/reverse-proxies/clusters` 响应
 | **对其他账户可见** | 是，作为其服务创建流程中的可用集群 | 否——仅拥有它的账户可见 |
 | **从控制台删除** | 不允许 | 允许（仅账户所有者） |
 
-两种集群类型都会一起显示在 **集群** 页面上。集群名称旁的 **类型** 徽章将每行标记为 **共享** 或 **账户**，**状态** 列显示集群中是否至少有一个代理在过去两分钟内发送过心跳，**功能** 列列出连接的代理报告的能力：
+两种集群类型都会一起显示在 **集群** 页面上。集群名称旁的 **类型** 徽章将每行标记为 **共享** 或 **账户**，**状态<strong> 列显示集群中是否至少有一个代理在过去两分钟内发送过心跳，</strong>功能** 列列出连接的代理报告的能力：
 
 | 功能徽章 | 含义 |
 |---------------|---------|
@@ -100,7 +100,7 @@ NetBird 控制台提供一个三步向导，生成代理令牌、显示要添加
 点击 **设置自托管集群** 以打开向导。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-empty.png" alt="控制台中的集群页面，带有设置自托管集群按钮" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-empty.png" alt="控制台中的集群页面，带有设置自托管集群按钮" className="imagewrapper-big"/>
 </p>
 
 ### 步骤 2：选择你的域名
@@ -108,7 +108,7 @@ NetBird 控制台提供一个三步向导，生成代理令牌、显示要添加
 在 **域名** 标签页中，输入该代理集群将被访问的域名，例如 `proxy.company.com`。这将成为代理的 `NB_PROXY_DOMAIN`，以及其上托管的每个公共服务 URL 的后缀（`{subdomain}.proxy.company.com`）。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-domain.png" alt="集群设置弹窗，显示域名标签页及要求提示" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-domain.png" alt="集群设置弹窗，显示域名标签页及要求提示" className="imagewrapper-big"/>
 </p>
 
 向导会提醒你主机要求——公网 IP、Docker、80 和 443 端口空闲。点击 **继续** 进入 DNS 步骤。
@@ -129,7 +129,7 @@ NetBird 控制台提供一个三步向导，生成代理令牌、显示要添加
 </Note>
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-dns.png" alt="集群设置弹窗，显示 DNS 记录标签页" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-dns.png" alt="集群设置弹窗，显示 DNS 记录标签页" className="imagewrapper-big"/>
 </p>
 
 <Note>
@@ -143,7 +143,7 @@ NetBird 控制台提供一个三步向导，生成代理令牌、显示要添加
 切换到 **运行代理** 标签页会自动生成一次性、账户级的代理令牌，并将其嵌入一条可直接运行的 `docker run` 命令中：
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-install.png" alt="集群设置弹窗，显示运行代理标签页及生成的 docker run 命令" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-install.png" alt="集群设置弹窗，显示运行代理标签页及生成的 docker run 命令" className="imagewrapper-big"/>
 </p>
 
 ```shell
@@ -193,7 +193,7 @@ docker run -d \
 回到 **集群** 页面，代理注册后新的账户集群会出现，并带有已连接代理数量和一个 **在线** 徽章。连接数非零意味着至少有一个副本存活并正在与管理服务交换映射。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-connected.png" alt="集群页面显示一个已连接且有一个代理的账户集群" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-connected.png" alt="集群页面显示一个已连接且有一个代理的账户集群" className="imagewrapper-big"/>
 </p>
 
 健康探针默认绑定在代理容器内部的 `localhost:8080`。要从 Docker 主机访问它，请运行一个临时 curl 容器，[共享代理容器的网络栈](https://docs.docker.com/engine/network/#container-networks)。将 `<proxy-container>` 替换为 `docker ps` 中代理的名称或 ID：
@@ -274,7 +274,7 @@ docker run -d \
 使用 **代理集群** 目标（或在服务器/资源目标上启用 **直接上游**）时，服务仍然只能通过 NetBird 隧道访问，并且仍由组成员身份把关，但代理通过主机网络栈直接到达上游——代理与后端之间不需要 WireGuard 对等节点：
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/byop/netbird-only-direct-upstream-diagram.png" alt="使用直接上游的仅 NetBird 服务示意图：设备通过隧道连接到代理集群，管理服务检查组成员身份，代理通过主机网络栈直接到达后端服务而无需 WireGuard 对等节点" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/netbird-only-direct-upstream-diagram.png" alt="使用直接上游的仅 NetBird 服务示意图：设备通过隧道连接到代理集群，管理服务检查组成员身份，代理通过主机网络栈直接到达后端服务而无需 WireGuard 对等节点" className="imagewrapper-big"/>
 </p>
 
 NetBird 云版的共享集群目前不宣告 `Private`。运行你自己的 BYOP 集群是为云版账户启用私有服务的受支持方式。对于自托管，同样如此——代理必须在设置了该标志的情况下运行。
@@ -288,7 +288,7 @@ NetBird 云版的共享集群目前不宣告 `Private`。运行你自己的 BYOP
 集群行功能列中的 **私有** 徽章表示至少有一个活动代理报告支持私有模式。它并不确认每个副本都支持；请参阅下文的[高可用性](#high-availability)。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-clusters-private-feature.png" alt="集群页面行，在功能列显示私有功能徽章" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/byop-clusters-private-feature.png" alt="集群页面行，在功能列显示私有功能徽章" className="imagewrapper-big"/>
 </p>
 
 ## 高可用性

@@ -17,7 +17,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 ## 设备何时没有近期签到
 
-每个集成都有一个**同步窗口**：设备必须在该窗口内最近向平台签到，NetBird 才会信任其合规状态。默认值和最小值均为 24 小时。你可以通过 FleetDM、Huntress、Intune 和 SentinelOne 的同步窗口设置来配置它。CrowdStrike Falcon 使用 24 小时，只能通过 [API](/api/resources/edr-falcon-integrations) 更改。
+每个集成都有一个**同步窗口**：设备必须在该窗口内最近向平台签到，NetBird 才会信任其合规状态。默认值和最小值均为 24 小时。你可以通过 FleetDM、Huntress、Intune 和 SentinelOne 的同步窗口设置来配置它。CrowdStrike Falcon 使用 24 小时，只能通过 [API](/ipa/resources/edr-falcon-integrations) 更改。
 
 NetBird 读取过去 30 天内已向平台签到的设备，并以以下方式之一处理每个对等节点：
 
@@ -79,7 +79,7 @@ NetBird 读取过去 30 天内已向平台签到的设备，并以以下方式�
 
 ## 新对等节点的宽限期
 
-**新对等节点**是指 NetBird 从未通过集成批准或拒绝过的对等节点，通常是刚添加的节点。**包含新对等节点**选项决定新对等节点是否获得宽限期：
+**新对等节点<strong>是指 NetBird 从未通过集成批准或拒绝过的对等节点，通常是刚添加的节点。</strong>包含新对等节点**选项决定新对等节点是否获得宽限期：
 
 - **关闭（默认）。** 设备尚未出现在平台中或近期未签到的新对等节点将被拒绝，且没有宽限期。即使 NetBird 已拒绝它，它也会一直没有宽限期，直到平台报告其设备合规。从那时起，该对等节点会像其他对等节点一样在后续离线时获得宽限期。
 - **开启。** 新对等节点也会获得一次宽限期，规则与其他对等节点相同。
@@ -107,7 +107,7 @@ NetBird 读取过去 30 天内已向平台签到的设备，并以以下方式�
 当你连接一个新集成时，宽限期设置位于设置向导的最后一步，在同步设置下方。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/grace-period/grace-period-setup.png" alt="FleetDM 设置向导最后一步的宽限期设置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/grace-period/grace-period-setup.png" alt="FleetDM 设置向导最后一步的宽限期设置" className="imagewrapper-big"/>
 </p>
 
 要更改已连接集成的这些设置：
@@ -120,7 +120,7 @@ NetBird 读取过去 30 天内已向平台签到的设备，并以以下方式�
 6. 点击 **Save Changes**（保存更改）。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/grace-period/grace-period-settings.png" alt="FleetDM 集成设置中开启了包含新对等节点的宽限期" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/grace-period/grace-period-settings.png" alt="FleetDM 集成设置中开启了包含新对等节点的宽限期" className="imagewrapper-big"/>
 </p>
 
 要关闭宽限期，关闭 **Grace Period**（宽限期）并保存。
@@ -136,7 +136,7 @@ NetBird 在**[审计事件](/manage/activity)**下记录以下事件：
 | `Peer approved by integrated validator` | NetBird 批准了对等节点，例如在其设备重新签到之后。 |
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/grace-period/grace-period-events.png" alt="审计事件中的 EDR 宽限期、拒绝和批准事件" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/grace-period/grace-period-events.png" alt="审计事件中的 EDR 宽限期、拒绝和批准事件" className="imagewrapper-big"/>
 </p>
 
 ## 对等节点为何没有获得宽限期

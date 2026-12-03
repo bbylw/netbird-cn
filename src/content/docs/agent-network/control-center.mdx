@@ -11,7 +11,7 @@ export const description =
 智能体网络也已在[控制中心](/manage/control-center)中提供，方便你更清晰地查看谁可以访问哪些 AI 提供商。控制中心将智能体网络的**提供商**和**智能体策略**与你的对等节点、组和访问控制策略一起绘制在同一张画布上，因此你可以沿着某个组追踪它允许访问的 AI 提供商、就地编辑它们，并使用[草稿模式](/manage/control-center/draft-mode)构建新的访问权限。
 
 <Note>
-    **权限：**在控制中心查看和更改提供商及智能体策略，需要拥有控制中心的访问权限，以及与**智能体网络**页面上相同的智能体网络权限。`Agent Network Admin` 角色无权访问控制中心，因此只能在**智能体网络**页面上管理提供商和策略。详细了解[用户角色](/manage/team/user-roles)。
+    <strong>权限：</strong>在控制中心查看和更改提供商及智能体策略，需要拥有控制中心的访问权限，以及与**智能体网络**页面上相同的智能体网络权限。`Agent Network Admin` 角色无权访问控制中心，因此只能在**智能体网络**页面上管理提供商和策略。详细了解[用户角色](/manage/team/user-roles)。
 </Note>
 
 本文以一个示例贯穿始终：授予 `Engineers` 组访问 **Anthropic API** 提供商的权限。
@@ -20,16 +20,16 @@ export const description =
 
 智能体网络向图中添加了两种节点类型，它们像访问控制策略一样从左到右阅读：
 
-- **智能体策略：**策略列中的一个胶囊形节点，显示策略名称和状态点（启用时为绿色，禁用时为灰色）。它授予其源组访问一个或多个提供商的权限。请参阅[策略](/agent-network/policies)。
-- **提供商：**目标列中的一张卡片，显示提供商的徽标、名称和上游 URL（如 `https://api.anthropic.com`）。请参阅[提供商](/agent-network/providers)。
+- <strong>智能体策略：</strong>策略列中的一个胶囊形节点，显示策略名称和状态点（启用时为绿色，禁用时为灰色）。它授予其源组访问一个或多个提供商的权限。请参阅[策略](/agent-network/policies)。
+- <strong>提供商：</strong>目标列中的一张卡片，显示提供商的徽标、名称和上游 URL（如 `https://api.anthropic.com`）。请参阅[提供商](/agent-network/providers)。
 
 因此路径为**组 → 智能体策略 → 提供商**。禁用状态的策略和提供商仍会保留在画布上，但会变暗，这样你仍能看到它们原本会授予的权限。
 
 智能体网络节点会出现在**对等节点**、**用户**和**组**视图中：
 
-- **组：**所选组可访问的提供商，以及通过哪些智能体策略访问。
-- **对等节点：**通过所选对等节点所属任一组可访问的提供商。
-- **用户：**通过该用户每个对等节点所属组可访问的提供商。
+- <strong>组：</strong>所选组可访问的提供商，以及通过哪些智能体策略访问。
+- <strong>对等节点：</strong>通过所选对等节点所属任一组可访问的提供商。
+- <strong>用户：</strong>通过该用户每个对等节点所属组可访问的提供商。
 
 **网络**视图不显示智能体网络节点，因为提供商不是网络资源。
 
@@ -38,7 +38,7 @@ export const description =
 当图变得杂乱时，使用[聚焦模式](/manage/control-center#focus-mode)隔离单条路径。右键单击智能体策略或提供商并选择**聚焦**，或按 `F` 键后选择节点。无关内容会变暗，仅保留与其相连的组和提供商，画布顶部的**正在聚焦**胶囊会显示当前聚焦对象。关闭该胶囊即可返回完整视图。
 
 <p>
-    <img src="/docs-static/img/agent-network/control-center/agent-network-control-center-focus-policy.png"
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/control-center/agent-network-control-center-focus-policy.png"
          alt="对等节点视图中的控制中心，聚焦在连接到 Anthropic API 提供商的智能体策略上，无关节点已变暗"
          className="imagewrapper-big"/>
 </p>
@@ -47,19 +47,19 @@ export const description =
 
 无需离开控制中心即可更改智能体网络配置。单击节点，或右键单击并选择**编辑**，即可打开你在智能体网络页面上熟悉的同一个编辑器：
 
-- **提供商：**打开**编辑提供商**对话框，包含**提供商**选项卡（提供商、上游 URL、API 密钥、显示名称）和**模型**选项卡。
-- **智能体策略：**打开**更新智能体策略**对话框，包含**策略**、**限制**和**护栏**选项卡。
+- <strong>提供商：</strong>打开**编辑提供商**对话框，包含**提供商**选项卡（提供商、上游 URL、API 密钥、显示名称）和**模型**选项卡。
+- <strong>智能体策略：</strong>打开**更新智能体策略**对话框，包含**策略**、**限制**和**护栏**选项卡。
 
 <p>
-    <img src="/docs-static/img/agent-network/control-center/agent-network-control-center-edit-provider.png"
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/control-center/agent-network-control-center-edit-provider.png"
          alt="从控制中心打开的编辑提供商对话框，显示 Anthropic API 提供商、其上游 URL、已打码的 API 密钥和显示名称"
          className="imagewrapper"/>
 </p>
 
 在实时视图中，保存时会要求你确认，因为更改会立即应用到你的账户。右键菜单还提供：
 
-- **禁用 / 启用：**立即关闭或开启提供商或策略。
-- **删除：**确认后将其从你的账户中移除。
+- <strong>禁用 / 启用：</strong>立即关闭或开启提供商或策略。
+- <strong>删除：</strong>确认后将其从你的账户中移除。
 
 ## 在草稿模式中构建访问权限
 
@@ -69,11 +69,11 @@ export const description =
 
 单击工具栏中的**添加**（或按 `C`），打开组件面板的**智能体网络**选项卡：
 
-- **新增：**一个**提供商**节点（"连接 AI 提供商或网关"）和一个**智能体策略**节点（"授权组访问提供商"）。
-- **现有提供商**和**现有智能体策略：**你的账户中已有的内容，可直接拖到画布上。每个现有策略都会显示它连接了多少个组和提供商。
+- <strong>新增：</strong>一个**提供商**节点（"连接 AI 提供商或网关"）和一个**智能体策略**节点（"授权组访问提供商"）。
+- **现有提供商**和<strong>现有智能体策略：</strong>你的账户中已有的内容，可直接拖到画布上。每个现有策略都会显示它连接了多少个组和提供商。
 
 <p>
-    <img src="/docs-static/img/agent-network/control-center/agent-network-control-center-components-panel.png"
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/control-center/agent-network-control-center-components-panel.png"
          alt="草稿模式组件面板的智能体网络选项卡，列出提供商和智能体策略节点、现有提供商及现有智能体策略"
          className="imagewrapper-big"/>
 </p>
@@ -89,14 +89,14 @@ export const description =
 
 在节点之间绘制连线即可建立访问关系。与访问控制策略不同，此处的拖动方向无关紧要：组始终是源，提供商始终是目标。
 
-- **组到提供商：**打开**创建智能体策略**对话框，并预先填入两者，以它们命名（`Engineers → Anthropic API`）。这是授予访问权限最快的方式。
-- **组到智能体策略：**设置策略的源组。
-- **智能体策略到提供商：**将提供商添加到策略中。一个策略可以访问多个提供商。
+- <strong>组到提供商：</strong>打开**创建智能体策略**对话框，并预先填入两者，以它们命名（`Engineers → Anthropic API`）。这是授予访问权限最快的方式。
+- <strong>组到智能体策略：</strong>设置策略的源组。
+- <strong>智能体策略到提供商：</strong>将提供商添加到策略中。一个策略可以访问多个提供商。
 
 对于我们的示例，将 `Engineers` 连接到 **Anthropic API**。在保存策略之前，使用**限制**和**护栏**选项卡限制支出，并将策略限定为团队实际使用的模型，这样你部署的第一个版本就已经是限定好范围的。请参阅[令牌与预算限制](/agent-network/policies/limits)和[护栏](/agent-network/policies/guardrails)。
 
 <p>
-    <img src="/docs-static/img/agent-network/control-center/agent-network-control-center-draft-connected.png"
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/control-center/agent-network-control-center-draft-connected.png"
          alt="草稿画布，新的 Engineers 组通过新智能体策略连接到 Anthropic API 提供商，审核与部署按钮上有两个待处理的更改"
          className="imagewrapper-big"/>
 </p>

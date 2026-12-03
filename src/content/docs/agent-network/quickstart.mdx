@@ -70,7 +70,7 @@ export const description =
 #### 基础设施
 
 - 一台至少有 **1 个 CPU** 和 **2 GB** 内存的 Linux 虚拟机。
-- 该虚拟机必须在 **TCP 443 端口**和 **UDP 3478 端口**上可公开访问。**TCP 80 端口**无需公开可达：设置中内置的 Traefik 和 NetBird Proxy 通过 443 端口获取 Let's Encrypt 证书（TLS-ALPN-01 质询），因此 80 端口仅用于将明文 HTTP 重定向到 HTTPS。但 80 端口在虚拟机上仍须空闲，因为 Traefik 会绑定它。
+- 该虚拟机必须在 **TCP 443 端口**和 **UDP 3478 端口<strong>上可公开访问。</strong>TCP 80 端口**无需公开可达：设置中内置的 Traefik 和 NetBird Proxy 通过 443 端口获取 Let's Encrypt 证书（TLS-ALPN-01 质询），因此 80 端口仅用于将明文 HTTP 重定向到 HTTPS。但 80 端口在虚拟机上仍须空闲，因为 Traefik 会绑定它。
 - 一个解析到虚拟机公网 IP 的**公共域名**（例如 `netbird.example.com`），以及一条**通配符记录**（例如 `*.netbird.example.com`），以便智能体网络端点能够解析。
 
 该公共域名本身并不用于智能体网络，它仅用于建立网络连接和管理平台。
@@ -97,12 +97,12 @@ curl -fsSL https://pkgs.netbird.io/getting-started.sh | NETBIRD_AGENT_NETWORK=tr
 
 智能体网络端点是私有的，只能通过 NetBird 覆盖网络访问。要访问它，你的智能体设备必须运行 NetBird 客户端并完成身份验证，从而使访问保持无密钥、经过授权，并受点对点加密的 WireGuard 隧道保护。
 
-1. 在 NetBird 控制台中前往 **Peers > User Devices（对等节点 > 用户设备）**。
-2. 点击 **Add Peer（添加对等节点）**并为你的设备下载 NetBird 客户端应用。
+1. 在 NetBird 控制台中前往 <strong>Peers > User Devices（对等节点 > 用户设备）</strong>。
+2. 点击 <strong>Add Peer（添加对等节点）</strong>并为你的设备下载 NetBird 客户端应用。
 3. 运行客户端应用，点击“Connect（连接）”，并在提示时使用你的 NetBird 账户登录
 
 <p>
-    <img src="/docs-static/img/agent-network/quickstart/agent-network-connect-device.png" alt="连接智能体网络" className="imagewrapper-medium" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/quickstart/agent-network-connect-device.png" alt="连接智能体网络" className="imagewrapper-medium" />
 </p>
 
 现在你应该能在 NetBird 控制台的对等节点列表中看到你的设备。
@@ -113,7 +113,7 @@ curl -fsSL https://pkgs.netbird.io/getting-started.sh | NETBIRD_AGENT_NETWORK=tr
 
 **提供者**是 NetBird 将请求路由到的上游 LLM 服务，例如 OpenAI、Anthropic、任何 AI 网关，或由 Ollama、vLLM 提供的本地模型。
 
-1. 前往 **Agent Network > Agents > Providers（智能体网络 > 智能体 > 提供者）**，点击 **Connect Provider（连接提供者）**。
+1. 前往 <strong>Agent Network > Agents > Providers（智能体网络 > 智能体 > 提供者）</strong>，点击 <strong>Connect Provider（连接提供者）</strong>。
 2. 选择提供者，例如如果你使用 Claude Code 则选择 **Anthropic**。
 3. 粘贴提供者的 API 密钥。
 4. _（可选）_ 设置允许的模型列表和自定义令牌价格。
@@ -124,7 +124,7 @@ NetBird 在服务端存储提供者 API 密钥，并返回一个仅限隧道的�
 更多详情参见[提供者](/agent-network/providers)。
 
 <p>
-    <img src="/docs-static/img/agent-network/quickstart/agent-network-add-provider.png" alt="智能体网络添加提供者" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/quickstart/agent-network-add-provider.png" alt="智能体网络添加提供者" className="imagewrapper" />
 </p>
 
 <Note>
@@ -134,19 +134,19 @@ NetBird 在服务端存储提供者 API 密钥，并返回一个仅限隧道的�
 现在你应该能在**提供者**表格上方看到你的智能体网络端点。
 
 <p>
-    <img src="/docs-static/img/agent-network/quickstart/agent-network-endpoint.png" alt="智能体网络端点" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/quickstart/agent-network-endpoint.png" alt="智能体网络端点" className="imagewrapper" />
 </p>
 
 ## 配置你的智能体
 
 将你的智能体的**基础 URL** 指向 NetBird 端点。客户端无需提供者 API 密钥。NetBird 会根据你的策略授权每个请求，并在服务端注入上游提供者密钥。
 
-1. 在你的智能体网络端点旁边，点击 **Agent Config（智能体配置）**。
+1. 在你的智能体网络端点旁边，点击 <strong>Agent Config（智能体配置）</strong>。
 2. 选择与你的工具匹配的标签页：Claude Code、Codex、OpenAI SDK 或 cURL。控制台会为你预填端点。
 3. 复制代码片段并应用。Claude Code 读取 `~/.claude/settings.json`，Codex 读取 `~/.codex/config.toml`。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-configure-agent-claude-code.png" alt="NetBird 配置智能体对话框，显示 Claude Code 配置" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-configure-agent-claude-code.png" alt="NetBird 配置智能体对话框，显示 Claude Code 配置" className="imagewrapper" />
 </p>
 
 ## 创建策略
@@ -155,15 +155,15 @@ NetBird 在服务端存储提供者 API 密钥，并返回一个仅限隧道的�
 
 如果你通过引导式设置创建了新的 NetBird 云版账户，它已经为 **Users** 组创建了一条初始策略。请直接跳到下面的测试请求。
 
-1. 前往 **Users（用户）**并将你的用户加入某个组，例如 **Engineering**。
-2. 前往 **Agent Network > Agents > Agent Policies（智能体网络 > 智能体 > 智能体策略）**并点击 **Add Policy（添加策略）**。
+1. 前往 <strong>Users（用户）</strong>并将你的用户加入某个组，例如 **Engineering**。
+2. 前往 <strong>Agent Network > Agents > Agent Policies（智能体网络 > 智能体 > 智能体策略）</strong>并点击 <strong>Add Policy（添加策略）</strong>。
 3. 选择你要授权的**来源组**。
 4. 选择该组成员可以访问的**提供者**。
 5. _（可选）_ 设置**令牌／预算限制**并附加**护栏**。
 6. 保存该策略。
 
 <p>
-    <img src="/docs-static/img/agent-network/overview/agent-network-llm-policy.png" alt="智能体网络添加策略" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/overview/agent-network-llm-policy.png" alt="智能体网络添加策略" className="imagewrapper" />
 </p>
 
 策略就位后，你上面配置的智能体现在可以访问提供者。照常运行它，或使用你的提供者允许的模型发送一个快速测试请求：
@@ -177,9 +177,9 @@ curl https://<your-endpoint>/v1/messages \
 
 ## 在用量与日志中验证
 
-打开 **Usage & Logs（用量与日志）**，确认请求已连同调用者身份、模型、令牌和成本一起被记录。
+打开 <strong>Usage & Logs（用量与日志）</strong>，确认请求已连同调用者身份、模型、令牌和成本一起被记录。
 
 <p>
-    <img src="/docs-static/img/agent-network/quickstart/agent-network-usage-and-logs.png" alt="智能体网络用量与日志"
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/quickstart/agent-network-usage-and-logs.png" alt="智能体网络用量与日志"
          className="imagewrapper-big" />
 </p>

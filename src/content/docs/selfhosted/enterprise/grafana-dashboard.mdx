@@ -40,7 +40,7 @@ export const description = '导入并使用专为自托管 NetBird 企业商业�
 有些面板带有特定于上游部署的值，导入后需要编辑：
 
 - **Highest Syncs by peer key**（按对等节点键统计的最高同步数）日志面板在其 Loki 查询中固定了某个特定的管理实例。
-- **IdP Requests**（IdP 请求）、**Update Channel operations**（更新通道操作）、**Update Channel methods p95 Duration**（更新通道方法 p95 持续时间）以及按实例的 **HTTP request counter**（HTTP 请求计数器）面板，在部分查询中使用了仪表盘未定义的 `$host` 变量进行过滤，因此这些序列保持为空。添加一个与部署的 `host` 标签匹配的 `host` 变量，或者从这些查询中移除 `host="$host"` 过滤器。
+- **IdP Requests<strong>（IdP 请求）、</strong>Update Channel operations<strong>（更新通道操作）、</strong>Update Channel methods p95 Duration**（更新通道方法 p95 持续时间）以及按实例的 **HTTP request counter**（HTTP 请求计数器）面板，在部分查询中使用了仪表盘未定义的 `$host` 变量进行过滤，因此这些序列保持为空。添加一个与部署的 `host` 标签匹配的 `host` 变量，或者从这些查询中移除 `host="$host"` 过滤器。
 
 ## 仪表盘变量
 

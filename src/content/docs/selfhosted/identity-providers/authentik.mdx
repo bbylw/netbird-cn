@@ -23,13 +23,13 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 3. 点击 **Create**（创建）以创建新提供者
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/1_create-provider-athentik.png" alt="创建提供者" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/1_create-provider-athentik.png" alt="创建提供者" className="imagewrapper-big"/>
 </p>
 
 4. 选择 **OAuth2/OpenID Provider** 并点击 **Next**（下一步）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/2_type-oauth2-athentik.png" alt="选择 OAuth2/OpenID 提供者类型" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/2_type-oauth2-athentik.png" alt="选择 OAuth2/OpenID 提供者类型" className="imagewrapper-big"/>
 </p>
 
 5. 使用以下值填写表单：
@@ -40,7 +40,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
    - **Signing Key**（签名密钥）：选择任何现有证书，例如 `authentik Self-signed Certificate`
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/3_new-provider-auth-flow-athentik.png" alt="带授权流程的提供者配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/3_new-provider-auth-flow-athentik.png" alt="带授权流程的提供者配置" className="imagewrapper-big"/>
 </p>
 
 6. 点击 **Finish**（完成）
@@ -52,7 +52,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 点击 **Create** 创建新应用程序
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/4_create-application-athentik.png" alt="创建应用程序" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/4_create-application-athentik.png" alt="创建应用程序" className="imagewrapper-big"/>
 </p>
 
 3. 填写表单：
@@ -61,7 +61,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
    - **Provider**：选择你在第 1 步创建的 `NetBird` 提供者
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/5_app-name-slug-athentik.png" alt="应用程序名称和 slug" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/5_app-name-slug-athentik.png" alt="应用程序名称和 slug" className="imagewrapper-big"/>
 </p>
 
 4. 点击 **Create**
@@ -84,7 +84,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 5. **复制 NetBird 显示的重定向 URL**（但暂时不要点击 **Add Provider**）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/6_netbird-config-copy-url-athentik.png" alt="NetBird 配置和复制重定向 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/6_netbird-config-copy-url-athentik.png" alt="NetBird 配置和复制重定向 URL" className="imagewrapper-big"/>
 </p>
 
 ### 第 4 步：在 Authentik 中配置重定向 URI
@@ -93,7 +93,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 点击 **Edit**（编辑）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/7_providers-edit-uri.png" alt="编辑提供者重定向 URI" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/7_providers-edit-uri.png" alt="编辑提供者重定向 URI" className="imagewrapper-big"/>
 </p>
 
 3. 在 **Redirect URIs/Origins** 下，添加你从 NetBird 复制的重定向 URL
@@ -101,7 +101,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 4. 选择 **Strict**（而非 Regex）以匹配来自 NetBird 的确切 URL
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/8_add-uri-strict-athentik.png" alt="在 Strict 模式下添加重定向 URI" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/8_add-uri-strict-athentik.png" alt="在 Strict 模式下添加重定向 URI" className="imagewrapper-big"/>
 </p>
 
 5. 点击 **Update**（更新）

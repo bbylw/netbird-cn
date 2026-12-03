@@ -402,6 +402,27 @@
 	opacity: 0.85;
 }
 
+/* The reading progress bar is a status affordance, not decoration: it maps
+   scroll position to width and never moves on its own, so it stays on under
+   reduced motion. Where the browser can drive it, the scroll timeline keeps
+   the update off the main thread; landing.client.ts only steps in as a
+   fallback. */
+@supports (animation-timeline: scroll()) {
+	.lp-progress {
+		transform: none;
+		animation: lp-progress-grow auto linear;
+		animation-timeline: scroll(root block);
+	}
+	@keyframes lp-progress-grow {
+		from {
+			transform: scaleX(0);
+		}
+		to {
+			transform: scaleX(1);
+		}
+	}
+}
+
 /* ---------- Hero ---------- */
 
 .lp-hero {
@@ -1594,6 +1615,51 @@
 .lp-marquee:hover .lp-marquee-track {
 	animation-play-state: paused;
 }
+/* WCAG 2.2.2: the two rows loop for as long as the page is open, so they
+   carry a real pause control, not just a hover pause. */
+[data-marquee-paused] .lp-marquee-track {
+	animation-play-state: paused;
+}
+.lp-marquee-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem 0.85rem;
+	margin-top: 1.6rem;
+	text-align: center;
+}
+.lp-motion-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.4rem 0.75rem;
+	border: 1px solid var(--lp-hair);
+	border-radius: 999px;
+	background: var(--lp-surface);
+	font: inherit;
+	font-size: 0.78rem;
+	color: var(--lp-ink-soft);
+	cursor: pointer;
+	transition:
+		color 0.18s ease,
+		border-color 0.18s ease;
+}
+.lp-motion-toggle:hover {
+	color: var(--nb-foreground);
+	border-color: var(--lp-hair-strong);
+}
+.lp-motion-toggle svg {
+	width: 0.95rem;
+	height: 0.95rem;
+}
+.lp-motion-toggle [data-mq-play],
+.lp-motion-toggle[data-paused] [data-mq-pause] {
+	display: none;
+}
+.lp-motion-toggle[data-paused] [data-mq-play] {
+	display: block;
+}
 .lp-marquee-group {
 	display: flex;
 	flex-shrink: 0;
@@ -1937,6 +2003,10 @@
 	.lp-marquee-track {
 		transform: none;
 	}
+	/* The rows are static here, so a pause control would do nothing. */
+	.lp-motion-toggle {
+		display: none;
+	}
 }
 
 /* ---------- Utility bits used by the components ---------- */
@@ -2013,6 +2083,9 @@
 	text-align: center;
 	font-size: 0.82rem;
 	color: var(--lp-ink-soft);
+}
+.lp-marquee-bar .lp-platform-note {
+	margin: 0;
 }
 .lp-platform-note a {
 	color: var(--lp-accent);

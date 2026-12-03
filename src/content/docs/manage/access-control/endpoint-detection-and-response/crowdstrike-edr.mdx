@@ -33,21 +33,21 @@ CrowdStrike 的零信任评估（ZTA）评分是对设备安全态势的数值�
 - 导航到 NetBird 控制台中的[集成 &raquo; EDR](https://app.netbird.io/integrations?tab=edr) 选项卡
 - 点击 `Connect CrowdStrike`（连接 CrowdStrike）以启动配置向导
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-integration.png" alt="事件流集成" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-integration.png" alt="事件流集成" className="imagewrapper-big"/>
 </p>
 
 - 首先，选择你的 CrowdStrike 账户所在区域
 <p>
-  <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-region.png" alt="crowdstrike-区域" className="imagewrapper"/>
+  <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-region.png" alt="crowdstrike-区域" className="imagewrapper"/>
 </p>
   - 然后输入你在[步骤 1](#step-1-create-a-crowd-strike-api-key)中创建的客户端 ID 和密钥，并点击 `Continue`（继续）
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-credentials.png" alt="crowdstrike-凭据" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-credentials.png" alt="crowdstrike-凭据" className="imagewrapper"/>
 </p>
 - 选择要应用该集成的组
 - 如果要应用 ZTA 阈值，请启用[零信任评估评分](https://www.crowdstrike.com/blog/tech-center/securing-private-applications-with-crowdstrike-zero-trust-assessment-and-aws-verified-access/)并设置所需的限制值。
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-groups-zta.png" alt="crowdstrike-组-ZTA" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-groups-zta.png" alt="crowdstrike-组-ZTA" className="imagewrapper"/>
 </p>
 
 - 可选。开启**宽限期**，以便在设备长时间离线后重新上线时，保持对等节点连接一段时间，让设备重新向 CrowdStrike 签到。参见[针对近期未签到设备的宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)。
@@ -63,7 +63,7 @@ CrowdStrike 的零信任评估（ZTA）评分是对设备安全态势的数值�
 - 安装了 CrowdStrike 代理的对等节点将被授予网络访问权限。未安装代理的对等节点将在对等节点列表中显示 `Approval required`（需要批准）标记，并且在安装代理之前无法访问网络。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
 </p>
 
 - 可选。你可以通过在 CrowdStrike 主机管理控制台中隐藏主机来试验并查看集成的工作方式：

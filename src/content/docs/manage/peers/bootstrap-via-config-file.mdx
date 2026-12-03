@@ -14,7 +14,7 @@ export const description = '通过预填充的 default.json 文件引导 NetBird
 关于凭据方面 &mdash; 安装密钥是什么、一次性与可重复使用、临时对等节点、自动分配组 &mdash; 请参阅[使用安装密钥大规模将机器添加到您的网络](/manage/peers/register-machines-using-setup-keys)。
 
 <Warning>
-此工作流适用于**无人值守的工作负载** &mdash; 服务器、容器、自动扩缩容的 VM、IaC 配置的基础设施。**请勿使用安装密钥注册最终用户设备。** 零信任依赖于持续重新验证对等节点背后的用户；使用安装密钥注册的对等节点没有关联的用户身份，因此会话过期时无法重新认证，也无法按基于用户的策略限定范围。请改用 SSO 登录流程注册用户的笔记本和手机 &mdash; 请参阅[安装 NetBird](/get-started/install)。
+此工作流适用于**无人值守的工作负载<strong> &mdash; 服务器、容器、自动扩缩容的 VM、IaC 配置的基础设施。</strong>请勿使用安装密钥注册最终用户设备。** 零信任依赖于持续重新验证对等节点背后的用户；使用安装密钥注册的对等节点没有关联的用户身份，因此会话过期时无法重新认证，也无法按基于用户的策略限定范围。请改用 SSO 登录流程注册用户的笔记本和手机 &mdash; 请参阅[安装 NetBird](/get-started/install)。
 </Warning>
 
 ## 使用 `default.json` 预配置
@@ -216,6 +216,6 @@ curl -H "Authorization: Token $NETBIRD_PAT" \
 
 这需要一个个人访问令牌；推荐的做法是将其颁发给[服务用户](/manage/public-api)而非真实用户，这样它能在人员变动后继续有效。请参阅：
 
-- [列出所有对等节点](/api/resources/peers) &mdash; 完整的端点参考和语言示例。
+- [列出所有对等节点](/ipa/resources/peers) &mdash; 完整的端点参考和语言示例。
 - [公共 API](/manage/public-api) &mdash; 服务用户、令牌创建、速率限制。
-- [身份验证](/api/guides/authentication) &mdash; 如何发送 `Authorization: Token` 头。
+- [身份验证](/ipa/guides/authentication) &mdash; 如何发送 `Authorization: Token` 头。

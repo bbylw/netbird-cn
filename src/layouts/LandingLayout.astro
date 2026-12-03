@@ -65,7 +65,7 @@ const ogImage = new URL("/og.png", Astro.site ?? Astro.url).href;
           if (mode === "dark") root.setAttribute("data-mode", "dark");
           else root.removeAttribute("data-mode");
           root.style.colorScheme = mode;
-          document.querySelectorAll("[data-nb-theme-toggle]").forEach((b) => {
+          document.querySelectorAll("[data-theme-toggle], [data-nb-theme-toggle]").forEach((b) => {
             b.setAttribute("data-nb-state", mode);
             b.setAttribute("aria-pressed", String(mode === "dark"));
           });

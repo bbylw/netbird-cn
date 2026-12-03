@@ -12,7 +12,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 </Note>
 
 <p>
-    <img src="/docs-static/img/use-cases/distributed-ai-argo/ai-infra.jpg" alt="地理定位 DNS" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/use-cases/distributed-ai-argo/ai-infra.jpg" alt="地理定位 DNS" className="imagewrapper"/>
 </p>
 
 ## 架构组件
@@ -199,7 +199,7 @@ kubectl -n argocd patch statefulset argocd-application-controller --type merge -
 其中 argocd 组应用于运行 Argo 的 GKE 集群，microK8s GPU 应用于其他提供商启用了 GPU 的 VM，argo-access 是 Operator 创建的组。
 
 <p>
-    <img src="/docs-static/img/use-cases/distributed-ai-argo/argo-access-policy.png" alt="argo NetBird 策略" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/use-cases/distributed-ai-argo/argo-access-policy.png" alt="argo NetBird 策略" className="imagewrapper"/>
 </p>
 
 ## 第 2 部分：MicroK8s 边缘集群设置
@@ -579,9 +579,9 @@ spec:
 
 **工作原理：**
 
-1. **矩阵生成器（Matrix Generator）**：组合两个生成器来创建应用
-    - **集群生成器（Cluster Generator）**：查找所有带有 `megamesh: "true"` 标签的集群
-    - **Git 生成器（Git Generator）**：查找仓库中 `apps/` 下的所有目录
+1. <strong>矩阵生成器（Matrix Generator）</strong>：组合两个生成器来创建应用
+    - <strong>集群生成器（Cluster Generator）</strong>：查找所有带有 `megamesh: "true"` 标签的集群
+    - <strong>Git 生成器（Git Generator）</strong>：查找仓库中 `apps/` 下的所有目录
 2. **模板变量**：
     - `{{name}}`：集群名称（例如 "telekom-germany-cluster"）
     - `{{server}}`：集群 API 端点
@@ -616,7 +616,7 @@ kubectl apply -f application-set.yaml
 地理 DNS 路由确保用户连接到最近的集群，以获得最佳延迟。
 
 <p>
-    <img src="/docs-static/img/use-cases/distributed-ai-argo/llm-geo.jpg" alt="地理定位 DNS" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/use-cases/distributed-ai-argo/llm-geo.jpg" alt="地理定位 DNS" className="imagewrapper"/>
 </p>
 
 ### GCP Cloud DNS 配置

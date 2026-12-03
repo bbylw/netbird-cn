@@ -80,7 +80,7 @@ psql -h 192.168.0.68 -U admin
 
 有关区域设置、记录类型和限制的完整参考，参见[自定义区域](/manage/dns/custom-zones)。
 
-<img src="/docs-static/img/manage/dns/dns-aliases/zone-config.png" alt="自定义 DNS 区域配置" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/dns-aliases/zone-config.png" alt="自定义 DNS 区域配置" className="imagewrapper-big"/>
 
 ### 步骤 2：添加 DNS 记录
 
@@ -99,7 +99,7 @@ psql -h 192.168.0.68 -U admin
     - **类型**：`A`
     - **值**：`192.168.0.78`
 
-<img src="/docs-static/img/manage/dns/dns-aliases/records-created.png" alt="DNS 记录已创建" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/dns-aliases/records-created.png" alt="DNS 记录已创建" className="imagewrapper-big"/>
 
 ### 步骤 3：配置网络路由
 
@@ -114,7 +114,7 @@ psql -h 192.168.0.68 -U admin
    - **描述**：`Provides access to internal service resources`
 4. 点击 **Add Network**（添加网络）。
 
-<img src="/docs-static/img/manage/dns/dns-aliases/create-network.png" alt="创建网络" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/dns-aliases/create-network.png" alt="创建网络" className="imagewrapper-big"/>
 
 #### 添加网络资源
 
@@ -126,7 +126,7 @@ psql -h 192.168.0.68 -U admin
    - **组**：分配到资源组（例如 `internal-services`）
 2. 点击 **Add Resource**（添加资源）。
 
-<img src="/docs-static/img/manage/dns/dns-aliases/add-resource.png" alt="添加网络资源" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/dns-aliases/add-resource.png" alt="添加网络资源" className="imagewrapper-big"/>
 
 <Note>
     重复相同步骤，添加地址为 `postgres.netbird.internal` 的 **Internal Postgres** 资源。
@@ -144,7 +144,7 @@ psql -h 192.168.0.68 -U admin
    - **端口**：`All`
 2. 点击 **Continue**（继续）两次，然后点击 **Add Policy**（添加策略）。
 
-<img src="/docs-static/img/manage/dns/dns-aliases/create-policy.png" alt="创建访问控制策略" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/dns-aliases/create-policy.png" alt="创建访问控制策略" className="imagewrapper-big"/>
 
 
 #### 添加路由对等节点
@@ -154,13 +154,13 @@ psql -h 192.168.0.68 -U admin
 1. 点击 **Add Routing Peer**（添加路由对等节点）并选择运行在你的数据中心或 VPC 中的对等节点。
 2. 点击 **Continue**（继续），然后点击 **Add Routing Peer**（添加路由对等节点）以确认。
 
-<img src="/docs-static/img/manage/dns/dns-aliases/add-routing-peer.png" alt="添加路由对等节点" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/dns-aliases/add-routing-peer.png" alt="添加路由对等节点" className="imagewrapper-big"/>
 
 完成向导后，网络路由即配置完成，你创建的 DNS 名称现在将与路由无缝协作。
 
 你可以在网络控制台中查看完全配置好的网络：
 
-<img src="/docs-static/img/manage/dns/dns-aliases/network-overview.png" alt="完全配置的网络" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/dns-aliases/network-overview.png" alt="完全配置的网络" className="imagewrapper-big"/>
 
 ### 步骤 4：验证设置
 

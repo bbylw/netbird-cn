@@ -22,14 +22,14 @@ export const description =
 下图展示的是**第一条路径**，即一个 LLM 请求：智能体通过 WireGuard 覆盖网络到达端点，代理对照管理控制平面执行身份、策略、限制和护栏检查，注入提供商密钥，并转发到上游 API 或网关。代理还可以将主调智能体的身份注入请求，使网关自身能够根据智能体的组成员身份归属使用量并执行自己的限制。例如，使用 LiteLLM 网关时，代理会将智能体的 IdP 组写入 `metadata.tags`，将其身份写入 `x-litellm-end-user-id` 请求头，使 LiteLLM 能够应用标签预算和按用户归属。使用 agentgateway 时，NetBird 使用受信任的 `x-netbird-user-id` 和 `x-netbird-groups` 请求头进行请求归属。
 
 <p>
-    <img src="/docs-static/img/agent-network/how-it-works/agent-network-diagram-llm-apis.png" alt="智能体网络的 LLM 请求经过 NetBird 代理的路径" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/how-it-works/agent-network-diagram-llm-apis.png" alt="智能体网络的 LLM 请求经过 NetBird 代理的路径" className="imagewrapper-big" />
 </p>
 
-- **NetBird 客户端：**智能体的设备作为对等节点加入覆盖网络。它发往端点的请求通过 WireGuard 隧道路由，而不是通过公共互联网。
-- **代理对等节点：**只处理 LLM 流量。它终止请求、确定主调方身份、运行路由和策略流水线、注入提供商密钥，并转发到上游 API 或网关。
-- **管理服务：**控制平面。它保存提供商、策略、护栏和限制；根据你的 IdP 解析身份；回答代理的逐请求策略检查；并记录使用量和访问日志。
-- **身份提供者：**你现有的 IdP（Okta、Microsoft Entra ID、Google 等），提供策略所依据的身份和组成员身份。
-- **上游：**对于 LLM 流量，代理会转发到 LLM API 和 AI 网关。
+- <strong>NetBird 客户端：</strong>智能体的设备作为对等节点加入覆盖网络。它发往端点的请求通过 WireGuard 隧道路由，而不是通过公共互联网。
+- <strong>代理对等节点：</strong>只处理 LLM 流量。它终止请求、确定主调方身份、运行路由和策略流水线、注入提供商密钥，并转发到上游 API 或网关。
+- <strong>管理服务：</strong>控制平面。它保存提供商、策略、护栏和限制；根据你的 IdP 解析身份；回答代理的逐请求策略检查；并记录使用量和访问日志。
+- <strong>身份提供者：</strong>你现有的 IdP（Okta、Microsoft Entra ID、Google 等），提供策略所依据的身份和组成员身份。
+- <strong>上游：</strong>对于 LLM 流量，代理会转发到 LLM API 和 AI 网关。
 
 端点主机名本身（例如 `https://sailcloth.netbird.ai`）会在你连接第一个提供商时生成，并且只能从覆盖网络内部访问。它仅适用于 LLM 流量；内部资源在覆盖网络上保留其正常的对等节点地址。
 
@@ -38,7 +38,7 @@ export const description =
 **第二条路径**涵盖所有非 LLM API 的内容：内部数据库、内部 API，以及 GPU 主机上的自托管模型。这里完全不涉及代理。智能体**直接通过对等节点间的 WireGuard 隧道**连接到目标的覆盖网络地址，与任何 NetBird 对等节点访问另一个节点的方式完全一致。访问仍然基于身份：智能体的对等节点身份和组成员身份会与你的访问策略进行匹配，因此它只能访问被授权的资源。由于流量从不经过代理，这条路径没有智能体网络端点、没有提供商密钥注入，也没有令牌、预算或逐请求的 LLM 日志。它的管理方式与标准 NetBird 对等节点间访问相同。这使得内部流量快速且私密，直接在两个对等节点之间流动。由于 NetBird 是对等网络，这也可反向工作，因此资源在需要时可以回访智能体，例如传递回调或 webhook。
 
 <p>
-    <img src="/docs-static/img/agent-network/how-it-works/agent-network-diagram-internal-resources.png"
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/how-it-works/agent-network-diagram-internal-resources.png"
          alt="智能体网络的内部资源请求经过 WireGuard 覆盖网络的路径" className="imagewrapper-big" />
 </p>
 
@@ -48,17 +48,17 @@ export const description =
 
 代理让每个请求经过一条有序的中间件链。在通往上游的路上：
 
-1. **确定身份。**请求通过 WireGuard 隧道到达，因此代理将其映射到主调 NetBird 对等节点及其身份：对于人类用户，身份关联到你的 IdP；对于自主智能体，身份是对等节点自身的 NetBird 身份，并附带其组成员身份。请参阅[身份与身份验证](#identity-and-authentication)。
-2. **解析请求。**从请求体中读取目标模型和流式标志，并在启用提示词采集时捕获提示词。
-3. **路由并注入密钥。**将模型匹配到主调方所属组被授权使用的提供商，重写上游目标，剥离客户端提供的任何授权请求头，并从服务端存储中注入提供商密钥。请参阅[路由：将请求匹配到提供商](#routing-matching-a-request-to-a-provider)和[无密钥访问](#keyless-access)。
-4. **检查策略和限制。**请求管理服务选择匹配的策略，并评估账户级和策略级的令牌及预算上限。如果未获授权或上限已耗尽，请求会在此被拒绝。请参阅[策略、限制和护栏](#policies-limits-and-guardrails)。
-5. **为网关打上身份标记。**将主调方身份添加到上游请求中（例如写入 `metadata.tags` 和 `x-litellm-end-user-id`，或 agentgateway 的 `x-netbird-user-id` 和 `x-netbird-groups` 请求头），供那些依据它来设置自身预算和归属的网关使用，或写入提供商自身的成本分摊元数据（如 AWS Bedrock 的 `X-Amzn-Bedrock-Request-Metadata`）。该行为默认开启，可按提供商关闭。请参阅[身份元数据](/agent-network/providers#identity-metadata)。
-6. **应用护栏。**强制执行模型允许列表和提示词捕获规则。
+1. <strong>确定身份。</strong>请求通过 WireGuard 隧道到达，因此代理将其映射到主调 NetBird 对等节点及其身份：对于人类用户，身份关联到你的 IdP；对于自主智能体，身份是对等节点自身的 NetBird 身份，并附带其组成员身份。请参阅[身份与身份验证](#identity-and-authentication)。
+2. <strong>解析请求。</strong>从请求体中读取目标模型和流式标志，并在启用提示词采集时捕获提示词。
+3. <strong>路由并注入密钥。</strong>将模型匹配到主调方所属组被授权使用的提供商，重写上游目标，剥离客户端提供的任何授权请求头，并从服务端存储中注入提供商密钥。请参阅[路由：将请求匹配到提供商](#routing-matching-a-request-to-a-provider)和[无密钥访问](#keyless-access)。
+4. <strong>检查策略和限制。</strong>请求管理服务选择匹配的策略，并评估账户级和策略级的令牌及预算上限。如果未获授权或上限已耗尽，请求会在此被拒绝。请参阅[策略、限制和护栏](#policies-limits-and-guardrails)。
+5. <strong>为网关打上身份标记。</strong>将主调方身份添加到上游请求中（例如写入 `metadata.tags` 和 `x-litellm-end-user-id`，或 agentgateway 的 `x-netbird-user-id` 和 `x-netbird-groups` 请求头），供那些依据它来设置自身预算和归属的网关使用，或写入提供商自身的成本分摊元数据（如 AWS Bedrock 的 `X-Amzn-Bedrock-Request-Metadata`）。该行为默认开启，可按提供商关闭。请参阅[身份元数据](/agent-network/providers#identity-metadata)。
+6. <strong>应用护栏。</strong>强制执行模型允许列表和提示词捕获规则。
 
 随后请求被转发到上游 API 或网关。在响应阶段，按相反顺序：
 
-7. **计量。**从响应中提取令牌数量并换算为成本。
-8. **记录。**将使用量回传给管理服务以更新限制计数器。使用量始终会被记录；当开启日志采集时，会写入完整的访问日志条目。请参阅[使用量与访问日志](#usage-and-access-logs)。
+7. <strong>计量。</strong>从响应中提取令牌数量并换算为成本。
+8. <strong>记录。</strong>将使用量回传给管理服务以更新限制计数器。使用量始终会被记录；当开启日志采集时，会写入完整的访问日志条目。请参阅[使用量与访问日志](#usage-and-access-logs)。
 
 任何一道关卡的拒绝都会向客户端返回 `403` 及机器可读的原因，并且请求仍会被记录，以便出现在你的日志中。
 
@@ -75,9 +75,9 @@ export const description =
 
 请求会指定一个模型（例如 `claude-opus-4-8` 或 `gpt-4o`）。路由器通过以下方式选择服务它的提供商：
 
-1. **模型声明。**保留允许模型列表中包含所请求模型的提供商。没有模型列表的提供商充当通配网关。
-2. **组授权。**仅保留主调方所属组被允许访问的提供商。此授权由你的策略编译而来，因此只有在策略授予时才能访问某个提供商。
-3. **具体性。**优先选择明确声明了模型的同厂商提供商，而不是通配网关。
+1. <strong>模型声明。</strong>保留允许模型列表中包含所请求模型的提供商。没有模型列表的提供商充当通配网关。
+2. <strong>组授权。</strong>仅保留主调方所属组被允许访问的提供商。此授权由你的策略编译而来，因此只有在策略授予时才能访问某个提供商。
+3. <strong>具体性。</strong>优先选择明确声明了模型的同厂商提供商，而不是通配网关。
 
 如果没有提供商声明该模型，请求会以**模型不可用**被拒绝。如果某个提供商声明了该模型但主调方所属组未获授权，则以**无授权提供商**被拒绝。找到路由后，代理会记录选择了哪个已配置的提供商以及哪些组授予了权限。
 
@@ -87,10 +87,10 @@ export const description =
 
 在请求时，管理服务依次评估：
 
-- **账户上限。**首先检查账户范围的预算规则。如果账户级令牌或预算上限已耗尽，无论策略如何都会拒绝请求。
-- **适用的策略。**在已启用的策略中，筛选出提供商包含所选提供商且源组与主调方所属组有交集的策略，管理服务选择一条来归属该请求。优先选择无上限和剩余预算更大的策略，并以确定性方式打破平局，以便请求优先消耗最合适的预算桶。
-- **限制。**策略可在滚动时间窗口内按用户和/或按组限制**令牌**或**支出**。使用量累积在与固定纪元对齐的窗口计数器中，因此在集群化部署中同一批总量仍然成立。
-- **护栏。**策略可附加护栏，例如**模型允许列表**（拒绝列表外的模型）和**提示词捕获**控制。
+- <strong>账户上限。</strong>首先检查账户范围的预算规则。如果账户级令牌或预算上限已耗尽，无论策略如何都会拒绝请求。
+- <strong>适用的策略。</strong>在已启用的策略中，筛选出提供商包含所选提供商且源组与主调方所属组有交集的策略，管理服务选择一条来归属该请求。优先选择无上限和剩余预算更大的策略，并以确定性方式打破平局，以便请求优先消耗最合适的预算桶。
+- <strong>限制。</strong>策略可在滚动时间窗口内按用户和/或按组限制**令牌**或**支出**。使用量累积在与固定纪元对齐的窗口计数器中，因此在集群化部署中同一批总量仍然成立。
+- <strong>护栏。</strong>策略可附加护栏，例如**模型允许列表**（拒绝列表外的模型）和**提示词捕获**控制。
 
 每次拒绝都带有会显示在访问日志中的原因：
 

@@ -254,7 +254,7 @@ Gemini CLI 拒绝私有地址上的 OAuth 端点。如果自托管管理服务�
 https://api.netbird.io/api/mcp?account=<tenant_id>
 ```
 
-此后每个工具都作用于该租户，包括 `update_account`。请为您希望智能体管理的每个租户添加一个服务器条目，并使用不同的名称，例如 `netbird-tenant-a`。客户端会为每个条目登录一次。登录并不绑定于某一个租户：NetBird 在每次调用时都会检查您是否有权管理 URL 中的租户。请参阅 [MSP API 访问](/api/guides/msp-api-access)以查找租户 ID。
+此后每个工具都作用于该租户，包括 `update_account`。请为您希望智能体管理的每个租户添加一个服务器条目，并使用不同的名称，例如 `netbird-tenant-a`。客户端会为每个条目登录一次。登录并不绑定于某一个租户：NetBird 在每次调用时都会检查您是否有权管理 URL 中的租户。请参阅 [MSP API 访问](/ipa/guides/msp-api-access)以查找租户 ID。
 
 如果您的凭据无法访问该租户，服务器会返回 `403` 和 `the account in the URL is not accessible with this credential`。它绝不会回退到您自己的账户。格式错误的租户 URL，例如空的 `account` 或首字母大写的 `Account`，会得到 `400`。服务用户的个人访问令牌无法管理租户。
 
@@ -338,4 +338,4 @@ URL 中的租户不是您的凭据可以管理的租户。请检查租户 ID，�
 - [NetBird MCP 服务器](/manage/mcp-server)
 - [自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server)
 - [使用服务用户和令牌访问公共 API](/manage/public-api)
-- [MSP API 访问](/api/guides/msp-api-access)
+- [MSP API 访问](/ipa/guides/msp-api-access)

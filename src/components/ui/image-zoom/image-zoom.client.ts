@@ -35,7 +35,7 @@ mount("[data-nb-image-zoom]", (root) => {
     button.type = "button";
     button.setAttribute("data-nb-zoom-trigger", "");
     button.setAttribute("aria-haspopup", "dialog");
-    button.setAttribute("aria-label", img.alt ? `Enlarge image: ${img.alt}` : "Enlarge image");
+    button.setAttribute("aria-label", img.alt ? `放大图片：${img.alt}` : "放大图片");
     button.style.display = display === "inline" ? "inline-block" : "block";
     target.replaceWith(button);
     button.append(target);

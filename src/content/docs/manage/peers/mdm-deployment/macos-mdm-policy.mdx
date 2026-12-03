@@ -55,7 +55,7 @@ security cms -S -N "<signing identity>" -i netbird-macos.mobileconfig -o signed.
 
 ## 使用您的 MDM 下发
 
-- **Jamf Pro**：**计算机 → 配置描述文件 → 新建 → 应用与自定义设置 → 外部应用 → 上传文件（Plist 文件）**，偏好设置域为 `io.netbird.client`，并上传编辑好的 `io.netbird.client.plist`。Jamf 也可以通过 **计算机 → 配置描述文件 → 上传** 接收整个 `.mobileconfig`，但它可能会从未签名描述文件中丢弃它不识别的载荷键，因此如果使用该途径，请先签名描述文件。
+- **Jamf Pro**：<strong>计算机 → 配置描述文件 → 新建 → 应用与自定义设置 → 外部应用 → 上传文件（Plist 文件）</strong>，偏好设置域为 `io.netbird.client`，并上传编辑好的 `io.netbird.client.plist`。Jamf 也可以通过 **计算机 → 配置描述文件 → 上传** 接收整个 `.mobileconfig`，但它可能会从未签名描述文件中丢弃它不识别的载荷键，因此如果使用该途径，请先签名描述文件。
 - **Kandji**：添加 **自定义描述文件** 库项目并上传 `.mobileconfig`。
 - **Mosyle**：**管理 → 管理描述文件 → 证书/自定义描述文件 → 添加新描述文件**，并上传 `.mobileconfig`。
 - **Microsoft Intune**：**设备 → 配置 → 创建描述文件 → macOS → 模板 → 自定义**，并上传 `.mobileconfig`。

@@ -24,7 +24,7 @@ NetBird SSH 支持细粒度访问控制，允许您指定哪些 NetBird 用户�
 
 ### 认证方式
 
-- **JWT 认证（默认）**：通过您配置的身份提供者 (OIDC) 将 SSH 会话映射到用户身份。每个新会话都需要完成 OIDC 流程以生成用于 SSH 认证的 JWT（除非启用了 JWT 缓存，在这种情况下 JWT 令牌会缓存可配置的时长）。结合细粒度访问控制，这使您可以精确控制哪些经过身份验证的用户可以访问目标机器上的哪些本地操作系统用户。
+- <strong>JWT 认证（默认）</strong>：通过您配置的身份提供者 (OIDC) 将 SSH 会话映射到用户身份。每个新会话都需要完成 OIDC 流程以生成用于 SSH 认证的 JWT（除非启用了 JWT 缓存，在这种情况下 JWT 令牌会缓存可配置的时长）。结合细粒度访问控制，这使您可以精确控制哪些经过身份验证的用户可以访问目标机器上的哪些本地操作系统用户。
 - **机器身份 (`--disable-ssh-auth`)**：禁用 SSH 认证时，SSH 访问由 NetBird 网络 ACL（机器级访问）而非按用户的 JWT 身份管理。
 
 ### OpenSSH 集成
@@ -88,7 +88,7 @@ NetBird 可以提供配置，使远程对等节点的 OpenSSH 客户端透明地
 </Note>
 
 <p>
-    <img src="/docs-static/img/manage/peers/ssh/ssh-client.png" alt="NetBird 桌面应用中的 SSH 服务器设置"
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/ssh/ssh-client.png" alt="NetBird 桌面应用中的 SSH 服务器设置"
          className="imagewrapper"/>
 </p>
 
@@ -143,7 +143,7 @@ sudo netbird up --allow-server-ssh \
 4. 保存策略
 
 <p>
-    <img src="/docs-static/img/manage/peers/ssh/ssh-access-policy.png" alt="NetBird SSH 访问策略" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/ssh/ssh-access-policy.png" alt="NetBird SSH 访问策略" className="imagewrapper"/>
 </p>
 
 ## 使用 NetBird SSH
@@ -325,7 +325,7 @@ NetBird SSH 允许您配置细粒度访问控制，将 NetBird 用户映射到�
 7. 启用策略并点击 **继续**
 
 <p>
-    <img src="/docs-static/img/manage/peers/ssh/ssh-fine-grained-access-policy.png" alt="NetBird SSH 细粒度访问策略" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/ssh/ssh-fine-grained-access-policy.png" alt="NetBird SSH 细粒度访问策略" className="imagewrapper"/>
 </p>
 
 **示例配置：**
@@ -520,7 +520,7 @@ SSH 访问由多层控制：
 - 验证控制台中为目标对等节点启用了 SSH
 - 检查目标对等节点是否在线且已连接
 
-**“认证失败”**（JWT 认证）
+<strong>“认证失败”</strong>（JWT 认证）
 
 - 出现提示时完成 OIDC 流程
 - 验证 IdP 配置正确
@@ -694,5 +694,5 @@ netbird up --ssh-jwt-cache-ttl 3600  # 1 小时
 
 - 请务必在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
 - 在 [X 上关注我们](https://x.com/netbird)
-- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url) 或 [Discord 服务器](https://docs.netbird.io/discord-url)
 - 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

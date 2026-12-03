@@ -22,19 +22,19 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
     - 点击 Next 并选择一个显式的用户授权流程，然后记下 Client ID 和 Client Secret：
 <p>
-    <img src="/docs-static/img/manage/team/single-sign-on/authentik-idp/4-new-application-client-id.png" alt="Authentik 提供者设置，显示授权流程、客户端 ID 和客户端密钥" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/team/single-sign-on/authentik-idp/4-new-application-client-id.png" alt="Authentik 提供者设置，显示授权流程、客户端 ID 和客户端密钥" className="imagewrapper-big"/>
 </p>
 
     - 添加以下重定向 URL 并选择签名密钥：<br/>
     URL: `https://login.netbird.io/login/callback`
 <p>
-    <img src="/docs-static/img/manage/team/single-sign-on/authentik-idp/5-new-application-sign.png" alt="Authentik 重定向 URI 字段设置为 NetBird 回调 URL 并选择了签名密钥" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/team/single-sign-on/authentik-idp/5-new-application-sign.png" alt="Authentik 重定向 URI 字段设置为 NetBird 回调 URL 并选择了签名密钥" className="imagewrapper-big"/>
 </p>
 
     - 点击 Advanced protocol settings，确保选中 `openid`、`email` 和 `profile` 范围，并且 Subject mode 选择 Based on the User's Hash ID：
 
 <p>
-    <img src="/docs-static/img/manage/team/single-sign-on/authentik-idp/6-new-application-scopes.png" alt="Authentik 高级协议设置，包含 openid、email 和 profile 范围，主体模式设置为哈希 ID" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/team/single-sign-on/authentik-idp/6-new-application-scopes.png" alt="Authentik 高级协议设置，包含 openid、email 和 profile 范围，主体模式设置为哈希 ID" className="imagewrapper-big"/>
 </p>
 
     - 在接下来的两个屏幕上点击 Next，然后提交以创建提供者和应用程序：
@@ -44,7 +44,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 2. 我们需要复制新提供者的 OpenID Configuration URL。你可以通过在左侧菜单导航到 Providers，然后选择新创建的提供者来完成。在那里你应该会看到类似以下的窗口：
 
 <p>
-    <img src="/docs-static/img/manage/team/single-sign-on/authentik-idp/9-list-providers.png" alt="Authentik 提供者详情页，显示 OpenID 配置 URL" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/team/single-sign-on/authentik-idp/9-list-providers.png" alt="Authentik 提供者详情页，显示 OpenID 配置 URL" className="imagewrapper-big"/>
 </p>
 
     - 复制 OpenID Configuration URL。

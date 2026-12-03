@@ -25,7 +25,7 @@ NetBird 反向代理让你可以将运行在对等节点上或网络资源后面
 当你创建反向代理服务时，NetBird 会配置一个公共域名并为其自动签发 TLS 证书。发往该域名的入站流量由 NetBird 代理集群接收，然后通过加密的 NetBird 隧道转发到运行你应用程序的目标对等节点或网络资源。目标服务只需在你的 NetBird 网络内可达：它不需要公网 IP 地址或开放端口。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/reverse-proxy-diagram.png" alt="反向代理流量示意图，显示用户经由 TLS 到代理服务，再通过 WireGuard 隧道到 NetBird 对等节点或经路由对等节点到网络资源" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-diagram.png" alt="反向代理流量示意图，显示用户经由 TLS 到代理服务，再通过 WireGuard 隧道到 NetBird 对等节点或经路由对等节点到网络资源" className="imagewrapper-big"/>
 </p>
 
 NetBird 支持两类服务：
@@ -264,7 +264,7 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 5. 点击 **添加目标** 以定义流量应发送到哪里。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/reverse-proxy-add-service-details.png" alt="添加服务弹窗，显示详情标签页" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-add-service-details.png" alt="添加服务弹窗，显示详情标签页" className="imagewrapper"/>
 </p>
 
 6. 在目标配置中，选择**类型**（对等节点、主机、域名、子网或代理集群），然后选择具体的对等节点、资源或集群。
@@ -272,7 +272,7 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 8. 对于 HTTP 目标，展开 **可选设置**，如果该路径需要与服务默认值不同，请选择 **访问** 操作。默认值为 **使用服务认证**。请参阅[按目标的访问操作](/manage/reverse-proxy/authentication#per-target-access-actions)。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/reverse-proxy-add-target.png" alt="添加目标配置弹窗，显示统一的对等节点 / 资源 / 代理集群选择器" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-add-target.png" alt="添加目标配置弹窗，显示统一的对等节点 / 资源 / 代理集群选择器" className="imagewrapper"/>
 </p>
 
 你可以添加多个目标。HTTP 服务支持跨目标的基于路径路由。
@@ -282,7 +282,7 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 切换到 **认证** 标签页，配置用户在到达服务前如何进行认证。此标签页仅对 HTTP 服务可用。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/reverse-proxy-add-service-auth.png" alt="添加服务弹窗，显示认证标签页" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/reverse-proxy-add-service-auth.png" alt="添加服务弹窗，显示认证标签页" className="imagewrapper"/>
 </p>
 
 - 启用 **仅 NetBird 访问**，使服务只能从所选 NetBird 组中的对等节点访问（私有服务）。仅当所选基础域位于宣告 `Private` 能力的集群上时才会出现。选择此方法会隐藏下面的操作者认证选项——两种模式互斥。
@@ -317,13 +317,13 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 切换到 **设置** 标签页以调整高级代理行为。可用设置取决于服务模式。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/reverse-proxy-add-service-settings.png" alt="添加服务弹窗，显示设置标签页" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-add-service-settings.png" alt="添加服务弹窗，显示设置标签页" className="imagewrapper"/>
 </p>
 
 每个服务的选项在 HTTP 和 L4（TCP/UDP/TLS）服务之间有所不同，并在请求路径的不同位置生效：
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/reverse-proxy-service-options-diagram.png" alt="显示各服务选项的示意图：HTTP 服务（传递 Host 请求头、重写重定向）和 L4 服务（PROXY 协议 v2、会话空闲超时），以及各自在用户、代理服务和后端之间的作用位置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-service-options-diagram.png" alt="显示各服务选项的示意图：HTTP 服务（传递 Host 请求头、重写重定向）和 L4 服务（PROXY 协议 v2、会话空闲超时），以及各自在用户、代理服务和后端之间的作用位置" className="imagewrapper-big"/>
 </p>
 
 **HTTP 服务：**
@@ -420,7 +420,7 @@ TLS 服务是例外：它们始终需要一个你选择的监听端口，即使�
 | `/public/` | 对等节点 B（端口 8080） | 绕过认证 | `/public/logo.svg` 无需服务认证即可到达对等节点 B |
 | `/admin/` | 资源 C（端口 80） | 阻止访问 | `/admin/users` 返回 `403`；不会联系资源 C |
 
-传入请求会与配置的路径前缀进行匹配。当某个启用的目标使用 **绕过认证** 或 **阻止访问** 时，服务中所有启用的目标路径必须唯一。如果有多个前缀匹配，**最长匹配前缀** 胜出。在上面的示例中，`/public/logo.svg` 同时匹配 `/` 和 `/public/`，因此选择 `/public/` 目标及其访问操作。
+传入请求会与配置的路径前缀进行匹配。当某个启用的目标使用 **绕过认证** 或 **阻止访问<strong> 时，服务中所有启用的目标路径必须唯一。如果有多个前缀匹配，</strong>最长匹配前缀** 胜出。在上面的示例中，`/public/logo.svg` 同时匹配 `/` 和 `/public/`，因此选择 `/public/` 目标及其访问操作。
 
 这适用于将多个内部服务整合到单个公共域名下，减少你需要管理的域名和 TLS 证书数量。
 
@@ -484,5 +484,5 @@ netbird expose 8080
 
 - 记得[在 GitHub 上给我们加星](https://github.com/netbirdio/netbird)
 - 在 [X](https://x.com/netbird) 上关注我们
-- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url)或 [Discord 服务器](https://docs.netbird.io/discord-url)
 - 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

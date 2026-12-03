@@ -304,21 +304,31 @@ body {
 	}
 }
 
-/* ---- Reduced motion ---- */
+/* ---- Reduced motion ----
+   Motion is dampened next to each declaration that creates it (landing.css,
+   the component styles, the view-transition rules below) instead of a blanket
+   `animation-duration: 0.01ms` on `*`: that shortcut also collapses loading
+   spinners and colour transitions, which makes some interfaces snap harder
+   than the original motion. */
 @media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		animation-duration: 0.01ms !important;
-		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
-		scroll-behavior: auto !important;
+	html {
+		scroll-behavior: auto;
 	}
 }
 
 /* ---- Scroll lock (used by native <dialog> overlays) ---- */
 [data-scroll-locked] {
 	overflow: hidden;
+}
+
+/* Keep a modal's scroll inside the modal: without this, a wheel or touch
+   gesture that reaches the edge chains to the page behind it. */
+dialog:modal {
+	overscroll-behavior: contain;
+}
+dialog::backdrop {
+	overflow: hidden;
+	overscroll-behavior: contain;
 }
 
 /* ---- Scrollbar ----

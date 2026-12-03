@@ -19,10 +19,10 @@ export const description = "了解 NetBird 网络的工作原理：四个构建�
 
 ## 思维模型
 
-如果您只记住一件事，请记住这个：**NetBird 网络是您基础设施的一部分映射到覆盖网络上的一张地图。** **资源**是目的地，**访问策略**是决定谁可以通过的守门人，而**路由对等节点**是将流量传送到每个目的地的道路。
+如果您只记住一件事，请记住这个：**NetBird 网络是您基础设施的一部分映射到覆盖网络上的一张地图。** **资源<strong>是目的地，</strong>访问策略**是决定谁可以通过的守门人，而**路由对等节点**是将流量传送到每个目的地的道路。
 
 <p>
-    <img src="/docs-static/img/manage/networks/networks-overview.png" alt="覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点。路由对等节点上的访问策略允许 TCP 5432 上的数据库、TCP 443 上的 Web 应用以及 TCP/UDP 3389 上的 RDP 工作站；没有策略的打印机不可达。" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/networks-overview.png" alt="覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点。路由对等节点上的访问策略允许 TCP 5432 上的数据库、TCP 443 上的 Web 应用以及 TCP/UDP 3389 上的 RDP 工作站；没有策略的打印机不可达。" className="imagewrapper-big"/>
 </p>
 
 *从左到右：对等节点通过 WireGuard 隧道到达路由对等节点，路由对等节点上的访问策略决定每个对等节点可以访问其背后的哪些资源。打印机没有策略，因此没有任何设备能访问它。*
@@ -51,7 +51,7 @@ export const description = "了解 NetBird 网络的工作原理：四个构建�
 资源可以收集到**资源组**中。当访问策略的目标是某个组时，它适用于该组中的每个资源。这就是一条策略可以同时覆盖多个应用的方式。
 
 <p>
-    <img src="/docs-static/img/manage/networks/resource-list.png" alt="网络的资源列表，显示地址、资源组和策略" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/resource-list.png" alt="网络的资源列表，显示地址、资源组和策略" className="imagewrapper-big"/>
 </p>
 
 #### 域名资源
@@ -102,7 +102,7 @@ export const description = "了解 NetBird 网络的工作原理：四个构建�
 如果资源在策略看起来正确的情况下仍不可达，[资源连通性故障排除](/help/troubleshooting-resource-connectivity)可帮助您找出是哪一层丢弃了流量。
 
 <p>
-    <img src="/docs-static/img/manage/networks/through-or-to-the-routing-peer.png" alt="两条路径对比。穿过路由对等节点：在转发链中评估的网络资源策略允许客户端访问路由对等节点后方 TCP 443 上的 Web 应用。到达路由对等节点：在输入链中评估的对等节点到对等节点策略允许客户端访问路由对等节点 NetBird IP 上 TCP 22 的 SSH。" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/through-or-to-the-routing-peer.png" alt="两条路径对比。穿过路由对等节点：在转发链中评估的网络资源策略允许客户端访问路由对等节点后方 TCP 443 上的 Web 应用。到达路由对等节点：在输入链中评估的对等节点到对等节点策略允许客户端访问路由对等节点 NetBird IP 上 TCP 22 的 SSH。" className="imagewrapper-big"/>
 </p>
 
 <Note>
@@ -121,19 +121,19 @@ export const description = "了解 NetBird 网络的工作原理：四个构建�
 2. **创建网络。** 转到 **网络 → 网络路由 → 网络**，添加一个名为 `Berlin Office` 的网络。
 
 <p>
-    <img src="/docs-static/img/manage/networks/add-network.png" alt="在控制台中创建柏林办公室网络" className="imagewrapper-medium"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/add-network.png" alt="在控制台中创建柏林办公室网络" className="imagewrapper-medium"/>
 </p>
 
 3. **将 wiki 添加为 `/32` 资源。** 添加一个名为 `Internal Wiki` 的资源，地址为 `10.10.0.5/32`，并将其分配到 `Internal Apps` 资源组。添加资源对话框有两个选项卡：**资源**（名称、地址、组）和**访问控制**（策略）。
 
 <p>
-    <img src="/docs-static/img/manage/networks/add-resource.png" alt="将内部 wiki 资源 (10.10.0.5/32) 添加到内部应用组" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/add-resource.png" alt="将内部 wiki 资源 (10.10.0.5/32) 添加到内部应用组" className="imagewrapper"/>
 </p>
 
 4. **编写策略。** 创建一条访问策略，源为 `Development`，目标为 `Internal Apps`，允许 TCP 443 端口。
 
 <p>
-    <img src="/docs-static/img/manage/networks/add-policy.png" alt="允许 Development 组通过 TCP 443 访问 Internal Apps 组的访问策略" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/add-policy.png" alt="允许 Development 组通过 TCP 443 访问 Internal Apps 组的访问策略" className="imagewrapper"/>
 </p>
 
 5. **将仪表板添加为域名资源。** 添加 `grafana.berlin.internal` 并将其分配到同一个 `Internal Apps` 组，使其被您刚创建的策略覆盖。由于它是仅限内部的名称，路由对等节点必须能够解析它。请参阅[内部 DNS](/manage/dns/internal-dns-servers#domain-resources-and-routing-peer-dns)。
@@ -141,7 +141,7 @@ export const description = "了解 NetBird 网络的工作原理：四个构建�
 6. **添加路由对等节点。** 将办公室主机分配为 `Berlin Office` 网络的路由对等节点。
 
 <p>
-    <img src="/docs-static/img/manage/networks/add-routing-peer.png" alt="将办公室主机添加为柏林办公室网络的路由对等节点" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/add-routing-peer.png" alt="将办公室主机添加为柏林办公室网络的路由对等节点" className="imagewrapper"/>
 </p>
 
 7. **验证。** 在工程师的笔记本上，确认网络处于活动状态并访问应用：
@@ -259,5 +259,5 @@ netbird networks ls
 
 - 请务必在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
 - 在 [X 上关注我们](https://x.com/netbird)
-- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url) 或 [Discord 服务器](https://docs.netbird.io/discord-url)
 - 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

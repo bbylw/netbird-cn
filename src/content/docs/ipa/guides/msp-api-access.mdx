@@ -41,7 +41,7 @@ curl https://api.netbird.io/api/integrations/msp/tenants \
   -H "Authorization: Token {token}"
 ```
 
-响应中的每个租户对象都包含一个 `id` 字段——这就是要作为 `?account=<tenant_id>` 传入的值。完整架构请参阅 [MSP API 参考文档](/api/resources/msp)。
+响应中的每个租户对象都包含一个 `id` 字段——这就是要作为 `?account=<tenant_id>` 传入的值。完整架构请参阅 [MSP API 参考文档](/ipa/resources/msp)。
 
 ### 在租户内调用端点
 
@@ -71,7 +71,7 @@ curl -X POST https://api.netbird.io/api/setup-keys?account=<tenant_id> \
 
 ## 审计与安全
 
-- 跨租户调用产生的活动会出现在每个目标租户的审计日志中，并标记为**外部（External）**，与 MSP 用户在 UI 中的操作方式相同。
+- 跨租户调用产生的活动会出现在每个目标租户的审计日志中，并标记为<strong>外部（External）</strong>，与 MSP 用户在 UI 中的操作方式相同。
 - 对 MSP 下所有租户具有写权限的 PAT 影响范围很大，请审慎对待——对底层 SSO 身份启用 MFA、定期轮换 PAT，并在调用方使用密钥管理器。
 - 跨租户调用与其他 PAT 共享相同的速率限制（NetBird 云版为每分钟 120 个请求，突发 1200 个）。配额是按 PAT 计算的，而非按租户。
 

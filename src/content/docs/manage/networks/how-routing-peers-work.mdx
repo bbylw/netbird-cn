@@ -39,7 +39,7 @@ NetBird 提供两种配置路由对等节点的方式。两者都在积极维护
 ## 思维模型：流量如何流动
 
 <p>
-    <img src="/docs-static/img/manage/networks/networks-overview.png" alt="覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点。路由对等节点上的访问策略允许 TCP 5432 上的数据库、TCP 443 上的 Web 应用以及 TCP/UDP 3389 上的 RDP 工作站；没有策略的打印机不可达。" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/networks-overview.png" alt="覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点。路由对等节点上的访问策略允许 TCP 5432 上的数据库、TCP 443 上的 Web 应用以及 TCP/UDP 3389 上的 RDP 工作站；没有策略的打印机不可达。" className="imagewrapper-big"/>
 </p>
 
 下面的演练描述的是 **Linux 内核模式**路径，其中转发和防火墙通过 `nftables` / `iptables` 在内核中完成。在其他平台上，NetBird 在用户空间过滤器中执行相同的逻辑步骤，但实现方式不同。
@@ -222,10 +222,10 @@ sudo netbird service reconfigure --service-env NB_HA_RELAYED_SWITCH_DELAY=60s
 - **输入链。** 目标为路由对等节点自身 IP 的数据包。[对等节点到对等节点策略](/manage/access-control/manage-network-access)在此应用。
 
 <p>
-    <img src="/docs-static/img/manage/networks/through-or-to-the-routing-peer.png" alt="两条路径对比。穿过路由对等节点：在转发链中评估的网络资源策略允许客户端访问路由对等节点后方 TCP 443 上的 Web 应用。到达路由对等节点：在输入链中评估的对等节点到对等节点策略允许客户端访问路由对等节点 NetBird IP 上 TCP 22 的 SSH。" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/networks/through-or-to-the-routing-peer.png" alt="两条路径对比。穿过路由对等节点：在转发链中评估的网络资源策略允许客户端访问路由对等节点后方 TCP 443 上的 Web 应用。到达路由对等节点：在输入链中评估的对等节点到对等节点策略允许客户端访问路由对等节点 NetBird IP 上 TCP 22 的 SSH。" className="imagewrapper-big"/>
 </p>
 
-如果用户既需要访问路由对等节点**后方**的资源，**又**需要访问运行在路由对等节点本身上的服务（Pi-hole、监控、跳板机 SSH），则每种策略都需要一条。
+如果用户既需要访问路由对等节点**后方<strong>的资源，</strong>又**需要访问运行在路由对等节点本身上的服务（Pi-hole、监控、跳板机 SSH），则每种策略都需要一条。
 
 **示例。** 一个路由对等节点位于 `10.10.0.0/16` 办公网络前端，同时还在 TCP/3000 上运行 Grafana，在 TCP/22 上运行 SSH。要让 `Engineers` 组访问两者，请创建两条策略：
 

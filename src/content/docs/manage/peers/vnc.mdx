@@ -76,7 +76,7 @@ sudo netbird up --allow-server-vnc
 4. 如果开启了连接审批，在对等节点上登录的用户会看到提示并必须接受它。请参阅[连接审批](#connection-approval)。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/vnc-remote-access.png" alt="vnc-remote-access" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-remote-access.png" alt="vnc-remote-access" className="imagewrapper"/>
 </p>
 
 **VNC** 按钮位于**远程访问**下 **SSH** 和 **RDP** 旁边。在以下情况下它会被禁用，并有工具提示说明原因：
@@ -87,14 +87,14 @@ sudo netbird up --allow-server-vnc
 当 NetBird 的 VNC 服务器在该对等节点的操作系统上不可用或未在对等节点上启用时，按钮仍保持可用。此时连接界面会提供**外部**选项，用于连接您自己运行的 VNC 服务器。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/vnc-connect-modal.png" alt="vnc-connect-modal" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-connect-modal.png" alt="vnc-connect-modal" className="imagewrapper-big"/>
 </p>
 
 连接界面包含以下选项：
 
 | 选项 | 取值 | 说明 |
 | --- | --- | --- |
-| **服务器** | **NetBird** 或 **External** | **NetBird** 使用内置服务器。**External** 连接对等节点上已运行的 VNC 服务器。 |
+| **服务器** | **NetBird** 或 **External** | **NetBird<strong> 使用内置服务器。</strong>External** 连接对等节点上已运行的 VNC 服务器。 |
 | **端口** | 1 到 65535，默认 5900 | 仅适用于 **External**。 |
 | **会话** | **Current screen** 或 **New desktop** | 运行 NetBird 服务器的 Linux 和 FreeBSD 对等节点提供 **New desktop**。 |
 | **用户** | 某个操作系统用户 | 仅适用于 **New desktop**。 |
@@ -111,13 +111,13 @@ sudo netbird up --allow-server-vnc
 | 多个查看器 | 共享同一屏幕 | 每个用户共享一个桌面 |
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/vnc-connect-modal-new-desktop.png" alt="vnc-connect-modal-new-desktop" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-connect-modal-new-desktop.png" alt="vnc-connect-modal-new-desktop" className="imagewrapper-big"/>
 </p>
 
-当您想帮助某人或查看他们所看到的内容时，**当前屏幕**是正确的选择。**新桌面**让您可以在 Linux 或 FreeBSD 机器上工作，而不打扰正在使用其屏幕的人。最后一个查看器离开几分钟后，桌面会关闭。
+当您想帮助某人或查看他们所看到的内容时，**当前屏幕<strong>是正确的选择。</strong>新桌面**让您可以在 Linux 或 FreeBSD 机器上工作，而不打扰正在使用其屏幕的人。最后一个查看器离开几分钟后，桌面会关闭。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/vnc-session-new-desktop.png" alt="vnc-session-new-desktop" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-session-new-desktop.png" alt="vnc-session-new-desktop" className="imagewrapper-big"/>
 </p>
 
 ### 文本控制台
@@ -125,7 +125,7 @@ sudo netbird up --allow-server-vnc
 在没有图形会话的 Linux 或 FreeBSD 对等节点（例如服务器）上，**当前屏幕**会显示文本控制台而不是失败。您看到的是机器控制台上的内容，例如登录提示符或 shell，对等节点上无需额外安装任何东西。文本控制台由 NetBird 服务在正在运行的系统内部捕获，因此需要操作系统和 NetBird 都处于运行状态。它不会显示 BIOS 或早期启动过程，也不能替代 iLO 等带外管理。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/vnc-session-text-console.png" alt="vnc-session-text-console" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-session-text-console.png" alt="vnc-session-text-console" className="imagewrapper-big"/>
 </p>
 
 | | Linux | FreeBSD |
@@ -141,7 +141,7 @@ sudo netbird up --allow-server-vnc
 默认情况下，在对等节点上登录的用户必须批准每一次连接。对等节点上的 NetBird UI 会打开一个标题为 **Allow VNC Connection?** 的小窗口。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/vnc-approval-window.png" alt="vnc-approval-window" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-approval-window.png" alt="vnc-approval-window" className="imagewrapper"/>
 </p>
 
 它会显示是谁在请求：
@@ -175,7 +175,7 @@ sudo netbird up --allow-server-vnc
 将指针移到窗口顶部边缘可显示工具栏。拖动它的手柄可以移动工具栏。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/vnc-session-toolbar.png" alt="vnc-session-toolbar" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-session-toolbar.png" alt="vnc-session-toolbar" className="imagewrapper-big"/>
 </p>
 
 
@@ -243,13 +243,13 @@ macOS 只允许应用在获得该 Mac 用户许可后捕获屏幕和发送键鼠
 第一次有人连接时，macOS 会在 Mac 自身的屏幕上请求这些权限，因此坐在 Mac 前的人必须响应。对于**屏幕录制**，提示会说 "NetBird" 想要录制此电脑的屏幕和音频，并提供**打开系统设置**和**拒绝**两个按钮。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-screen-recording-prompt.png" alt="macos-screen-recording-prompt" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-screen-recording-prompt.png" alt="macos-screen-recording-prompt" className="imagewrapper"/>
 </p>
 
 **辅助功能**提示会说 "NetBird" 想要使用辅助功能控制此电脑，同样有两个按钮。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-accessibility-prompt.png" alt="macos-accessibility-prompt" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-accessibility-prompt.png" alt="macos-accessibility-prompt" className="imagewrapper"/>
 </p>
 
 NetBird 会每隔几秒再次请求辅助功能权限，直到获得授权；如果 macOS 无法显示提示，NetBird 会为用户打开**系统设置 → 隐私与安全性 → 辅助功能**。
@@ -257,7 +257,7 @@ NetBird 会每隔几秒再次请求辅助功能权限，直到获得授权；如
 在授予**屏幕录制**权限之前，查看器可以连接，但只显示桌面图片和菜单栏，没有 Dock 也没有窗口。如果看到这种情况，说明缺少该权限。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-without-screen-recording.png" alt="macos-without-screen-recording" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-without-screen-recording.png" alt="macos-without-screen-recording" className="imagewrapper-big"/>
 </p>
 
 要在不等待提示的情况下授予权限，请在 Mac 上执行以下操作：
@@ -268,27 +268,27 @@ NetBird 会每隔几秒再次请求辅助功能权限，直到获得授权；如
 4. 如果 macOS 提示 "NetBird" 在退出前可能无法录制屏幕内容，请选择**稍后**。权限会立即生效，因此已打开的查看器无需重新连接。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-quit-and-reopen.png" alt="macos-quit-and-reopen" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-quit-and-reopen.png" alt="macos-quit-and-reopen" className="imagewrapper"/>
 </p>
 
 在打开开关之前，**屏幕录制**列表中 **NetBird** 的开关处于关闭状态。之后开关变为绿色。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-screen-recording-pane-off.png" alt="macos-screen-recording-pane-off" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-screen-recording-pane-off.png" alt="macos-screen-recording-pane-off" className="imagewrapper"/>
 </p>
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-screen-recording-pane-on.png" alt="macos-screen-recording-pane-on" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-screen-recording-pane-on.png" alt="macos-screen-recording-pane-on" className="imagewrapper"/>
 </p>
 
-**辅助功能**列表的操作方式相同。**NetBird** 出现时开关关闭，您将其打开，更改立即生效。此处 macOS 不会要求输入密码或重启。
+**辅助功能<strong>列表的操作方式相同。</strong>NetBird** 出现时开关关闭，您将其打开，更改立即生效。此处 macOS 不会要求输入密码或重启。
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-accessibility-pane-off.png" alt="macos-accessibility-pane-off" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-accessibility-pane-off.png" alt="macos-accessibility-pane-off" className="imagewrapper"/>
 </p>
 
 <p>
-    <img src="/docs-static/img/manage/peers/vnc/macos-accessibility-pane-on.png" alt="macos-accessibility-pane-on" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-accessibility-pane-on.png" alt="macos-accessibility-pane-on" className="imagewrapper"/>
 </p>
 
 请在需要访问无人值守的 Mac 之前完成这些操作，因为届时没有人在场批准提示。如果之后权限被移除，NetBird 会在下次连接时再次请求。
@@ -304,7 +304,7 @@ Windows 可以同时存在多个会话：机器自身屏幕上的会话（控制
 如果有多个会话都有已登录用户，NetBird 会选择它找到的第一个活动会话。您无法从查看器中选择会话。
 
 - **审批**会发送给正在显示的会话中的用户。如果该会话已锁定或处于登录界面，就没人能应答，因此在开启审批时连接会被拒绝。
-- **登录和锁定界面**只有在关闭连接审批时才能访问。无论审批开启还是关闭，**Ctrl+Alt+Del** 在已登录的会话中都可用。
+- **登录和锁定界面<strong>只有在关闭连接审批时才能访问。无论审批开启还是关闭，</strong>Ctrl+Alt+Del** 在已登录的会话中都可用。
 - **会话变化**，例如用户切换，或远程桌面连接或断开，会让 NetBird 跟随新的会话。此时已打开的 VNC 会话可能结束，您可以重新连接。
 - **通过远程桌面连接的用户**在其会话是带已登录用户的活动会话时会被显示。
 

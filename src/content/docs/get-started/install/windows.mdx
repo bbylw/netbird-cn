@@ -46,7 +46,7 @@ netbird_installer_<VERSION>_windows_amd64.exe /S
 msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet
 ```
 
-MSI 不提供 `AUTOSTART` 属性。在全新桌面安装中，应用会在 UI 首次运行时为当前用户启用 **Launch NetBird UI at Login（登录时启动 NetBird UI）**。升级会保留用户现有的首选项。用户可以在 **设置 → 常规** 中更改它，管理员可以使用 [`disableAutostart` MDM 设置](/client/mdm-integration#disableAutostart) 抑制或移除每用户注册。
+MSI 不提供 `AUTOSTART` 属性。在全新桌面安装中，应用会在 UI 首次运行时为当前用户启用 <strong>Launch NetBird UI at Login（登录时启动 NetBird UI）</strong>。升级会保留用户现有的首选项。用户可以在 **设置 → 常规** 中更改它，管理员可以使用 [`disableAutostart` MDM 设置](/client/mdm-integration#disableAutostart) 抑制或移除每用户注册。
 
 <Note>
     **登录时启动 NetBird UI** 仅影响图形界面。NetBird 后台服务独立启动，即使 UI 未启动也能保持连接。
@@ -108,7 +108,7 @@ msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet /norestart /L*v 
 
 ## 使用 SSO 登录运行 NetBird
 ### 桌面 UI 应用
-启动桌面应用，在主窗口或系统托盘菜单中点击 **Connect（连接）**。首次启动时，选择云版 NetBird 或输入自托管部署的 URL。NetBird 会打开浏览器以认证设备。完整的界面说明请参见[桌面应用指南](/client/desktop-app)。
+启动桌面应用，在主窗口或系统托盘菜单中点击 <strong>Connect（连接）</strong>。首次启动时，选择云版 NetBird 或输入自托管部署的 URL。NetBird 会打开浏览器以认证设备。完整的界面说明请参见[桌面应用指南](/client/desktop-app)。
 
 ### CLI
 或者，您也可以使用命令行。只需运行
@@ -121,7 +121,7 @@ msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet /norestart /L*v 
 </Note>
 
 <p>
-    <img src="/docs-static/img/get-started/netbird-sso-login-cmd.gif" alt="整体示意图" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/get-started/netbird-sso-login-cmd.gif" alt="整体示意图" className="imagewrapper-big"/>
 </p>
 
 检查连接状态：

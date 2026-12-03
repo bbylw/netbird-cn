@@ -20,7 +20,7 @@ LiteLLM 是一个 AI 网关，可路由到众多上游提供者。你可以**自
 4. 保存该提供者。密钥现在保存在服务端，下一步是授权谁可以使用它。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-connect-litellm.png" alt="在 NetBird 智能体网络中连接一个自托管的 LiteLLM Proxy 提供者" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-connect-litellm.png" alt="在 NetBird 智能体网络中连接一个自托管的 LiteLLM Proxy 提供者" className="imagewrapper" />
 </p>
 
 ## 创建策略
@@ -33,7 +33,7 @@ LiteLLM 是一个 AI 网关，可路由到众多上游提供者。你可以**自
 4. （可选）附加按用户或按组的[令牌与预算限制](/agent-network/policies/limits)和[护栏](/agent-network/policies/guardrails)（例如模型允许列表）。这些会在请求到达 LiteLLM 之前由 NetBird 强制执行，并在 LiteLLM 自身的预算之上生效。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-create-policy-litellm.png" alt="创建一条授权 LiteLLM 的 NetBird 智能体网络策略" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-create-policy-litellm.png" alt="创建一条授权 LiteLLM 的 NetBird 智能体网络策略" className="imagewrapper" />
 </p>
 
 详见[策略](/agent-network/policies)。
@@ -48,7 +48,7 @@ LiteLLM 是一个 AI 网关，可路由到众多上游提供者。你可以**自
 代理会先剥离客户端提供的任何值，因此应用无法伪造其身份。要停止向 LiteLLM 转发身份，请在提供者上关闭[转发身份元数据](/agent-network/providers#identity-metadata)。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-litellm-mappings.png" alt="LiteLLM 身份映射：x-litellm-end-user-id 映射到用户邮箱，metadata.tags 映射到组" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-litellm-mappings.png" alt="LiteLLM 身份映射：x-litellm-end-user-id 映射到用户邮箱，metadata.tags 映射到组" className="imagewrapper" />
 </p>
 
 <Note>
@@ -57,16 +57,16 @@ LiteLLM 是一个 AI 网关，可路由到众多上游提供者。你可以**自
 
 ## 在 LiteLLM 中查看组使用情况
 
-由于 NetBird 将每个调用者的 IdP 组写入 `metadata.tags`，这些组会作为标签出现在 LiteLLM 自身的使用情况视图中。在 LiteLLM UI 中，前往 **Usage（用量）** 并选择 **Tag Usage（标签用量）** 视图，然后按标签筛选以查看该组的支出和请求数。在我们的示例中，由 NetBird 注入的 `Engineering` 组会出现在这里，并带有其自身的 **Tag Spend Overview（标签支出概览）**。
+由于 NetBird 将每个调用者的 IdP 组写入 `metadata.tags`，这些组会作为标签出现在 LiteLLM 自身的使用情况视图中。在 LiteLLM UI 中，前往 **Usage（用量）** 并选择 **Tag Usage（标签用量）** 视图，然后按标签筛选以查看该组的支出和请求数。在我们的示例中，由 NetBird 注入的 `Engineering` 组会出现在这里，并带有其自身的 <strong>Tag Spend Overview（标签支出概览）</strong>。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-litellm-tag-usage.png" alt="LiteLLM 标签使用情况视图，显示由 NetBird 注入的 Engineering 组的支出" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-litellm-tag-usage.png" alt="LiteLLM 标签使用情况视图，显示由 NetBird 注入的 Engineering 组的支出" className="imagewrapper-big" />
 </p>
 
 你可以在 **Experimental → Tag Management（实验性功能 → 标签管理）** 下看到从 NetBird 转发的每个组，其中每个 NetBird IdP 组都作为一个在请求中动态传递的标签列出。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-litellm-tag-management.png" alt="LiteLLM 标签管理页面列出从 NetBird 传递的组，包括 Engineering" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-litellm-tag-management.png" alt="LiteLLM 标签管理页面列出从 NetBird 传递的组，包括 Engineering" className="imagewrapper-big" />
 </p>
 
 ## 结果
@@ -74,5 +74,5 @@ LiteLLM 是一个 AI 网关，可路由到众多上游提供者。你可以**自
 智能体在指向 NetBird 端点时无需任何密钥。NetBird 首先强制执行你的策略、限制和护栏，然后 LiteLLM 在此基础上应用其自身的标签和最终用户预算，两者都由同一份 NetBird 身份驱动。每次调用都会记录在[用量与日志](/agent-network/usage-and-logs)中，其中每个 LiteLLM 请求都会显示调用者身份、授权组、模型、令牌、成本和状态。
 
 <p>
-    <img src="/docs-static/img/agent-network/integrations/agent-network-litellm-access-logs.png" alt="NetBird 访问日志显示带有 Engineering 授权组的 LiteLLM Proxy 请求" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/integrations/agent-network-litellm-access-logs.png" alt="NetBird 访问日志显示带有 Engineering 授权组的 LiteLLM Proxy 请求" className="imagewrapper-big" />
 </p>

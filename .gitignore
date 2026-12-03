@@ -21,5 +21,13 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 
+# nimbus-docs writes this virtual .astro shim for its type pass; on Windows the
+# path check misses it, so keep a real copy here and leave it out of git.
+__nimbus-astro-shim__.d.ts
+.shots/
+
 # WorkBuddy project metadata
 .workbuddy-ai/
+
+# WorkBuddy agent workspace (project memory, local tooling)
+.workbuddy/

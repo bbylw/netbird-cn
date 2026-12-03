@@ -6,7 +6,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 # 身份验证与身份提供者（IdP）
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/idp-main.png" alt="身份提供者列表" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/idp-main.png" alt="身份提供者列表" className="imagewrapper-big"/>
 </p>
 
 NetBird 的自托管实现使用 OpenID Connect (OIDC) 协议进行身份验证，这是构建在 OAuth 2.0 之上的行业标准身份层。OIDC 既用于用户身份验证以访问管理服务 Dashboard，也用于用户设备访问内部资源时的授权。
@@ -56,7 +56,7 @@ NetBird 支持任何符合 OIDC 的身份提供者。以下是一些流行的提
 #### 通过 Dashboard
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/idp-list.png" alt="身份提供者列表" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/idp-list.png" alt="身份提供者列表" className="imagewrapper-big"/>
 </p>
 
 1. 登录到你的 NetBird Dashboard
@@ -71,7 +71,7 @@ NetBird 支持任何符合 OIDC 的身份提供者。以下是一些流行的提
 6. 复制 **Redirect URL** 并在你的身份提供者中配置它。弹窗还显示一个 **Logout URL**（`https://netbird.example.com/oauth2/logout/callback`），你可以在身份提供者中注册它，尽管并非所有身份提供者都支持注销。
 7. 点击 **Add Provider**（添加提供者）
 
-编辑现有提供者时，**Provider Type**（提供者类型）在创建后无法更改。**Client Secret** 字段留空会保留现有密钥；如果你更改了 **Client ID**，则必须输入新密钥。点击 **Save Changes**（保存更改）以应用你的编辑。
+编辑现有提供者时，**Provider Type<strong>（提供者类型）在创建后无法更改。</strong>Client Secret** 字段留空会保留现有密钥；如果你更改了 **Client ID**，则必须输入新密钥。点击 **Save Changes**（保存更改）以应用你的编辑。
 
 <Note>
 请确保你在身份提供者中创建的是机密 OIDC 客户端。密钥将私密地存储在你的 NetBird 安装中，永远不会暴露给公众。
@@ -82,7 +82,7 @@ NetBird 支持任何符合 OIDC 的身份提供者。以下是一些流行的提
 </Note>
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/add-idp.png" alt="身份提供者列表" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/add-idp.png" alt="身份提供者列表" className="imagewrapper-big"/>
 </p>
 
 #### 通过 API
@@ -100,7 +100,7 @@ curl -X POST "https://netbird.example.com/api/identity-providers" \
   }'
 ```
 
-有关实例设置端点，请参阅[账户 API](/api/resources/accounts)。有关使用嵌入式 IdP 创建用户，请参阅[用户 API](/api/resources/users)。
+有关实例设置端点，请参阅[账户 API](/ipa/resources/accounts)。有关使用嵌入式 IdP 创建用户，请参阅[用户 API](/ipa/resources/users)。
 
 ### 通过 API 管理身份提供者
 
@@ -133,7 +133,7 @@ curl -X DELETE "https://netbird.example.com/api/identity-providers/{id}" \
 通过外部身份提供者进行身份验证的用户会出现在你的用户列表中，并带有显示其身份提供者的徽章。
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/user-list.png" alt="身份提供者列表" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/user-list.png" alt="身份提供者列表" className="imagewrapper-big"/>
 </p>
 
 ### 多个身份提供者
@@ -148,7 +148,7 @@ curl -X DELETE "https://netbird.example.com/api/identity-providers/{id}" \
 这使你可以为不同的用户组支持不同的身份验证方法。
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/idp-login.png" alt="多个身份提供者" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/idp-login.png" alt="多个身份提供者" className="imagewrapper"/>
 </p>
 
 ### 用户配置
@@ -158,7 +158,7 @@ curl -X DELETE "https://netbird.example.com/api/identity-providers/{id}" \
 如果你连接了外部 IdP，NetBird 可以选择通过 JWT 声明获取用户的组。这些组会在 NetBird 中自动获得表示，并应用于相应的 NetBird 用户。要启用 JWT 组同步，请导航到 **Settings → Groups** 并切换"Enable JWT group sync"（启用 JWT 组同步）。
 
 <p>
-    <img src="/docs-static/img/selfhosted/identity-providers/jwt-group-sync.png" alt="JWT 组同步设置" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/selfhosted/identity-providers/jwt-group-sync.png" alt="JWT 组同步设置" className="imagewrapper"/>
 </p>
 
 指定要用作用户组列表的 JWT 声明（通常为"groups"）。你还可以指定"JWT allow groups"（JWT 允许的组）——该组必须存在于所选声明中，用户才会被授予访问 NetBird 的权限。你的 IdP 可能需要特定配置才能将组声明传递给 NetBird。有关各 IdP 的详细实施步骤，请参阅下文。如果你的 IdP 不在列表中，请参阅项目文档。

@@ -9,21 +9,21 @@ NetBird 是一个开源平台，由一组组件构成，负责处理点对点连
 
 它使用开源技术，如 [WireGuard®](https://www.wireguard.com/)、[Pion ICE (WebRTC)](https://github.com/pion/ice)、[Coturn](https://github.com/coturn/coturn)，以及由 NetBird [开发](https://github.com/netbirdio/netbird)的软件，使专用网络的部署和管理变得简单。
 
-NetBird 依赖四个组件——**客户端**应用程序、**管理**服务、**信令**服务和**中继**服务。
+NetBird 依赖四个组件——**客户端<strong>应用程序、</strong>管理<strong>服务、</strong>信令**服务和**中继**服务。
 
 这些组件组合在一起，确保建立直接的点对点连接，并且只有经过身份验证的用户（或机器）才能访问其被授权的资源。
 
-**对等节点（Peer）**是指连接到网络的机器或任何设备。
+<strong>对等节点（Peer）</strong>是指连接到网络的机器或任何设备。
 它可以是运行在云端或本地的 Linux 服务器、个人笔记本电脑、手机，甚至是一台树莓派。
 
 <p>
-    <img src="/docs-static/img/about-netbird/high-level-dia.png" alt="高层架构图" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/about-netbird/high-level-dia.png" alt="高层架构图" className="imagewrapper-big"/>
 </p>
 
 当 NetBird 客户端在管理服务上安装并授权后，机器之间便通过加密的点对点 WireGuard 隧道直接互连，形成网状网络。
 
 <p>
-    <img src="/docs-static/img/about-netbird/mesh.png" alt="网状网络图" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/about-netbird/mesh.png" alt="网状网络图" className="imagewrapper"/>
 </p>
 
 虽然可以建立完整的网状网络，但这可能并非理想结果。
@@ -56,7 +56,7 @@ NetBird 依赖四个组件——**客户端**应用程序、**管理**服务、*
 管理服务运行在 NetBird 管理的云中，也可以进行自托管。
 
 <p>
-    <img src="/docs-static/img/about-netbird/management.png" alt="管理架构图" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/about-netbird/management.png" alt="管理架构图" className="imagewrapper-big"/>
 </p>
 
 ## 客户端应用程序
@@ -96,7 +96,7 @@ Signal 唯一的职责是：
 这是通过 Signal 完成的。连接建立后，Signal 便退出流程。
 
 <p>
-    <img src="/docs-static/img/about-netbird/signal.png" alt="信令架构图" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/about-netbird/signal.png" alt="信令架构图" className="imagewrapper-big"/>
 </p>
 
 <Note>
@@ -112,7 +112,7 @@ NetBird Signal 与 [WebRTC](https://developer.mozilla.org/en-US/Web/API/WebRTC_A
 事实上，我们使用一个名为 [Coturn](https://github.com/coturn/coturn) 的开源实现。
 中继服务的目的是在无法建立直接点对点连接时，通过对等节点之间的流量中继来优雅地实现"Plan B"。不过，从 v0.29.0 开始，引入了一种新的基于 WebSocket 的中继，旨在取代之前的 TURN 中继（Coturn）。[更多信息](https://netbird.io/knowledge-hub/september-newsletter)。
 <p>
-    <img src="/docs-static/img/about-netbird/relay.png" alt="中继架构图" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/about-netbird/relay.png" alt="中继架构图" className="imagewrapper-big"/>
 </p>
 
 <Note>

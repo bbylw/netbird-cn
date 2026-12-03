@@ -17,7 +17,7 @@ NetBird 有官方 Android 应用，您可以在 Google Play 商店下载：
 
 <p>
     <a href="https://play.google.com/store/apps/details?id=io.netbird.client" target="_blank">
-        <img src="/docs-static/img/get-started/android/google-play-badge.png" alt="Google Play 商店" className="imagewrapper-medium"/>
+        <img src="https://docs.netbird.io/docs-static/img/get-started/android/google-play-badge.png" alt="Google Play 商店" className="imagewrapper-medium"/>
     </a>
 
 </p>
@@ -30,11 +30,11 @@ NetBird 有官方 Android 应用，您可以在 Google Play 商店下载：
 
 首次启动时，NetBird 会告知您它正在使用默认管理服务。 
 
-<img src="/docs-static/img/get-started/android/first-install-dialog.png" alt="首次安装" className="imagewrapper"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/android/first-install-dialog.png" alt="首次安装" className="imagewrapper"/>
 
 选择"继续"确认，随后会进入应用主界面。 
 
-<img src="/docs-static/img/get-started/android-tv/main-screen.png" alt="Android TV 主界面" className="imagewrapper-large"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/android-tv/main-screen.png" alt="Android TV 主界面" className="imagewrapper-large"/>
 
 ### 管理服务配置
 
@@ -44,17 +44,17 @@ NetBird 有官方 Android 应用，您可以在 Google Play 商店下载：
 
 选择主界面左上角的汉堡菜单（或按住左方向键），然后导航到"更改服务器"菜单。
 
-<img src="/docs-static/img/get-started/android-tv/main-menu-change-server.png" alt="Android TV 主菜单" className="imagewrapper-large"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/android-tv/main-menu-change-server.png" alt="Android TV 主菜单" className="imagewrapper-large"/>
 
 更改服务器会清除设备当前的 NetBird 配置，因此需要先确认该操作才能继续：
 
-<img src="/docs-static/img/get-started/android-tv/change-server.png" alt="确认清除配置" className="imagewrapper-large"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/android-tv/change-server.png" alt="确认清除配置" className="imagewrapper-large"/>
 
 输入管理服务端点。云版用户为 `https://api.netbird.io:443`。自托管用户通常为 `https://your_management_server_url:443`，如果不确定，可参考 `config.yaml`（旧版多容器部署为 `management.json`）中的 `exposedAddress` 字段。
 
 如果使用安装密钥注册设备，请选择"+ 使用安装密钥添加此设备"并输入安装密钥。选择"更改"以应用新的管理服务配置，成功后您将看到以下内容：
 
-<img src="/docs-static/img/get-started/android/server-changed.png" alt="服务器已更改" className="imagewrapper"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/android/server-changed.png" alt="服务器已更改" className="imagewrapper"/>
 
 现在您可以连接到 NetBird 网络了！
 
@@ -62,7 +62,7 @@ NetBird 有官方 Android 应用，您可以在 Google Play 商店下载：
 
 选择 NetBird 徽标按钮进行连接。应用会请求创建 VPN 连接的权限： 
 
-<img src="/docs-static/img/get-started/android/vpn-connection-request.png" alt="VPN 连接请求" className="imagewrapper"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/android/vpn-connection-request.png" alt="VPN 连接请求" className="imagewrapper"/>
 
 选择"确定"。如果您未在"更改服务器"菜单中输入安装密钥，则需要通过 SSO 提供者进行认证。NetBird 会打开浏览器窗口，指引您登录 SSO 提供者。
 
@@ -76,7 +76,7 @@ NetBird 有官方 Android 应用，您可以在 Google Play 商店下载：
 
 由于 Android TV 没有内置浏览器，且使用遥控器输入凭据可能不太方便，TV 客户端采用的认证流程与移动应用略有不同。如果您未使用安装密钥，在授予应用创建 VPN 连接的权限后，会显示一个二维码和设备 ID：
 
-<img src="/docs-static/img/get-started/android/tv-sso-qr-dialog.png" alt="TV SSO 二维码" className="imagewrapper-large"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/android/tv-sso-qr-dialog.png" alt="TV SSO 二维码" className="imagewrapper-large"/>
 
 用手机扫描二维码，即可在手机上登录 SSO 提供者。如果要求确认设备代码，请确认二维码下方的代码与 SSO 提供者显示的代码一致。完成 SSO 流程后，NetBird 应用中的二维码对话框会自动关闭，设备现在应该已连接！
 

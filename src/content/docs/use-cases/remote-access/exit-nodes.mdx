@@ -78,7 +78,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 选择将作为出口节点的对等节点。
 
 <p>
-    <img src="/docs-static/img/manage/network-routes/use-cases/exit-nodes/netbird-peers-routing-peer.png" alt="选择路由对等节点" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/network-routes/use-cases/exit-nodes/netbird-peers-routing-peer.png" alt="选择路由对等节点" className="imagewrapper-big"/>
 </p>
 
 ### 3. 配置出口节点
@@ -86,13 +86,13 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 点击**添加出口节点**。在对话框中，分配一个或多个分发组，指定哪些对等节点应使用此出口节点。
 
 <p>
-    <img src="/docs-static/img/manage/network-routes/use-cases/exit-nodes/netbird-peers-add-exit-node.png" alt="添加出口节点对话框" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/network-routes/use-cases/exit-nodes/netbird-peers-add-exit-node.png" alt="添加出口节点对话框" className="imagewrapper-big"/>
 </p>
 
 要让出口节点可用但不自动激活，请禁用**自动应用**。用户随后可以手动启用它。
 
 <p>
-    <img src="/docs-static/img/manage/network-routes/use-cases/exit-nodes/exit-node-auto-apply.png" alt="自动应用选项" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/network-routes/use-cases/exit-nodes/exit-node-auto-apply.png" alt="自动应用选项" className="imagewrapper-big"/>
 </p>
 
 点击**添加出口节点**完成配置。伪装默认启用。
@@ -126,7 +126,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 将各区域添加为两个独立出口节点是行不通的，而且失败方式很容易被忽略。metric 和最近对等节点选择仅在同一出口节点的路由对等节点之间生效。独立的出口节点反而会在每台设备的出口节点选择器中显示为独立选项，并且在启用[自动应用](#exit-node-selection-and-auto-apply)（默认）时，客户端只激活其中一个：名称按字母排序最靠前的那个出口节点。metric 和延迟在此选择中不起作用。如果被激活的出口节点的路由对等节点离线，设备会保持其选中状态并完全失去互联网访问，即使另一个出口节点的路由对等节点在线且已连接。一个出口节点配多个路由对等节点才能提供选择和故障转移；独立出口节点两者都没有。
 
 <p>
-    <img src="/docs-static/img/manage/network-routes/use-cases/exit-nodes/regional-exit-nodes-equal-metrics.png" alt="一个出口节点包含两个 metric 相等的路由对等节点，分发给 remote-workers 组" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/network-routes/use-cases/exit-nodes/regional-exit-nodes-equal-metrics.png" alt="一个出口节点包含两个 metric 相等的路由对等节点，分发给 remote-workers 组" className="imagewrapper-big"/>
 </p>
 
 完成后的状态：一个出口节点，其下有两个区域路由对等节点且 metric 相同，每个都带有分发组。
@@ -136,7 +136,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 为应全隧道的设备使用专用分发组，而非内置的 All 组，并保持访问策略从该组到路由对等节点是单向的。分发组中的每台设备都会将其所有互联网流量通过它选择的出口节点发送。
 
 <p>
-    <img src="/docs-static/img/manage/network-routes/use-cases/exit-nodes/regional-exit-nodes-access-policy.png" alt="访问控制策略，remote-workers 组为来源，exit-nodes 组为目标，单向" className="imagewrapper-medium"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/network-routes/use-cases/exit-nodes/regional-exit-nodes-access-policy.png" alt="访问控制策略，remote-workers 组为来源，exit-nodes 组为目标，单向" className="imagewrapper-medium"/>
 </p>
 
 使出口节点可达的策略：分发组为来源，路由对等节点组为目标，仅一个方向。

@@ -11,7 +11,7 @@ export const description =
 **提供者**是 NetBird 将请求路由到的上游 LLM 服务。连接一个提供者会将其 API 密钥存储在服务端，并通过你的无密钥、仅限隧道的[智能体网络端点](/agent-network/how-it-works#llm-apis-and-ai-gateways)暴露它，因此智能体永远不会持有提供者密钥。
 
 <p>
-    <img src="/docs-static/img/agent-network/providers/agent-network-providers-list.png" alt="智能体网络提供者列表" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/providers/agent-network-providers-list.png" alt="智能体网络提供者列表" className="imagewrapper-big" />
 </p>
 
 ## 支持的提供者
@@ -56,7 +56,7 @@ export const description =
 6. 保存该提供者。
 
 <p>
-    <img src="/docs-static/img/agent-network/providers/agent-network-create-provider.png" alt="智能体网络连接提供者对话框" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/providers/agent-network-create-provider.png" alt="智能体网络连接提供者对话框" className="imagewrapper" />
 </p>
 
 ## 自定义与自托管提供者
@@ -64,7 +64,7 @@ export const description =
 对于任何非第一方厂商或具名网关的兼容 OpenAI 端点、私有推理服务器、本地部署，或像 Ollama、vLLM 这样的本地模型运行时（vLLM 也有自己的具名条目），请选择**自定义／自托管**。NetBird 与它的通信方式就和与 OpenAI 通信一样：你提供请求被转发到的**上游 URL**，以及（如果端点需要的话）作为 bearer token 发送的 **API 密钥**。
 
 <p>
-    <img src="/docs-static/img/agent-network/providers/agent-network-custom-provider.png" alt="自定义提供者设置，包含跳过 TLS 验证开关" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/providers/agent-network-custom-provider.png" alt="自定义提供者设置，包含跳过 TLS 验证开关" className="imagewrapper" />
 </p>
 
 ### 跳过 TLS 验证
@@ -84,7 +84,7 @@ export const description =
 这由提供者上的**转发身份元数据**开关控制，该开关**默认开启**，且仅对支持它的提供者显示（OpenAI 或 Anthropic 等第一方 API 没有这样的元数据通道，因此不会显示该开关）。关闭它可使调用者身份不进入上游请求。
 
 <p>
-    <img src="/docs-static/img/agent-network/providers/agent-network-provider-metadata.png" alt="连接提供者对话框，包含禁用身份元数据开关" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/providers/agent-network-provider-metadata.png" alt="连接提供者对话框，包含禁用身份元数据开关" className="imagewrapper" />
 </p>
 
 ## 模型与定价
@@ -102,7 +102,7 @@ export const description =
 如果你需要的模型不在选择器中，请直接在**模型**字段中输入其模型 ID，而不要从列表中选择，例如 `eu.anthropic.claude-sonnet-5`。NetBird 不认识的模型没有目录默认值，因此你需要自行设置其**输入**和**输出**价格（以及适用的缓存费率），以便用量和日志报告准确的成本。
 
 <p>
-    <img src="/docs-static/img/agent-network/providers/agent-network-custom-model.png" alt="模型标签页，包含自定义模型 ID 和手动输入的输入／输出定价" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/providers/agent-network-custom-model.png" alt="模型标签页，包含自定义模型 ID 和手动输入的输入／输出定价" className="imagewrapper" />
 </p>
 
 ## 无密钥端点
@@ -110,7 +110,7 @@ export const description =
 所有已连接的提供者共享一个账户级端点，它在你连接第一个提供者时生成，且只能通过 NetBird 覆盖网络访问。
 
 <p>
-    <img src="/docs-static/img/agent-network/quickstart/agent-network-endpoint.png" alt="提供者页面上的智能体网络端点" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/quickstart/agent-network-endpoint.png" alt="提供者页面上的智能体网络端点" className="imagewrapper" />
 </p>
 
 智能体向该端点发送普通的提供者请求，无需 API 密钥；哪些身份可以访问哪些提供者由[策略](/agent-network/policies)决定。

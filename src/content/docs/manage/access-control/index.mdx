@@ -7,7 +7,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 NetBird 的访问控制系统建立在零信任安全原则之上，确保没有任何设备或用户默认拥有对网络资源的访问权限。相反，访问必须通过精心设计的策略显式授予。本指南将帮助你理解 NetBird 策略系统的工作原理，澄清用户组与对等节点组之间的重要区别，并提供在网络中实施安全访问控制的分步说明。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/update-policy.png" alt="NetBird 策略更新" />
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/update-policy.png" alt="NetBird 策略更新" />
 </p>
 
 <Note>
@@ -33,7 +33,7 @@ NetBird 的访问控制系统建立在零信任安全原则之上，确保没有
 当你首次创建 NetBird 账户时，会自动创建一条**默认策略**，允许所有对等节点使用任意协议相互通信。这条策略存在的原因是早期 NetBird 用户在设备无法通信时感到困惑和沮丧——NetBird 的默认拒绝安全模型意味着没有定义策略时什么都不工作，用户以为平台坏了。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/all-all-policy.png" alt="NetBird ALL to ALL" />
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/all-all-policy.png" alt="NetBird ALL to ALL" />
 </p>
 
 默认策略使用特殊的 `All` 组作为源和目的，通过让新用户在了解平台的同时立即看到 NetBird 正常工作，解决了这一入门障碍。
@@ -57,7 +57,7 @@ NetBird 中的组的功能类似于其他平台中的标签或标记。它们是
 **用户组**是分配给用户账户的组，并由该用户登录的任何设备自动继承。这些组面向人类用户使用的客户端设备——笔记本电脑、工作站、移动设备和平板电脑。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/user-groups.png" alt="NetBird 用户组" />
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/user-groups.png" alt="NetBird 用户组" />
 </p>
 
 **用户组的工作原理：**
@@ -91,7 +91,7 @@ NetBird 中的组的功能类似于其他平台中的标签或标记。它们是
 **对等节点组**是直接分配给基础设施资源的组——服务器、数据库、网络设备、备份系统和其他非用户设备。这些资源没有用户登录，因此通过安装密钥或手动分配来分配组。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/peer-groups.png" alt="NetBird 对等节点组" />
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/peer-groups.png" alt="NetBird 对等节点组" />
 </p>
 
 **对等节点组的工作原理：**
@@ -226,7 +226,7 @@ Destination: engineering-users
 理解策略方向性对于实施零信任访问控制至关重要。策略的行为取决于你连接的是**对等节点**（运行 NetBird 的设备）还是**网络资源**（通过路由对等节点访问的内部系统）。
 
 <p>
-    <Video src="/docs-static/img/manage/access-control/policy-direction.mp4"
+    <Video src="https://docs.netbird.io/docs-static/img/manage/access-control/policy-direction.mp4"
            label="在策略编辑器中切换单向与双向流量策略"/>
 </p>
 
@@ -329,7 +329,7 @@ Direction: Unidirectional (users → web-servers on port 443)
 如上所述，策略定义了你的网络如何作为网状网络运行，但**仅在你创建策略时才会如此**。没有策略时，即使对等节点在同一个组中也无法通信。
 
 <p>
-    <img src="/docs-static/img/manage/access-control/mesh-policy.png" alt="NetBird 网状策略" />
+    <img src="https://docs.netbird.io/docs-static/img/manage/access-control/mesh-policy.png" alt="NetBird 网状策略" />
 </p>
 
 有一条默认策略，使用 `All` 组为网络中的所有对等节点配置默认的网状连接。使用自定义策略时，你可以通过将对等节点分组并将这些组添加到源和目的列表来定义更小、更受控的网状网络。

@@ -9,7 +9,7 @@ export const description = '创建第一个自托管 NetBird 所有者用户，�
 
 自托管 NetBird 通常会通过 Dashboard 设置页面创建第一个所有者用户。对于自动化和基础设施即代码（infrastructure-as-code）工作流，你可以启用设置时创建个人访问令牌（PAT）的功能，并直接调用设置 API。
 
-当设置 `NB_SETUP_PAT_ENABLED=true` 时，`POST /api/setup` 可以创建第一个所有者用户，并在响应中返回一次性的明文 PAT。使用此令牌通过 [NetBird API](/api/introduction) 引导启动实例，然后轮换它或将其替换为服务用户令牌。
+当设置 `NB_SETUP_PAT_ENABLED=true` 时，`POST /api/setup` 可以创建第一个所有者用户，并在响应中返回一次性的明文 PAT。使用此令牌通过 [NetBird API](/ipa/introduction) 引导启动实例，然后轮换它或将其替换为服务用户令牌。
 
 <Warning>
 设置时创建 PAT 的功能默认处于禁用状态。在需要完成设置之前，设置端点是未经身份验证的，因此请仅在受控的引导启动工作流中启用此功能。请安全地存储返回的令牌；NetBird 只会显示一次明文令牌。

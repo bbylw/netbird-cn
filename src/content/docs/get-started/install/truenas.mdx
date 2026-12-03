@@ -15,20 +15,20 @@ TrueNAS 上的 NetBird 应用运行在 Docker 容器中。您**不能**使用对
 
 1. 在 TrueNAS 中，前往 **Apps** 并搜索 **NetBird**。如果未出现，请刷新目录（例如 **Discover Apps** 或您的 TrueNAS 版本中的目录刷新选项）。
 
-<img src="/docs-static/img/get-started/truenas/truenas-refresh-catalog.png" alt="刷新 TrueNAS 目录并搜索 NetBird" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/truenas/truenas-refresh-catalog.png" alt="刷新 TrueNAS 目录并搜索 NetBird" className="imagewrapper-big"/>
 
-2. 点击 **Install**，并按照下述说明配置应用。大多数默认值均可；需要设置的主要字段是 **Hostname（主机名）** 和 **Setup Key（安装密钥）**。
+2. 点击 **Install**，并按照下述说明配置应用。大多数默认值均可；需要设置的主要字段是 **Hostname（主机名）** 和 <strong>Setup Key（安装密钥）</strong>。
 
-<img src="/docs-static/img/get-started/truenas/truenas-install-netbird.png" alt="在 TrueNAS 上安装 NetBird 应用" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/truenas/truenas-install-netbird.png" alt="在 TrueNAS 上安装 NetBird 应用" className="imagewrapper-big"/>
 
-3. 安装后，确认应用在 Apps 列表中显示为 **Running（运行中）**。
+3. 安装后，确认应用在 Apps 列表中显示为 <strong>Running（运行中）</strong>。
 4. 打开 [NetBird 控制台](https://app.netbird.io/) 并前往 **Peers** → **Servers**。您应该能看到 TrueNAS 对等节点。可以将其重命名（例如 "TrueNAS" 或 "NAS"）以便于识别。
 
 ### 应用配置
 
 安装 NetBird 应用时，TrueNAS 会显示一个 **Edit Netbird Client** 表单。以下说明可作为参考：
 
-<img src="/docs-static/img/get-started/truenas/truenas-config-setupkey.png" alt="带安装密钥的 NetBird 客户端配置表单" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/get-started/truenas/truenas-config-setupkey.png" alt="带安装密钥的 NetBird 客户端配置表单" className="imagewrapper-big"/>
 
 
 **Netbird 客户端配置**
@@ -43,7 +43,7 @@ TrueNAS 上的 NetBird 应用运行在 Docker 容器中。您**不能**使用对
 
 **网络配置**
 
-- **主机网络**：启用 **Host Network（主机网络）**，使 NetBird 容器使用 TrueNAS 主机的网络栈。否则，容器只有自己的网络，无法访问您的局域网或充当[路由对等节点](/manage/networks/homelab/access-home-network#choose-or-add-a-routing-peer-in-your-lan)。 
+- **主机网络**：启用 <strong>Host Network（主机网络）</strong>，使 NetBird 容器使用 TrueNAS 主机的网络栈。否则，容器只有自己的网络，无法访问您的局域网或充当[路由对等节点](/use-cases/homelab/#choose-or-add-a-routing-peer-in-your-lan)。 
 
 **存储配置**
 
@@ -57,7 +57,7 @@ TrueNAS 上的 NetBird 应用运行在 Docker 容器中。您**不能**使用对
 
 ## 通过 NetBird 网络访问 TrueNAS
 
-由于 TrueNAS 上的 NetBird 运行在 Docker 容器内，您无法像连接普通对等节点那样通过 IP 直接连接到 TrueNAS 主机或其服务。要访问 TrueNAS 或同一局域网上的其他设备，请使用 [NetBird 网络](/manage/networks/homelab/access-home-network)：
+由于 TrueNAS 上的 NetBird 运行在 Docker 容器内，您无法像连接普通对等节点那样通过 IP 直接连接到 TrueNAS 主机或其服务。要访问 TrueNAS 或同一局域网上的其他设备，请使用 [NetBird 网络](/use-cases/homelab/)：
 
 1. **创建 NetBird 网络**：在控制台中，前往 **网络** → **网络路由** → **网络** → **添加网络**。为其命名（例如 "Home LAN" 或 "TrueNAS LAN"）。
 2. **将 TrueNAS 对等节点添加为路由对等节点**：在该网络中，点击 **Add Routing Peer** 并选择 TrueNAS 对等节点。这会使 TrueNAS 成为进入本地子网流量的网关。
@@ -65,7 +65,7 @@ TrueNAS 上的 NetBird 应用运行在 Docker 容器中。您**不能**使用对
    - 添加您的**整个局域网子网**（例如 `192.168.1.0/24`），以便访问 TrueNAS 及该子网上的任何其他设备，或者
    - 如果只需要访问 TrueNAS 主机，可添加**单个资源**（例如 `192.168.1.100/32`）。
 
-定义[访问控制策略](/manage/networks/homelab/access-home-network#create-an-access-control-policy)并允许相应的对等节点或组访问该网络后，即可通过 TrueNAS 路由对等节点访问 TrueNAS 及该子网上的其他资源。
+定义[访问控制策略](/use-cases/homelab/#create-an-access-control-policy)并允许相应的对等节点或组访问该网络后，即可通过 TrueNAS 路由对等节点访问 TrueNAS 及该子网上的其他资源。
 
 ## 视频演示
 
@@ -75,5 +75,5 @@ TrueNAS 上的 NetBird 应用运行在 Docker 容器中。您**不能**使用对
 
 - 请务必在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
 - 在 [X](https://x.com/netbird) 上关注我们
-- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url) 或 [Discord 服务器](https://docs.netbird.io/discord-url)
 - GitHub 上 NetBird 的[最新版本](https://github.com/netbirdio/netbird/releases)

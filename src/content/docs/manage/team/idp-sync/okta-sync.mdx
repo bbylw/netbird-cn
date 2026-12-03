@@ -65,13 +65,13 @@ NetBird 的 Okta 集成通过允许你将 Okta 用作身份提供者来增强用
 
 请将 `Client Secret` 当作密码对待。直接将其粘贴到 NetBird 向导中，不要通过电子邮件或聊天分享。
 
-![Okta 中 NetBird 应用的 Sign On 选项卡，显示 OpenID Connect 客户端 ID 和客户端密钥](/docs-static/img/manage/team/idp-sync/okta-sync/rl5Gelc.png)
+![Okta 中 NetBird 应用的 Sign On 选项卡，显示 OpenID Connect 客户端 ID 和客户端密钥](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/rl5Gelc.png)
 
 * 点击 `Settings` 部分中的 `Edit`。
 * 在 `Credential Details` 中，将 `Application username format` 从 `Okta username` 更改为 `Email`。
 * 点击 `Save` 按钮
 
-![Credential Details 部分，应用程序用户名格式设置为 Email](/docs-static/img/manage/team/idp-sync/okta-sync/FWPf0Cu.png)
+![Credential Details 部分，应用程序用户名格式设置为 Email](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/FWPf0Cu.png)
 
 * 在右上角，点击你的用户名
 * 复制你的 [Okta 账户域名](https://developer.okta.com/docs/guides/find-your-domain/main/)，该域名在该菜单中你的电子邮件地址下方显示，例如 `trial-1234567.okta.com`。
@@ -82,7 +82,7 @@ NetBird 的 Okta 集成通过允许你将 Okta 用作身份提供者来增强用
 * `Okta account domain`：例如 `trial-1234567.okta.com`。
 * `Primary E-Mail Domain`：你的用户用于登录的电子邮件地址的域名，例如 `mycompany.com`。
 
-<img src="/docs-static/img/manage/team/idp-sync/okta-sync/okta-sso-enter-details.png" alt="连接 NetBird 与 Okta SSO 向导的输入 Okta 详细信息步骤，包含客户端 ID、客户端密钥、Okta 账户域名和主电子邮件域名字段及连接按钮" className="imagewrapper-medium"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/okta-sso-enter-details.png" alt="连接 NetBird 与 Okta SSO 向导的输入 Okta 详细信息步骤，包含客户端 ID、客户端密钥、Okta 账户域名和主电子邮件域名字段及连接按钮" className="imagewrapper-medium"/>
 
 点击 `Connect`。如果你的主电子邮件域名尚未验证，NetBird 会要求你证明拥有它。`Verify Domain Ownership`（验证域名所有权）对话框显示一条需要添加到 DNS 的 TXT 记录：
 
@@ -103,7 +103,7 @@ DNS 变更可能需要一段时间才能生效。如果 NetBird 没有立即找�
 
 下一个屏幕将向你展示如何在 Okta 中启用 NetBird API 凭据。复制 `Authorization (Bearer)` 令牌的值。
 
-![NetBird 向导步骤，显示要复制到 Okta 的 Authorization (Bearer) 令牌](/docs-static/img/manage/team/idp-sync/okta-sync/aoPqKJR.png)
+![NetBird 向导步骤，显示要复制到 Okta 的 Authorization (Bearer) 令牌](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/aoPqKJR.png)
 
 在你的 Okta 管理控制台中导航到 NetBird 应用。点击 `Provisioning` 选项卡，然后选择 `Configure API Integration`。
 
@@ -113,7 +113,7 @@ DNS 变更可能需要一段时间才能生效。如果 NetBird 没有立即找�
 * 输入你的 NetBird API 令牌。
 * 点击 `Test API Credentials` 验证 SCIM 连接。
 
-![Okta API 集成表单，已勾选启用 API 集成并输入令牌](/docs-static/img/manage/team/idp-sync/okta-sync/Wn6f9Pj.png)
+![Okta API 集成表单，已勾选启用 API 集成并输入令牌](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/Wn6f9Pj.png)
 
 如果一切正常，Okta 会显示消息 "NetBird was verified successfully!"（NetBird 验证成功！）。点击 `Save` 继续。
 
@@ -131,7 +131,7 @@ DNS 变更可能需要一段时间才能生效。如果 NetBird 没有立即找�
 
 完成后，点击 `Save`。
 
-![配置到应用设置，已启用创建用户、更新用户属性和停用用户](/docs-static/img/manage/team/idp-sync/okta-sync/JD0EHVI.png)
+![配置到应用设置，已启用创建用户、更新用户属性和停用用户](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/JD0EHVI.png)
 
 ## 将 NetBird 应用程序分配给 Okta 组
 
@@ -153,11 +153,11 @@ DNS 变更可能需要一段时间才能生效。如果 NetBird 没有立即找�
 * 选择 `Find groups by name`
 * 搜索要推送到 NetBird 的特定组。
 
-![推送组选项卡，推送组下拉菜单在按名称查找组上展开](/docs-static/img/manage/team/idp-sync/okta-sync/uqUiTtg.png)
+![推送组选项卡，推送组下拉菜单在按名称查找组上展开](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/uqUiTtg.png)
 
 完成后，返回 NetBird 并点击 `Finish Setup`（完成设置）。你可以通过导航到 `Users` 来验证同步。NetBird 中列出的用户应与 Okta 中分配给应用的用户一致。
 
-![NetBird 用户表格，列出从 Okta 推送的用户](/docs-static/img/manage/team/idp-sync/okta-sync/GPTzvut.png)
+![NetBird 用户表格，列出从 Okta 推送的用户](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/okta-sync/GPTzvut.png)
 
 <Note>
     SCIM 配置仅管理通过 Okta 创建的资源。任何直接在 NetBird 中创建的资源都不会由 SCIM 管理。

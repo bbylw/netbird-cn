@@ -20,12 +20,12 @@ VPN 客户端必须对设备进行深层更改。NetBird 以特权服务运行�
 
 不要未经核查就忽略告警：
 
-1. **签名：**文件完整且来自 NetBird。
+1. <strong>签名：</strong>文件完整且来自 NetBird。
    - 在 Windows 上，运行 `Get-AuthenticodeSignature "<path>" | Format-List Status, SignerCertificate`。`Status` 必须为 `Valid`（被修改的文件会显示 `HashMismatch`），主题应以 `CN=NetBird GmbH` 开头。在文件的**属性 > 数字签名 > 详细信息**中，同样的检查会显示“此数字签名正常”。安装文件夹中有两个文件例外：`wintun.dll` 网络驱动库由其开发者 **WireGuard LLC** 签名，而 `netbird_uninstall.exe` 未签名。
    - 在 macOS 上，运行 `codesign --verify --deep --strict --verbose=2 /Applications/NetBird.app`，它应报告 `valid on disk`，然后运行 `codesign -dvv /Applications/NetBird.app`，其输出应包含 `Authority=Developer ID Application: NetBird GmbH`。对于安装程序包，运行 `pkgutil --check-signature <installer>.pkg` 并查找 `Developer ID Installer: NetBird GmbH`。
    - 在 Linux 上，如果你从 NetBird 软件包仓库安装，请运行 `dpkg --verify netbird`（Debian、Ubuntu）或 `rpm -V netbird`（Fedora、RHEL）。没有输出表示已安装的文件与软件包一致。如果你使用桌面应用，请加上 `netbird-ui`。
-2. **来源：**NetBird 来自[官方安装指南](/get-started/install)或 [GitHub 发布页](https://github.com/netbirdio/netbird/releases)。在 Windows 上，请使用 `.exe` 或 `.msi` 安装程序，或以 `_signed` 结尾的压缩包。其它 Windows 压缩包包含未签名的二进制文件。
-3. **时间：**告警与预期的变更吻合，例如你刚刚推送的更新。
+2. <strong>来源：</strong>NetBird 来自[官方安装指南](/get-started/install)或 [GitHub 发布页](https://github.com/netbirdio/netbird/releases)。在 Windows 上，请使用 `.exe` 或 `.msi` 安装程序，或以 `_signed` 结尾的压缩包。其它 Windows 压缩包包含未签名的二进制文件。
+3. <strong>时间：</strong>告警与预期的变更吻合，例如你刚刚推送的更新。
 
 如果三项都成立，该告警很可能是误报。仅凭来源和时间不能证明文件未被修改，因此对于无法完成签名或软件包检查的文件，不要添加例外。这些检查也无法排除发布版本被入侵的情况，因此如果有任何异常，或你不确定，请参阅[如果你怀疑是真实威胁](#if-you-suspect-a-genuine-threat)。
 

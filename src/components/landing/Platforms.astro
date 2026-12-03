@@ -26,7 +26,7 @@ const rowTwo = [
 ];
 ---
 
-<section class="lp-sec" id="platforms">
+<section class="lp-sec" id="platforms" data-marquee-root>
   <div class="lp-wrap">
     <div class="lp-sec-head lp-sec-head--center">
       <p class="lp-kicker"><span>06</span> 随处运行</p>
@@ -61,9 +61,16 @@ const rowTwo = [
   </div>
 
   <div class="lp-wrap">
-    <p class="lp-platform-note">
-      还有更多平台与嵌入式场景，详见
-      <a href="/get-started/install/">安装指南</a>
-    </p>
+    <div class="lp-marquee-bar">
+      <button class="lp-motion-toggle" type="button" data-marquee-toggle>
+        <Icon name="ph:pause" data-mq-pause />
+        <Icon name="ph:play" data-mq-play />
+        <span data-mq-label>暂停滚动</span>
+      </button>
+      <p class="lp-platform-note">
+        还有更多平台与嵌入式场景，详见
+        <a href="/get-started/install/">安装指南</a>
+      </p>
+    </div>
   </div>
 </section>

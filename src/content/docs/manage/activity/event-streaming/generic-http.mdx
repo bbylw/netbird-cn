@@ -28,7 +28,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 此选项卡用于配置端点的必要详细信息。
 
 <p>
-    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/general-config.png" alt="通用 HTTP 常规配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/event-streaming/generic-http/general-config.png" alt="通用 HTTP 常规配置" className="imagewrapper-big"/>
 </p>
 
 -   **端点 URL**：输入 NetBird 应向其发送事件的完整 HTTPS 或 HTTP URL。此字段为必填项。
@@ -47,7 +47,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 你可以在 **Headers**（标头）选项卡中为每个传出请求添加自定义 HTTP 标头。这对于传递静态令牌、设置自定义 `Content-Type` 或其他 API 要求很有用。默认情况下，`Content-Type` 为 `application/json`。
 
 <p>
-    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/headers-config.png" alt="通用 HTTP 标头配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/event-streaming/generic-http/headers-config.png" alt="通用 HTTP 标头配置" className="imagewrapper-big"/>
 </p>
 
 ### 自定义请求体模板（可选）
@@ -55,7 +55,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 **Body Template**（请求体模板）选项卡使你可以强力控制发送到端点的 JSON 负载结构。
 
 <p>
-    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/body-template-config.png" alt="通用 HTTP 请求体模板配置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/event-streaming/generic-http/body-template-config.png" alt="通用 HTTP 请求体模板配置" className="imagewrapper-big"/>
 </p>
 
 如果此选项被禁用，NetBird 会为每个事件发送一个默认 JSON 对象。启用后，你可以使用 Go 的 `html/template` 模板引擎定义自己的负载结构。该引擎会对插入的值进行 HTML 转义（例如 `+` 会变成 `&#43;`），因此如果你的接收方需要精确的字符串，请检查输出。
@@ -81,7 +81,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 打开现有集成时会显示此选项卡。它允许你删除该集成。此操作不可逆，将立即停止向端点发送事件。
 
 <p>
-    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/danger-zone.png" alt="通用 HTTP 危险区域" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/event-streaming/generic-http/danger-zone.png" alt="通用 HTTP 危险区域" className="imagewrapper-big"/>
 </p>
 
 对于新集成，点击 **Continue**（继续）从 **General**（常规）移到 **Headers**（标头）再到 **Body Template**（请求体模板），然后点击 **Connect**（连接）。编辑现有集成时，改为点击 **Save Changes**（保存更改）。

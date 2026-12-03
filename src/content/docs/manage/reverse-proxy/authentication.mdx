@@ -11,7 +11,7 @@ export const description =
 NetBird 反向代理支持多种认证方法和连接级别的访问限制，以控制谁可以访问你公开暴露的服务。你可以在每个服务上启用一种或多种方法，让服务完全公开，或为单个 HTTP 目标路径选择不同的认证操作。认证和访问限制在创建或编辑服务时配置。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/reverse-proxy-add-service-auth.png" alt="认证标签页显示所有可用的认证方法" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/reverse-proxy-add-service-auth.png" alt="认证标签页显示所有可用的认证方法" className="imagewrapper"/>
 </p>
 
 ## 认证方法
@@ -36,7 +36,7 @@ NetBird 提供两类认证，适用于不同的访问模式：
 </Note>
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/auth-netbird-only-modal.png" alt="仅 NetBird 访问配置弹窗，显示访问组选择" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/auth-netbird-only-modal.png" alt="仅 NetBird 访问配置弹窗，显示访问组选择" className="imagewrapper"/>
 </p>
 
 **工作原理：**
@@ -101,7 +101,7 @@ SSO 认证要求用户先通过 OIDC 向你的身份提供者进行认证，然�
 你可以选择性地将访问限制为身份提供者中的特定**分发组**。配置组后，只有属于所选组至少一个的用户在认证后才被放行。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/auth-sso-modal.png" alt="SSO 配置弹窗，显示组选择" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/auth-sso-modal.png" alt="SSO 配置弹窗，显示组选择" className="imagewrapper"/>
 </p>
 
 **关键细节：**
@@ -176,7 +176,7 @@ NetBird 支持三种请求头预设以简化配置：
 </Note>
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/auth-no-auth-warning.png" alt="服务行显示无认证和无规则" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/auth-no-auth-warning.png" alt="服务行显示无认证和无规则" className="imagewrapper"/>
 </p>
 
 **适用场景：** 面向公众的网站、在内部自行处理认证的 API，或有意向互联网开放的服务。
@@ -192,7 +192,7 @@ HTTP 目标可以针对其匹配路径覆盖服务的认证行为。打开或添
 | **阻止访问** | 对路由到该目标的请求返回 `403`，且不联系其后端。 |
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/target-access-setting.png" alt="编辑目标弹窗，展开可选设置，显示访问下拉框及其三个选项：使用服务认证、绕过认证和阻止访问" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/target-access-setting.png" alt="编辑目标弹窗，展开可选设置，显示访问下拉框及其三个选项：使用服务认证、绕过认证和阻止访问" className="imagewrapper"/>
 </p>
 
 例如，某个服务可以在其 `/` 目标上要求 SSO，对 `/public/` 使用 **绕过认证**，对 `/admin/` 使用 **阻止访问**。目标选择使用最长匹配、区分大小写的字面前缀。它不支持 glob 模式或正则表达式。有关匹配示例和转发行为，请参阅[基于路径的路由](/manage/reverse-proxy#path-based-routing)。
@@ -202,7 +202,7 @@ HTTP 目标可以针对其匹配路径覆盖服务的认证行为。打开或添
 覆盖默认值的目标会在目标列表中被标记。悬停访问指示器可查看其操作。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/target-access-badges.png" alt="服务列表，其中某个服务展开显示其三个目标：/ 无指示器，/public/ 带开锁指示器（提示为绕过认证），/admin/ 带红色盾牌指示器（阻止访问）" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/target-access-badges.png" alt="服务列表，其中某个服务展开显示其三个目标：/ 无指示器，/public/ 带开锁指示器（提示为绕过认证），/admin/ 带红色盾牌指示器（阻止访问）" className="imagewrapper"/>
 </p>
 
 ### 何时使用按目标的访问操作
@@ -263,7 +263,7 @@ HTTP 目标可以针对其匹配路径覆盖服务的认证行为。打开或添
 这些限制也适用于设置为 **绕过认证** 的目标。目标操作不能放宽服务级的 CIDR、国家或 CrowdSec 拒绝。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/authentication/access-restrictions-geo-ip.png" alt="认证标签页显示所有可用的认证方法" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/access-restrictions-geo-ip.png" alt="认证标签页显示所有可用的认证方法" className="imagewrapper"/>
 </p>
 
 ### IP CIDR 限制
@@ -305,7 +305,7 @@ HTTP 目标可以针对其匹配路径覆盖服务的认证行为。打开或添
 
 **在单个列表内部**，条目按 OR 组合。如果连接的 IP 落在*任意一个*允许的 CIDR 中，就匹配允许 CIDR；如果其国家是*任意一个*允许的国家，就匹配允许国家。向列表中添加更多条目会扩大该列表接受的范围。
 
-**跨列表**（允许的 CIDR 与允许的国家），当两者都配置时，**允许匹配** 设置控制它们的组合方式：
+**跨列表<strong>（允许的 CIDR 与允许的国家），当两者都配置时，</strong>允许匹配** 设置控制它们的组合方式：
 
 - **全部**：连接必须匹配每一个配置的列表。如果同时配置了允许的 CIDR 和允许的国家，客户端必须既在 CIDR 中*又*在国家中。这是设置未配置时的行为，因此现有服务和通过 API 创建的服务继续匹配所有列表。
 - **任一**：连接只要匹配至少一个配置的列表即被允许，例如允许的国家*或*允许的 CIDR。在控制台中新建的服务默认使用 **任一**。
@@ -363,7 +363,7 @@ CrowdSec 仅在代理集群配置了 CrowdSec 时可用。如果集群不支持 
 - **访问控制** 标签页（所有服务模式）：IP CIDR 和国家限制
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/reverse-proxy-auth-modal.png" alt="认证标签页显示所有可用的认证方法" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-auth-modal.png" alt="认证标签页显示所有可用的认证方法" className="imagewrapper"/>
 </p>
 
 ### 设置仅 NetBird 访问（私有服务）
@@ -372,7 +372,7 @@ CrowdSec 仅在代理集群配置了 CrowdSec 时可用。如果集群不支持 
 2. 确认所选基础域位于报告 **私有** 能力的集群上——否则下一步中的 **仅 NetBird 访问** 行会呈灰色。有关如何在集群上启用该能力，请参阅上文的[集群能力要求](#net-bird-only-access-private-services)。
 3. 切换到 **认证** 标签页。
 4. 点击 **仅 NetBird 访问**。
-5. 在弹窗中，选择一个或多个包含应能访问服务的客户端对等节点的**访问组**。在至少选择一个组之前，**启用** 按钮保持禁用。
+5. 在弹窗中，选择一个或多个包含应能访问服务的客户端对等节点的**访问组<strong>。在至少选择一个组之前，</strong>启用** 按钮保持禁用。
 6. 点击 **启用**，然后在服务上点击 **保存更改**。
 
 要移除仅 NetBird 访问，重新打开其弹窗并点击 **移除**。按需配置 SSO、密码、PIN 或请求头认证，然后保存服务。更改在你保存服务时生效，之前启用的操作者认证方法不会自动恢复。现有访问限制保持不变。
@@ -381,7 +381,7 @@ CrowdSec 仅在代理集群配置了 CrowdSec 时可用。如果集群不支持 
 
 1. 打开服务弹窗（创建或编辑）。
 2. 切换到 **认证** 标签页。
-3. 点击 **SSO（单点登录）**。
+3. 点击 <strong>SSO（单点登录）</strong>。
 4. 使用开关启用 SSO。
 5. 可选：选择一个或多个**分发组**以将访问限制到特定用户。如果未选择任何组，你组织中所有已认证的用户都可以访问该服务。
 6. 点击 **保存**（编辑时为 **保存更改**）。

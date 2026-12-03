@@ -31,7 +31,7 @@ ghcr.io/netbirdio/netbird:0.79.0-rootless-ubi
 podman pull ghcr.io/netbirdio/netbird:0.79.0-rootless-ubi
 ```
 
-2. 在 NetBird 控制台的 **Setup Keys（安装密钥）** 下或通过 [API](/api/resources/setup-keys) 创建安装密钥，然后启动客户端：
+2. 在 NetBird 控制台的 **Setup Keys（安装密钥）** 下或通过 [API](/ipa/resources/setup-keys) 创建安装密钥，然后启动客户端：
 
 ```bash
 podman run -d --name netbird-ubi --hostname netbird-ubi \
@@ -233,4 +233,4 @@ DNS 管理和数据包捕获在此镜像中默认禁用（`NB_DISABLE_DNS=true`�
 
 2. 如果 Pod 因 `/var/lib/netbird` 的权限错误而启动失败，请确认 Pod 或容器的 `securityContext` 中未设置 `runAsUser` 或 `fsGroup`，并且 StorageClass 支持 Pod 卷权限。请勿添加特权 init 容器或放宽 SCC 来绕过该问题。
 
-3. 如果重启后对等节点在控制台中不断积累，可能是安装密钥未标记为 **Ephemeral（临时）**。临时对等节点会在闲置 10 分钟后被移除；其他对等节点则会一直保留直到被删除。
+3. 如果重启后对等节点在控制台中不断积累，可能是安装密钥未标记为 <strong>Ephemeral（临时）</strong>。临时对等节点会在闲置 10 分钟后被移除；其他对等节点则会一直保留直到被删除。

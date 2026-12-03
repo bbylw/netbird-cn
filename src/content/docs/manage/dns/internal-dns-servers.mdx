@@ -53,16 +53,16 @@ export const description = '配置 NetBird 与 Active Directory、BIND 和 Unbou
 1. 前往**网络** → **DNS** → **域名服务器** → **添加域名服务器**
 2. 选择**自定义 DNS**
 
-<img src="/docs-static/img/manage/dns/netbird-nameserver-add-button.png" alt="添加域名服务器" className="imagewrapper"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/netbird-nameserver-add-button.png" alt="添加域名服务器" className="imagewrapper"/>
 
 3. 添加内部 DNS 服务器的 IP 地址（例如 `192.168.0.32`）
 4. 选择**分发组** —— 即应使用此域名服务器的对等节点组
 
-<img src="/docs-static/img/manage/dns/netbird-nameserver-custom.png" alt="自定义 DNS 提供者" className="imagewrapper"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/netbird-nameserver-custom.png" alt="自定义 DNS 提供者" className="imagewrapper"/>
 
 5. 在**域名**下，添加**匹配域名**并输入您的内部域名（例如 `corp.local`、`company.internal`）
 
-<img src="/docs-static/img/manage/dns/netbird-nameserver-add-domain.png" alt="添加匹配域名" className="imagewrapper"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/netbird-nameserver-add-domain.png" alt="添加匹配域名" className="imagewrapper"/>
 
 6. 保存域名服务器
 
@@ -89,7 +89,7 @@ export const description = '配置 NetBird 与 Active Directory、BIND 和 Unbou
 
 1. **来源**：您的用户组（例如 "Remote Developers"）
 2. **目标**：DNS 资源组（例如 "Internal DNS"）
-3. **协议**：UDP，**端口**：53
+3. **协议<strong>：UDP，</strong>端口**：53
 
 详情请参阅[管理网络访问](/manage/access-control/manage-network-access)。
 
@@ -130,9 +130,9 @@ NetBird 的接口通常是首选接口，但跃点数相同就足以失去首选
 
 使用两个域名服务器的常见配置：
 
-**主域名服务器（互联网）**：选择预定义的提供者，例如 Cloudflare（1.1.1.1、1.0.0.1）。分配给"所有对等节点"。匹配域名留空。
+<strong>主域名服务器（互联网）</strong>：选择预定义的提供者，例如 Cloudflare（1.1.1.1、1.0.0.1）。分配给"所有对等节点"。匹配域名留空。
 
-**匹配域名（内部）**：选择自定义 DNS，填入内部 DNS 服务器的 IP（例如 10.0.0.1、10.0.0.2）。分配给"所有对等节点"。添加匹配域名 `company.internal`。启用搜索域。
+<strong>匹配域名（内部）</strong>：选择自定义 DNS，填入内部 DNS 服务器的 IP（例如 10.0.0.1、10.0.0.2）。分配给"所有对等节点"。添加匹配域名 `company.internal`。启用搜索域。
 
 结果：
 - `google.com` → Cloudflare
@@ -147,11 +147,11 @@ NetBird 的接口通常是首选接口，但跃点数相同就足以失去首选
 此配置要求内部 DNS 服务器也能解析公共域名，通过递归或向上游转发实现。Active Directory DNS 服务器默认会这样做。如果您的服务器对内部区域是纯权威的，将其设为主域名服务器会切断公共解析；请改用上面的分离视界配置。
 </Note>
 
-**主域名服务器（内部）**：自定义 DNS，填入内部 DNS 服务器的 IP（例如 10.0.0.1、10.0.0.2）。分配给目标组。匹配域名留空。
+<strong>主域名服务器（内部）</strong>：自定义 DNS，填入内部 DNS 服务器的 IP（例如 10.0.0.1、10.0.0.2）。分配给目标组。匹配域名留空。
 
-**匹配域名（内部）**：相同的服务器。添加匹配域名 `company.internal`。启用搜索域。
+<strong>匹配域名（内部）</strong>：相同的服务器。添加匹配域名 `company.internal`。启用搜索域。
 
-<img src="/docs-static/img/manage/dns/nameservers-route-all-internal.png" alt="两个域名服务器组指向相同的内部 DNS 服务器：一个没有匹配域名的主组，一个包含匹配域名 company.internal 并启用了搜索域" className="imagewrapper-big"/>
+<img src="https://docs.netbird.io/docs-static/img/manage/dns/nameservers-route-all-internal.png" alt="两个域名服务器组指向相同的内部 DNS 服务器：一个没有匹配域名的主组，一个包含匹配域名 company.internal 并启用了搜索域" className="imagewrapper-big"/>
 
 结果：
 - 所有查询，无论公共还是内部，都发送到您的内部 DNS

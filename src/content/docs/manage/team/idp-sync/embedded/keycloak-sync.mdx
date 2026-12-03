@@ -27,7 +27,7 @@ NetBird 的 Keycloak 集成通过允许你将 Keycloak 用作身份提供者来�
 
 安装 SCIM 插件后，你应该会在 Keycloak 管理控制台中看到 SCIM 部分。
 
-![Keycloak 管理控制台侧边栏，显示插件添加的 SCIM 部分](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-installed.png)
+![Keycloak 管理控制台侧边栏，显示插件添加的 SCIM 部分](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-installed.png)
 
 ## 在 NetBird 中启用 Keycloak SCIM
 
@@ -36,7 +36,7 @@ NetBird 的 Keycloak 集成通过允许你将 Keycloak 用作身份提供者来�
 为此集成选择你的 **Keycloak** 身份提供者连接器，然后点击 **Continue**（继续）。
 
 <p>
-    <img src="/docs-static/img/manage/team/idp-sync/keycloak-sync/select-idp.png" alt="连接器选择器，已选中 Keycloak 身份提供者" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/select-idp.png" alt="连接器选择器，已选中 Keycloak 身份提供者" className="imagewrapper-big"/>
 </p>
 
 这将打开一个弹出窗口，其中包含一个易于使用的向导，引导你完成配置过程。
@@ -47,7 +47,7 @@ NetBird 的 Keycloak 集成通过允许你将 Keycloak 用作身份提供者来�
 
 默认情况下，Keycloak SCIM 客户端中映射的所有组都会被同步。如果你只想同步以特定前缀开头的组，可以在过滤器中指定它们。请注意，前缀匹配区分大小写。
 
-![NetBird 按前缀筛选要同步的组的向导步骤](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-group-filter.png)
+![NetBird 按前缀筛选要同步的组的向导步骤](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-group-filter.png)
 
 点击 `Continue` 进入下一步。
 
@@ -61,11 +61,11 @@ NetBird 的 Keycloak 集成通过允许你将 Keycloak 用作身份提供者来�
 
 NetBird 将生成配置 Keycloak 所需的 SCIM 凭据。请记下 **Base URL** 和 **Token Key**，下一节完成 Keycloak 配置时会用到它们。
 
-![NetBird 显示生成的 SCIM Base URL 和 Token Key 的向导](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-credentials.png)
+![NetBird 显示生成的 SCIM Base URL 和 Token Key 的向导](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-credentials.png)
 
 点击 `Finish Setup`（完成设置）完成 NetBird SCIM 配置。
 
-![身份提供者同步选项卡显示通用 SCIM 集成已启用](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-enabled.png)
+![身份提供者同步选项卡显示通用 SCIM 集成已启用](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-enabled.png)
 
 现在你可以继续使用上面生成的凭据在 Keycloak 中配置 SCIM 客户端。
 
@@ -89,7 +89,7 @@ NetBird 将生成配置 Keycloak 所需的 SCIM 凭据。请记下 **Base URL** 
 * **Base URL**：粘贴你从 NetBird 复制的 Base URL（例如 `https://api.netbird.io/api/scim/v2`）
 * **Hostname-Verifier Enabled**：启用此复选框
 
-![Keycloak SCIM 远程提供者配置表单，已填写提供者和连接详细信息](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-config.png)
+![Keycloak SCIM 远程提供者配置表单，已填写提供者和连接详细信息](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-config.png)
 
 **身份验证：**
 * **Authentication Type**：选择 `Long Life Bearer Token Authentication`
@@ -128,7 +128,7 @@ SCIM 提供者的默认 schema 将自动创建。
 * **Comparator**：选择 `Contains`
 * **Comparison Value**：输入组名中应包含的文本
 
-![Keycloak 资源过滤规则选项卡，已配置用户过滤器和组过滤器](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-filtering-config.png)
+![Keycloak 资源过滤规则选项卡，已配置用户过滤器和组过滤器](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-filtering-config.png)
 
 ## 初始同步
 
@@ -142,7 +142,7 @@ SCIM 提供者的默认 schema 将自动创建。
 * **Identifier**：设置为 `Username`
 * **Synchronization Strategy**：设置为 `Get and (update or create) Strategy`
 
-![Keycloak 用户同步设置，已选择标识符和同步策略](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-user-sync-settings.png)
+![Keycloak 用户同步设置，已选择标识符和同步策略](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-user-sync-settings.png)
 
 点击 `Count local and remote resources` 验证 **Local User Count**（本地用户数）和 **Remote User Count**（远程用户数）的值是否符合预期。
 

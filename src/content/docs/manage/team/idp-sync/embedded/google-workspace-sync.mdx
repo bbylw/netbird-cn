@@ -31,12 +31,12 @@ Google Workspace 充当你的身份提供者 (IdP)，管理用户和组身份并
 为此集成选择你的 **Google Workspace** 身份提供者连接器，然后点击 **Continue**（继续）。
 
 <p>
-    <img src="/docs-static/img/manage/team/idp-sync/google-workspace-sync/select-idp.png" alt="连接器选择器，已选中 Google Workspace 身份提供者" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/select-idp.png" alt="连接器选择器，已选中 Google Workspace 身份提供者" className="imagewrapper-big"/>
 </p>
 
 这将打开一个弹出窗口，其中包含一个直观的向导，引导你完成 NetBird 与 Google Workspace 之间的同步过程。
 
-![身份提供者同步选项卡上的 Google Workspace 卡片及其连接按钮](/docs-static/img/manage/team/idp-sync/google-workspace-sync/q1aq98X.png)
+![身份提供者同步选项卡上的 Google Workspace 卡片及其连接按钮](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/q1aq98X.png)
 
 ## 先决条件
 
@@ -125,7 +125,7 @@ NetBird-Google Workspace 集成过程包括：
 
 在创建服务账号密钥时，你可能会遇到以下错误：
 
-![组织策略阻止创建服务账号密钥时显示的 GCP 错误](/docs-static/img/manage/team/idp-sync/google-workspace-sync/mU2qAwe.png)
+![组织策略阻止创建服务账号密钥时显示的 GCP 错误](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/mU2qAwe.png)
 
 如果是这样，请仅对 NetBird 项目解除该约束。在顶部菜单激活 Google Cloud Shell（shell 图标）并运行：
 
@@ -137,7 +137,7 @@ gcloud resource-manager org-policies disable-enforce iam.disableServiceAccountKe
 
 现在，你可以将服务账号密钥上传到 NetBird。上传成功后，你会在 NetBird 界面中看到列出的密钥。
 
-![NetBird 上传服务账号 JSON 密钥的向导步骤，上传后列出密钥](/docs-static/img/manage/team/idp-sync/google-workspace-sync/g8omqCt.png)
+![NetBird 上传服务账号 JSON 密钥的向导步骤，上传后列出密钥](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/g8omqCt.png)
 
 如果你解除了约束，现在请通过删除项目级覆盖来恢复它。你已创建的密钥仍能正常工作：
 
@@ -169,7 +169,7 @@ gcloud resource-manager org-policies delete iam.disableServiceAccountKeyCreation
 
 然后，点击 `CONTINUE`
 
-![Google Workspace 权限选择器，已勾选 Admin API 的 Users Read 和 Groups Read](/docs-static/img/manage/team/idp-sync/google-workspace-sync/nKLJX2H.png)
+![Google Workspace 权限选择器，已勾选 Admin API 的 Users Read 和 Groups Read](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/nKLJX2H.png)
 
 查看 Admin API 权限以确认其正确，准备好后点击 `CREATE ROLE`。
 
@@ -179,7 +179,7 @@ gcloud resource-manager org-policies delete iam.disableServiceAccountKeyCreation
 
 然后，在 Google Workspace 中，点击 `Assign service accounts`，如下所示：
 
-![Google Workspace 中新角色页面上的分配服务账号链接](/docs-static/img/manage/team/idp-sync/google-workspace-sync/HHzmRAL.png)
+![Google Workspace 中新角色页面上的分配服务账号链接](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/HHzmRAL.png)
 
 粘贴服务账号电子邮件地址并点击 `ADD` 按钮。
 
@@ -191,22 +191,22 @@ gcloud resource-manager org-policies delete iam.disableServiceAccountKeyCreation
 
 要获取客户 ID，请导航到[账户设置](https://admin.google.com/ac/accountsettings/profile?hl=en_US)并复制相应的 ID。
 
-![Google Workspace 账户设置资料页面上的客户 ID 字段](/docs-static/img/manage/team/idp-sync/google-workspace-sync/443kaDt.png)
+![Google Workspace 账户设置资料页面上的客户 ID 字段](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/443kaDt.png)
 
 ## 同步 Google Workspace 组和用户
 
 返回 NetBird。接下来的两个屏幕允许你选择要同步的 Google Workspace 组和用户。默认情况下，NetBird 会同步所有组和用户。如果你同意同步所有内容，请在两个屏幕上都点击 `Continue`。
 
-![NetBird 选择要同步的 Google Workspace 组的向导步骤](/docs-static/img/manage/team/idp-sync/google-workspace-sync/gAgKeL0.png)
+![NetBird 选择要同步的 Google Workspace 组的向导步骤](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/gAgKeL0.png)
 
 你也可以点击 `+ Add group (or user group) filter` 按需更改此设置。要完成集成过程，请点击 `Connect` 按钮。
 
 下一个屏幕确认集成成功：
 
-![显示集成已启用的 Google Workspace 卡片](/docs-static/img/manage/team/idp-sync/google-workspace-sync/EkPJqpJ.png)
+![显示集成已启用的 Google Workspace 卡片](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/EkPJqpJ.png)
 
 要验证集成是否正常工作，你还可以导航到 `Users`。在这里，你应该看到同步的 Google Workspace 用户列出的清单。
 
-![NetBird 用户表格列出从 Google Workspace 同步的用户](/docs-static/img/manage/team/idp-sync/google-workspace-sync/5AcaIqW.png)
+![NetBird 用户表格列出从 Google Workspace 同步的用户](https://docs.netbird.io/docs-static/img/manage/team/idp-sync/google-workspace-sync/5AcaIqW.png)
 
 该列表应与你的 Google Workspace 管理控制台中的用户一致。

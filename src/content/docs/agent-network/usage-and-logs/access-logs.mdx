@@ -11,7 +11,7 @@ export const description =
 访问日志是智能体网络流量的逐请求审计记录。每条记录包含调用者、提供者和模型、令牌和成本、策略决策，以及请求被允许或拒绝的原因。
 
 <p>
-    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-access-logs.png" alt="智能体网络访问日志表格" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/usage-and-logs/agent-network-access-logs.png" alt="智能体网络访问日志表格" className="imagewrapper-big" />
 </p>
 
 ## 谁可以看到什么
@@ -45,13 +45,13 @@ export const description =
 悬停**令牌**可查看某个请求实际使用了哪些桶。这里，一个后续请求只发送了 16 个新的输入令牌，但从缓存重放了 3,980 个令牌，没有写入缓存，并产生了 192 个输出令牌，总计 4,188 个令牌：
 
 <p>
-    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-token-breakdown.png" alt="智能体网络访问日志令牌明细，包含提示词缓存的读取和写入" className="imagewrapper-small" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-token-breakdown.png" alt="智能体网络访问日志令牌明细，包含提示词缓存的读取和写入" className="imagewrapper-small" />
 </p>
 
 悬停**成本**会以美元细分同一请求。这里大部分支出是输出，3,980 个缓存令牌按降低后的缓存读取费率仅花费 0.0020 美元：
 
 <p>
-    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-cost-breakdown.png" alt="智能体网络访问日志按令牌桶划分的成本明细" className="imagewrapper-small" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-cost-breakdown.png" alt="智能体网络访问日志按令牌桶划分的成本明细" className="imagewrapper-small" />
 </p>
 
 即使某个桶的成本为零，四个桶也都会列出，因此缓存写入为零的一行说明该请求是读取缓存而非填充缓存。总计始终是四项之和，因此明细与总览数字永远不会不一致。
@@ -64,10 +64,10 @@ export const description =
 
 ## 会话
 
-使用日志上方的 **Requests / Sessions（请求／会话）**开关切换视图。**会话**视图将相关请求分组为一个会话，每个会话显示一行，最近活动的会话排在前面，因此你可以一眼看到最新的会话。
+使用日志上方的 <strong>Requests / Sessions（请求／会话）</strong>开关切换视图。**会话**视图将相关请求分组为一个会话，每个会话显示一行，最近活动的会话排在前面，因此你可以一眼看到最新的会话。
 
 <p>
-    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-sessions.png" alt="按会话分组的智能体网络访问日志" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-sessions.png" alt="按会话分组的智能体网络访问日志" className="imagewrapper-big" />
 </p>
 
 某些智能体会跨许多独立的调用保持同一个会话。例如，[Claude Code](/agent-network/integrations/claude-code) 会为一次编码会话中的每个请求打上相同的会话 ID。智能体网络将这些请求分组在一起，因此整个会话显示为一行及其汇总数据，而不是几十条单独的记录。
@@ -88,7 +88,7 @@ export const description =
 ## 筛选
 
 <p>
-    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-filters.png" alt="智能体网络访问日志筛选条件" className="imagewrapper-small" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/usage-and-logs/agent-network-access-log-filters.png" alt="智能体网络访问日志筛选条件" className="imagewrapper-small" />
 </p>
 
 可按以下条件筛选日志：

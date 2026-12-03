@@ -21,12 +21,17 @@ function initHeader() {
 	const bar = document.querySelector<HTMLElement>("[data-progress]");
 	if (!header) return;
 
+	// The bar itself is a scroll-driven animation when the browser supports
+	// one (see landing.css); this listener only appears as the fallback and
+	// still owns the header's stuck state either way.
+	const barNeedsJs = bar !== null && !CSS.supports("animation-timeline", "scroll()");
+
 	let ticking = false;
 	const update = () => {
 		ticking = false;
 		const y = window.scrollY;
 		header.classList.toggle("is-stuck", y > 6);
-		if (bar) {
+		if (bar && barNeedsJs) {
 			const max = document.documentElement.scrollHeight - window.innerHeight;
 			const ratio = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
 			bar.style.transform = `scaleX(${ratio})`;
@@ -60,6 +65,13 @@ function initMenu() {
 	});
 	panel.querySelectorAll("a").forEach((link) => {
 		link.addEventListener("click", () => setOpen(false));
+	});
+	// Keep the disclosure honest when the pointer goes elsewhere.
+	document.addEventListener("pointerdown", (event) => {
+		if (button.getAttribute("aria-expanded") !== "true") return;
+		const target = event.target as Node;
+		if (panel.contains(target) || button.contains(target)) return;
+		setOpen(false);
 	});
 	document.addEventListener("keydown", (event) => {
 		if (event.key === "Escape") setOpen(false);
@@ -193,12 +205,43 @@ function initSteps() {
 	buttons.forEach((button, index) => {
 		button.addEventListener("click", () => select(button.dataset.step ?? "install"));
 		button.addEventListener("keydown", (event) => {
-			if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+			const { key } = event;
+			if (key === "Home" || key === "End") {
+				event.preventDefault();
+				const next = buttons[key === "Home" ? 0 : buttons.length - 1];
+				next.focus();
+				select(next.dataset.step ?? "install");
+				return;
+			}
+			if (key !== "ArrowDown" && key !== "ArrowUp") return;
 			event.preventDefault();
-			const next = buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length];
+			const next = buttons[(index + (key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length];
 			next.focus();
 			select(next.dataset.step ?? "install");
 		});
+	});
+}
+
+/* ---------- Platform marquee: pause control ---------- */
+
+function initMarquee() {
+	const button = document.querySelector<HTMLButtonElement>("[data-marquee-toggle]");
+	const root = button?.closest<HTMLElement>("[data-marquee-root]");
+	if (!button || !root) return;
+
+	const label = button.querySelector<HTMLElement>("[data-mq-label]");
+
+	// The label carries the state ("暂停/继续"), so the button stays a plain
+	// button instead of a pressed toggle — setting both would announce a
+	// pressed "继续滚动".
+	const setPaused = (paused: boolean) => {
+		root.toggleAttribute("data-marquee-paused", paused);
+		button.toggleAttribute("data-paused", paused);
+		if (label) label.textContent = paused ? "继续滚动" : "暂停滚动";
+	};
+
+	button.addEventListener("click", () => {
+		setPaused(!root.hasAttribute("data-marquee-paused"));
 	});
 }
 
@@ -234,7 +277,7 @@ function initReveal() {
 }
 
 function boot() {
-	for (const init of [initHeader, initMenu, initTheme, initCopy, initRouteToggle, initSteps, initReveal]) {
+	for (const init of [initHeader, initMenu, initTheme, initCopy, initRouteToggle, initSteps, initMarquee, initReveal]) {
 		try {
 			init();
 		} catch (error) {

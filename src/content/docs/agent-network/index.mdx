@@ -22,7 +22,7 @@ export const description =
 下方的 NetBird 控制中心概括了这一点：左侧的智能体只有在中间策略允许的情况下，才能访问右侧的内部数据库、服务器和 LLM API。
 
 <p>
-    <img src="/docs-static/img/agent-network/overview/agent-network-control-center-v2.png" alt="智能体网络" className="imagewrapper-big" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/overview/agent-network-control-center-v2.png" alt="智能体网络" className="imagewrapper-big" />
 </p>
 
 ## 两个用例
@@ -34,7 +34,7 @@ export const description =
 你的智能体通过单一端点访问 OpenAI、Anthropic 和 AI 网关，该端点只能通过端到端加密隧道访问。无需存储或共享 API 密钥或其他凭证。NetBird 在服务端持有提供商 API 密钥，因此密钥永远不会到达主调方，并且每个请求都关联到来自你的身份提供者（如 Okta、Microsoft Entra ID、Google 等）的真实身份。这使你能够对出站 LLM 流量应用按身份的策略、令牌和成本限制、模型护栏以及完整审计日志。
 
 <p>
-    <img src="/docs-static/img/agent-network/overview/agent-network-llm-policy.png" alt="智能体网络 LLM 策略" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/overview/agent-network-llm-policy.png" alt="智能体网络 LLM 策略" className="imagewrapper" />
 </p>
 
 ### 对内部资源和本地模型的智能体访问
@@ -44,7 +44,7 @@ export const description =
 NetBird 的覆盖网络可穿越防火墙，并跨数据中心和云环境工作，无需开放端口、配置安全组或更改网络拓扑。每个智能体使用自己的身份连接，访问策略精确定义它可以访问哪些资源，就像网络中的任何其他 NetBird 对等节点一样。
 
 <p>
-    <img src="/docs-static/img/agent-network/overview/agent-network-internal-resources-policy.png" alt="智能体网络 LLM 策略" className="imagewrapper" />
+    <img src="https://docs.netbird.io/docs-static/img/agent-network/overview/agent-network-internal-resources-policy.png" alt="智能体网络 LLM 策略" className="imagewrapper" />
 </p>
 
 ## NetBird 如何融入你的企业 IT 技术栈
@@ -59,7 +59,7 @@ AI 智能体应以同样的方式对待：作为访问网络的另一个实体�
 
 ## 专注的仪表板视图
 
-某些账户打开后会直接进入智能体网络，并隐藏**网络**区域，以保持体验聚焦于智能体。**控制中心**、**对等节点**、**用户**和**组**仍位于侧边栏顶部，**账户**标题下的选项仍位于底部，具体取决于你的权限。这是专门为智能体网络开通的账户的默认设置。
+某些账户打开后会直接进入智能体网络，并隐藏**网络<strong>区域，以保持体验聚焦于智能体。</strong>控制中心**、**对等节点**、**用户**和**组<strong>仍位于侧边栏顶部，</strong>账户**标题下的选项仍位于底部，具体取决于你的权限。这是专门为智能体网络开通的账户的默认设置。
 
 要显示网络区域，请打开**设置**并关闭**智能体网络专注视图**。你可以随时在同一设置中重新开启它。
 

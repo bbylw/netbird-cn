@@ -63,7 +63,7 @@ NetBird 在不同区域运行多个代理集群，你可用的免费域名对应
 NetBird 以小写形式存储新域名，并将国际化名称转换为 ASCII（punycode）。末尾的点会被去除。等价的写法，如 `App.Example.com.` 和 `app.example.com`，指向同一条注册记录。无效名称和通配符注册（如 `*.example.com`）会被拒绝；请输入不带通配符前缀的域名。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-add.png" alt="添加域名弹窗，显示域名名称和代理集群字段" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-add.png" alt="添加域名弹窗，显示域名名称和代理集群字段" className="imagewrapper"/>
 </p>
 
 保存后，该域名会以 **待验证** 状态出现在你的列表中。你必须完成 CNAME 验证，才能将该域名用于服务。
@@ -145,13 +145,13 @@ dig CAA example.com +short
 创建 DNS 记录后，返回 **网络** > **反向代理** > **自定义域名** 页面，点击域名旁的 **验证域名**。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-verification.png" alt="域名验证弹窗，显示 CNAME 记录详情" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-verification.png" alt="域名验证弹窗，显示 CNAME 记录详情" className="imagewrapper-big"/>
 </p>
 
 确认对话框反映了你添加到 DNS 提供商的 CNAME 记录，然后点击 **开始验证**。
 
 <p>
-    <img src="/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-start-verification.png" alt="开始验证对话框" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-start-verification.png" alt="开始验证对话框" className="imagewrapper"/>
 </p>
 
 NetBird 会对 `validation.<your-domain>` 执行 CNAME 查询，并检查解析出的主机名是否与注册时选择的代理集群匹配。通配符 CNAME 通常会应答此查询。验证成功后，域名状态变为 **已激活**，并在创建或编辑服务时出现在域名选择器中。

@@ -7,7 +7,7 @@ export const description = '为自托管 NetBird Proxy 部署启用 CrowdSec IP 
 
 # CrowdSec IP 信誉
 
-![CrowdSec IP 信誉概览](/docs-static/img/selfhosted/maintenance/crowdsec-overview.png)
+![CrowdSec IP 信誉概览](https://docs.netbird.io/docs-static/img/selfhosted/maintenance/crowdsec-overview.png)
 
 [CrowdSec](https://www.crowdsec.net) 是一个开源安全引擎，将本地检测与众包威胁情报源相结合。安装在 CrowdSec 社区中的各代理共享关于恶意 IP 的判定，这些共享情报会作为封锁列表重新分发，任何 CrowdSec 实例都可以使用。NetBird Proxy 与 CrowdSec 集成，根据本地判定缓存检查每个传入的客户端 IP，并在被标记地址的连接到达您的服务之前将其阻断。有关更广泛的 CrowdSec 平台的背景信息，请参阅 [CrowdSec 文档](https://docs.crowdsec.net)。
 
@@ -55,7 +55,7 @@ CrowdSec 判定包含多种补救类型（ban、captcha、throttle）。在强�
 
 观察模式的判定记录在 NetBird 代理访问日志中，而不是 CrowdSec Console 中。当某个服务处于观察模式且 CrowdSec 标记了某个 IP 时，连接会被允许，判定会作为元数据（`crowdsec_mode` 和 `crowdsec_verdict`）附加到日志条目中，CrowdSec 不会提供拒绝原因。在控制台的反向代理事件日志中，这些条目会在原因单元格上显示观察模式徽章，并显示判定类型（ban、captcha、throttle、unavailable），以便您在将服务切换到强制执行模式之前审查哪些请求本会被阻断。CrowdSec Console 显示的是社区判定和场景的聚合视图，但不知道 bouncer 对您的哪些代理请求进行了查询。
 
-![代理事件日志中的 CrowdSec 观察模式徽章](/docs-static/img/selfhosted/maintenance/crowdsec-observe-badge.png)
+![代理事件日志中的 CrowdSec 观察模式徽章](https://docs.netbird.io/docs-static/img/selfhosted/maintenance/crowdsec-observe-badge.png)
 
 访问限制按固定顺序评估：先是 CIDR，然后是国家，最后是 CrowdSec。任何更早层的拒绝都会使后续评估短路，并且 CrowdSec 永远不会放宽 CIDR 或国家判定。有关完整的优先级表和详细示例，请参阅[限制评估顺序](/manage/reverse-proxy/authentication#restriction-evaluation-order)参考。
 
@@ -72,7 +72,7 @@ docker compose restart crowdsec
 
 ## 配置服务
 
-在代理上启用 CrowdSec 后，每个反向代理服务的“访问控制”选项卡中都会出现 **CrowdSec IP 信誉**下拉菜单。按服务将其设置为**强制执行（Enforce）**或**观察（Observe）**。有关配置步骤请参阅[反向代理身份验证](/manage/reverse-proxy/authentication#crowdsec-ip-reputation)，有关事件日志中出现的判定字段请参阅[访问日志](/manage/reverse-proxy/access-logs)。
+在代理上启用 CrowdSec 后，每个反向代理服务的“访问控制”选项卡中都会出现 **CrowdSec IP 信誉**下拉菜单。按服务将其设置为<strong>强制执行（Enforce）</strong>或<strong>观察（Observe）</strong>。有关配置步骤请参阅[反向代理身份验证](/manage/reverse-proxy/authentication#crowdsec-ip-reputation)，有关事件日志中出现的判定字段请参阅[访问日志](/manage/reverse-proxy/access-logs)。
 
 ## 测试集成
 
@@ -133,7 +133,7 @@ cs_active_decisions{action="ban",origin="crowdsec",reason="crowdsecurity/ssh-slo
 docker compose exec crowdsec cscli decisions add --ip <your-public-ip> --duration 5m --reason "netbird test"
 ```
 
-当服务设置为**强制执行（enforce）**时，来自 `<your-ip>` 的连接会在大约 10 秒内（bouncer 轮询间隔）被以 `403` 拒绝，并且访问日志条目的 `auth_method_used` 和 `metadata.crowdsec_verdict` 字段中会带有 `crowdsec_ban`。当服务设置为**观察（observe）**时，连接会成功，判定会以观察模式徽章显示在事件条目上。该判定会在 5 分钟后自动过期，您也可以使用 `cscli decisions delete --ip <your-ip>` 提前移除它。
+当服务设置为<strong>强制执行（enforce）</strong>时，来自 `<your-ip>` 的连接会在大约 10 秒内（bouncer 轮询间隔）被以 `403` 拒绝，并且访问日志条目的 `auth_method_used` 和 `metadata.crowdsec_verdict` 字段中会带有 `crowdsec_ban`。当服务设置为<strong>观察（observe）</strong>时，连接会成功，判定会以观察模式徽章显示在事件条目上。该判定会在 5 分钟后自动过期，您也可以使用 `cscli decisions delete --ip <your-ip>` 提前移除它。
 
 <Note>
 如果控制台也受到 [CrowdSec AppSec](/selfhosted/maintenance/crowdsec-dashboard) 的保护，封禁您当前浏览所用的地址将同时阻断 NetBird 控制台和 `/api` 路径，并且无法从界面解除封禁。请从非管理地址运行此测试，或准备好通过 SSH 移除该判定。

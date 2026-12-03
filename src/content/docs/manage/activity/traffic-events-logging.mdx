@@ -28,7 +28,7 @@ NetBird 既可作为对等节点到对等节点（p2p）的覆盖网络，也可
 例如，如果用户通过浏览器和端口 443 从笔记本电脑访问内部 CRM 服务器，NetBird 会在用户机器和 CRM 服务器上都记录该连接的流量事件。如果连接被阻止，例如存在限制访问 CRM 服务器的[策略](/manage/access-control/manage-network-access#managing-policies)，NetBird 会在拒绝连接的对等节点上记录被阻止的事件。
 
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/p2p-traffic-events.png" alt="流量事件 p2p 示意图" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/p2p-traffic-events.png" alt="流量事件 p2p 示意图" className="imagewrapper-big"/>
 </p>
 
 #### 成功的 P2P 连接事件
@@ -39,7 +39,7 @@ NetBird 通过聚合相关事件并以清晰、有组织的方式呈现，帮助
 如下图所示。
 
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/p2p-successful-connection.png" alt="流量事件 p2p 成功连接" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/p2p-successful-connection.png" alt="流量事件 p2p 成功连接" className="imagewrapper-big"/>
 </p>
 
 你会看到两条聚合流记录，每条由其中一个对等节点（源和目的）报告。来自 `Alice` 的记录从发起者的角度统计连接开始和结束。
@@ -58,7 +58,7 @@ NetBird 通过聚合相关事件并以清晰、有组织的方式呈现，帮助
 在此场景中，`IT Admins to Servers` 策略配置为仅允许 ping 请求（`ICMP`），
 这意味着所有 `HTTP` 请求都被有意拒绝。下图说明了这种行为。
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/p2p-blocked-connection.png" alt="流量事件 p2p 被阻止连接" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/p2p-blocked-connection.png" alt="流量事件 p2p 被阻止连接" className="imagewrapper-big"/>
 </p>
 
 ### 对等节点到网络资源连接
@@ -68,7 +68,7 @@ NetBird 通过聚合相关事件并以清晰、有组织的方式呈现，帮助
 CRM 服务器连接场景的一个稍作修改的例子是：不在 CRM 服务器上运行 NetBird 客户端，而是使用[网络功能](/manage/networks)为 CRM 服务器创建一个网络资源。在这种情况下，如果用户通过浏览器和端口 443 从笔记本电脑访问内部 CRM，NetBird 会在用户机器和将连接路由到 CRM 服务器的路由对等节点上都记录该连接的流量事件。如果连接被阻止，NetBird 会在路由对等节点上记录被阻止的事件。
 
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/routed-traffic-events.png" alt="流量事件路由示意图" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/routed-traffic-events.png" alt="流量事件路由示意图" className="imagewrapper-big"/>
 </p>
 
 #### 成功的对等节点到网络资源事件
@@ -79,7 +79,7 @@ CRM 服务器连接场景的一个稍作修改的例子是：不在 CRM 服务�
 请注意表格中的 `ROUTER` 列，它标识了负责路由到内部网络资源的路由对等节点。
 
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/network-resource-successful-connection.png" alt="网络资源成功连接" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/network-resource-successful-connection.png" alt="网络资源成功连接" className="imagewrapper-big"/>
 </p>
 
 <Note>
@@ -94,7 +94,7 @@ CRM 服务器连接场景的一个稍作修改的例子是：不在 CRM 服务�
 路由对等节点的聚合显示丢弃尝试的次数，因此重复的应用重试会增加丢弃计数，而不是为每次尝试创建一条顶层记录。
 
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/network-resource-blocked-connection.png" alt="网络资源成功连接" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/network-resource-blocked-connection.png" alt="网络资源成功连接" className="imagewrapper-big"/>
 </p>
 
 <Note>
@@ -128,7 +128,7 @@ CRM 服务器连接场景的一个稍作修改的例子是：不在 CRM 服务�
 
 
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/traffic-events-logging-settings.png" alt="流量事件日志设置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/traffic-events-logging-settings.png" alt="流量事件日志设置" className="imagewrapper-big"/>
 </p>
 
 ### 将流量事件限制在特定组
@@ -141,7 +141,7 @@ CRM 服务器连接场景的一个稍作修改的例子是：不在 CRM 服务�
 要配置此设置，请在实验部分导航到 `Settings > Networks`，打开 `Enable Traffic Events` 下的组选择器，
 选择要包含的组，然后点击 `Save Groups`（保存组）。
 <p>
-    <img src="/docs-static/img/manage/activity/traffic-events-logging/traffic-events-groups-logging-settings.png" alt="流量事件组日志设置" className="imagewrapper-big"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/traffic-events-groups-logging-settings.png" alt="流量事件组日志设置" className="imagewrapper-big"/>
 </p>
 
 这些设置的更改（包括组范围）会推送给已连接的对等节点，并在不重启 NetBird 客户端的情况下生效。每次更改也会记录在[审计事件日志](/manage/activity)中。

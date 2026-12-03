@@ -7,7 +7,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 直接从 [Vultr 云市场](https://www.vultr.com/marketplace/)启动自托管 NetBird 控制平面。云市场镜像是让 NetBird 实例达到生产就绪状态的最快方式之一。您只需在 Vultr 的部署表单中提供域名和电子邮件，设置两条 DNS 记录，安装脚本会处理其余工作。入门无需使用终端。
 
-![Vultr 云市场中的 NetBird](/docs-static/img/selfhosted/marketplaces/vultr-marketplace.png)
+![Vultr 云市场中的 NetBird](https://docs.netbird.io/docs-static/img/selfhosted/marketplaces/vultr-marketplace.png)
 
 ## 包含内容
 
@@ -26,25 +26,25 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 ## 部署实例
 
-1. 登录 [Vultr 客户门户](https://my.vultr.com/)并点击**部署（Deploy）**。
-2. 选择靠近大多数用户的**位置（location）**。对于分布在不同地区的团队，请选择平均延迟最低的位置。
+1. 登录 [Vultr 客户门户](https://my.vultr.com/)并点击<strong>部署（Deploy）</strong>。
+2. 选择靠近大多数用户的<strong>位置（location）</strong>。对于分布在不同地区的团队，请选择平均延迟最低的位置。
 3. 选择**共享 CPU（Shared CPU）** —— NetBird 对 CPU 要求不高 —— 然后选择至少具有 **2 GB 内存**的套餐。
-4. （可选）保持**自动备份（Automatic Backups）**启用。推荐但非必需。
-5. 点击**配置（Configure）**继续。
-6. 打开**云市场应用（Marketplace Apps）**选项卡并搜索 **NetBird**。
+4. （可选）保持<strong>自动备份（Automatic Backups）</strong>启用。推荐但非必需。
+5. 点击<strong>配置（Configure）</strong>继续。
+6. 打开<strong>云市场应用（Marketplace Apps）</strong>选项卡并搜索 **NetBird**。
 7. 填写 NetBird 应用的字段：
-    - **电子邮件地址（Email address）**，用于接收 Let's Encrypt 过期通知。
-    - **域名（Domain）**，即访问实例的地址（例如 `netbird.example.com`）。
-8. 在**服务器设置（Server settings）**下，设置**主机名（hostname）**，并可选启用 **IPv6**（NetBird v0.71+ 支持）。
-9. 点击**部署（Deploy）**。
+    - <strong>电子邮件地址（Email address）</strong>，用于接收 Let's Encrypt 过期通知。
+    - <strong>域名（Domain）</strong>，即访问实例的地址（例如 `netbird.example.com`）。
+8. 在<strong>服务器设置（Server settings）</strong>下，设置<strong>主机名（hostname）</strong>，并可选启用 **IPv6**（NetBird v0.71+ 支持）。
+9. 点击<strong>部署（Deploy）</strong>。
 
 <Note>
-**提示：** 在部署之前先在 Vultr 中预留一个 IP（**产品（Products） → 网络（Network） → 预留 IP（Reserved IPs）**），并在第 8 步中绑定它。提前知道 IP 后，您可以预先创建 DNS 记录，使其在首次启动时已完成传播，从而让 Let's Encrypt 立即颁发证书，而无需等待 DNS。预留 IP 在实例重建后也会保留给您。
+**提示：** 在部署之前先在 Vultr 中预留一个 IP（<strong>产品（Products） → 网络（Network） → 预留 IP（Reserved IPs）</strong>），并在第 8 步中绑定它。提前知道 IP 后，您可以预先创建 DNS 记录，使其在首次启动时已完成传播，从而让 Let's Encrypt 立即颁发证书，而无需等待 DNS。预留 IP 在实例重建后也会保留给您。
 </Note>
 
 ## 设置 DNS 记录
 
-部署完成后，安装脚本会等待您的域名解析成功后再继续。在实例上打开**查看控制台（View Console）**以观看进度。同时，从 Vultr 控制台复制实例的公网 IPv4 地址，并在您的域名注册商处添加以下记录：
+部署完成后，安装脚本会等待您的域名解析成功后再继续。在实例上打开<strong>查看控制台（View Console）</strong>以观看进度。同时，从 Vultr 控制台复制实例的公网 IPv4 地址，并在您的域名注册商处添加以下记录：
 
 | 类型  | 名称        | 内容                  |
 |-------|-------------|----------------------|
@@ -54,14 +54,14 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 该通配符 CNAME 是 [NetBird Proxy](/manage/reverse-proxy) 为暴露的资源颁发证书所必需的。
 
 <Note>
-**使用 Cloudflare？** 将两条记录都设置为**仅 DNS（DNS only）**（取消勾选橙色代理云）。Cloudflare 的代理会干扰 Let's Encrypt 的 HTTP-01 挑战。
+**使用 Cloudflare？** 将两条记录都设置为<strong>仅 DNS（DNS only）</strong>（取消勾选橙色代理云）。Cloudflare 的代理会干扰 Let's Encrypt 的 HTTP-01 挑战。
 </Note>
 
 一旦 DNS 解析成功，脚本会自动完成设置，您将在控制台中看到 `NetBird setup is complete`。
 
 ## 登录
 
-在浏览器中打开您的域名（例如 `https://netbird.example.com`）并创建第一个**本地管理员用户**。登录后，按照 **NetBird 入门（Get started with NetBird）**引导添加第一个对等节点，如果您之前使用过 NetBird，也可以直接跳到控制台。
+在浏览器中打开您的域名（例如 `https://netbird.example.com`）并创建第一个**本地管理员用户**。登录后，按照 <strong>NetBird 入门（Get started with NetBird）</strong>引导添加第一个对等节点，如果您之前使用过 NetBird，也可以直接跳到控制台。
 
 有关管理本地用户的详细信息，请参阅[本地用户管理](/selfhosted/identity-providers/local)。
 
@@ -82,7 +82,7 @@ cd /opt/netbird
 docker compose config --images
 ```
 
-控制台的**有可用更新（Update available）**指示器仅覆盖 NetBird 组件。Traefik、CrowdSec 和可选的控制台 AppSec 插件需要单独检查更新。请按照[升级 Traefik 和 CrowdSec](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)进行版本选择、定向更新、验证和回滚。
+控制台的<strong>有可用更新（Update available）</strong>指示器仅覆盖 NetBird 组件。Traefik、CrowdSec 和可选的控制台 AppSec 插件需要单独检查更新。请按照[升级 Traefik 和 CrowdSec](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)进行版本选择、定向更新、验证和回滚。
 
 更新后的云市场镜像不会改变现有实例的 Compose 文件或镜像标签。请使用这些步骤维护正在运行的部署，而不是从较新的镜像重新部署。
 

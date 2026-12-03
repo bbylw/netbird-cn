@@ -35,7 +35,7 @@ export const description = "使用证书态势检查，使只有持有你自己 
 
 在 NetBird 控制台中导航到 `Networking`（网络）> `Access Control`（访问控制）> `Posture Checks`（态势检查），然后点击 `Create Posture Check`（创建态势检查）。启用 `Certificate`（证书）。
 
-![带有 CA 证书字段的证书态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-certificate.png)
+![带有 CA 证书字段的证书态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-certificate.png)
 
 将 `Corp Root CA` 的 PEM 粘贴到 `CA Certificates`（CA 证书）字段中。`Add CA Certificate`（添加 CA 证书）可添加更多信任锚，例如 CA 轮换期间的第二个根 CA；如果对等节点的证书可链接到其中任何一个，即通过检查。在 `Name & Description`（名称和描述）选项卡上为检查命名，例如 `Company device certificate`（公司设备证书），然后保存。
 

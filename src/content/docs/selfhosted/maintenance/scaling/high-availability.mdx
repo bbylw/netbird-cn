@@ -8,7 +8,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 单台 NetBird 服务器适用于许多部署，但生产环境可能需要在一台主机或服务实例故障时仍保持可用。高可用部署通过将服务分散到不同的故障域并将流量路由到健康实例，消除了这些单点故障。
 
-NetBird 企业版支持管理和信令的**主动-主动高可用（HA）**。本指南介绍如何将现有自托管部署迁移到该模式：管理、信令和中继作为独立的资源池运行：管理和信令位于负载均衡器之后，中继的每个实例都有自己的地址。PostgreSQL、Redis 和 NATS 提供共享状态，使健康的管理或信令实例能在另一个实例故障时继续处理流量。
+NetBird 企业版支持管理和信令的<strong>主动-主动高可用（HA）</strong>。本指南介绍如何将现有自托管部署迁移到该模式：管理、信令和中继作为独立的资源池运行：管理和信令位于负载均衡器之后，中继的每个实例都有自己的地址。PostgreSQL、Redis 和 NATS 提供共享状态，使健康的管理或信令实例能在另一个实例故障时继续处理流量。
 
 当你需要容忍管理、信令、中继或 NATS 节点的丢失，并以最小中断执行滚动升级时，请使用本指南。它假设现有企业版部署已使用 PostgreSQL。对于没有主动-主动管理和信令的分布式部署，请参见[拆分自托管部署](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment)。
 
@@ -210,7 +210,7 @@ NetBird 以**单机实例**方式连接 Redis，使用一个 URL 和标准 Redis
 |------|--------|------|
 | **具有单一主端点的托管 Redis**：AWS ElastiCache for Redis（集群模式**禁用**/带副本的复制组）、GCP Memorystore for Redis（标准层）、Azure Cache for Redis（标准或高级层，无集群）、Upstash Redis（区域级）、Redis Enterprise Cloud（主动-被动） | **可以** | 最简单的路径。服务暴露一个 DNS 名称并在内部处理故障转移。DNS 名称会自动跟随新主节点。 |
 | **自托管 Redis Sentinel + TCP 代理**（使用支持 Sentinel 的后端选择器的 HAProxy、Nginx `stream` 模块，或跟随 Sentinel 选举出的主节点的 keepalived 管理 VIP） | **可以** | Sentinel 选举主节点。TCP 代理暴露一个稳定地址并转发到当前主节点。NetBird 连接代理，不与 Sentinel 通信。 |
-| **Redis Cluster（启用集群模式、多分片）**，即使前面有单一 VIP | **不可以** | NetBird 的键可能哈希到不同集群槽。只有 VIP 后面分片所提供的键可访问。其他读写会因 NetBird 无法跟随的 `MOVED` 错误而失败。 |
+| <strong>Redis Cluster（启用集群模式、多分片）</strong>，即使前面有单一 VIP | **不可以** | NetBird 的键可能哈希到不同集群槽。只有 VIP 后面分片所提供的键可访问。其他读写会因 NetBird 无法跟随的 `MOVED` 错误而失败。 |
 | **多个 Redis URL**（轮询 DNS、逗号分隔列表等） | **不可以** | NetBird 只接受单个 URL 字符串。故障转移必须在 URL 之下透明进行，而不是在客户端协商。 |
 
 ### 推荐路径

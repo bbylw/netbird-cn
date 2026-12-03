@@ -41,7 +41,7 @@ NetBird 提供基于 WireGuard 的覆盖网络，具备零信任网络访问能�
 - 将来源组设置为 `IT Administrators`，目标组设置为 `Windows Workstations`
 - 根据所需的访问模式配置协议和端口设置（例如，用于 SSH 访问服务器的 TCP 22、用于 Web 服务器的 TCP 80 等）
 
-![访问控制策略设置](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-01.png)
+![访问控制策略设置](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-01.png)
 
 为该策略提供一个描述性名称，例如 "IT to Windows machines"，以表明其用途，然后点击 `Save` 创建并启用该策略。
 
@@ -67,7 +67,7 @@ NetBird 提供基于 WireGuard 的覆盖网络，具备零信任网络访问能�
 
 在 `Upload package` 选项卡中，输入安装程序版本（必填字段）并选择目标架构类型。点击右上角的 `+ Upload` 按钮上传 NetBird 安装包。
 
-![上传软件包](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-06.png)
+![上传软件包](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-06.png)
 
 从本地系统中选择 NetBird 安装程序文件。上传完成后，点击 `Next` 继续。
 
@@ -82,13 +82,13 @@ NetBird 提供基于 WireGuard 的覆盖网络，具备零信任网络访问能�
     如果您使用 NetBird 的 MSI 安装程序而非 EXE 安装程序，请在**安装选项**字段中使用 `/qn` 代替 `"{{full_path}}" /S`。两种安装程序类型的**卸载选项**字段保持一致（`{{uninstall_cmd}} /S`）。从 v0.75.0 开始，两种安装程序都不会创建机器级的 UI 自动启动项，MSI 也没有 `AUTOSTART` 属性。桌面应用按用户管理**登录时启动 NetBird UI**。使用 [`disableAutostart` MDM 设置](/client/mdm-integration#disableAutostart)在受管终端上禁用它。
 </Note>
 
-![安装 / 卸载命令](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-08.png)
+![安装 / 卸载命令](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-08.png)
 
 在 `Summary` 选项卡中，检查所有软件包配置细节是否准确。勾选所需复选框以确认设置并接受最终用户许可协议 (EULA) 条款。点击 `Next` 继续。
 
 `Digital signature check` 选项卡为上传的软件包提供安全验证选项。启用数字签名检查以确保软件包的完整性和真实性 —— 这是企业部署的安全最佳实践。点击 `Add package` 完成软件包创建流程。
 
-![数字签名检查](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-10.png)
+![数字签名检查](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-10.png)
 
 Acronis 会自动执行数字签名验证。完成后，您会在软件库中看到 NetBird 软件包旁显示 `Verified` 状态。
 
@@ -102,25 +102,25 @@ Acronis Cyber Protect Cloud 提供多种部署方式来在受管理的 Windows �
 
 要从可用软件包安装 NetBird，请导航到 `SOFTWARE MANAGEMENT > My packages`，点击 NetBird 软件包旁边的三点菜单。从下拉选项中选择 `Install`。
 
-![从 My packages 安装 NetBird](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-12.png)
+![从 My packages 安装 NetBird](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-12.png)
 
 在 `Deploy software` 窗口中，点击 `+ Add workloads`，从可用终端中选择目标机器。
 
 在本例中，我们选择了一台名为 `Windows-11` 的终端。点击 `Install now` 按钮开始立即部署。
 
-![Windows-11 工作负载](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-14.png)
+![Windows-11 工作负载](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-14.png)
 
 通过导航到 `MONITORING > Activities` 监控安装进度，您可以在其中跟踪所有选定机器上的部署状态。
 
 通过导航到 `SOFTWARE MANAGEMENT > Software inventory` 验证安装是否成功，NetBird 应出现在每台目标机器的已安装软件列表中。
 
-![软件清单](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-16.png)
+![软件清单](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-16.png)
 
 **方法 2：从设备管理批量选择**
 
 或者，导航到 `DEVICES > All devices`，勾选所有要纳入部署的目标终端。点击任意选中的设备打开右侧边栏，然后选择 `Deploy software`。这种方式会打开相同的 `Deploy software` 界面，并已预先选好要部署的工作负载。
 
-![从 All devices 安装 NetBird](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-17.png)
+![从 All devices 安装 NetBird](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-17.png)
 
 **方法 3：计划部署方案**
 
@@ -130,7 +130,7 @@ Acronis Cyber Protect Cloud 提供多种部署方式来在受管理的 Windows �
 
 配置好计划参数后，点击 `Create` 保存计划以备将来使用，或点击 `+ Add workloads` 立即选择目标终端并执行部署。
 
-![选择工作负载](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-20.png)
+![选择工作负载](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-20.png)
 
 部署计划的优势在于能够实现跨多个客户环境的定时、可重复安装，让 MSP 可以在指定维护窗口内标准化 NetBird 部署，同时在所有受管终端上保持一致的配置管理。
 
@@ -521,11 +521,11 @@ Write-Host "NetBird uninstallation process completed!" -ForegroundColor Green
 
 导航到 `MANAGEMENT > Script repository > My scripts`，点击要安装的脚本上的三点菜单，选择 `Script quick run`：
 
-![脚本快速运行](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-25.png)
+![脚本快速运行](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-25.png)
 
 接下来，可以选择要在其中运行脚本的工作负载，然后点击 `Run now` 按钮。
 
-![运行脚本](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-26.png)
+![运行脚本](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-26.png)
 
 与之前一样，可以通过导航到 `MONITORING > Activities` 跟踪安装进度。
 
@@ -538,7 +538,7 @@ Write-Host "NetBird uninstallation process completed!" -ForegroundColor Green
 - 添加所需的工作负载
 - 准备好后，点击 `Create` 按钮。
 
-![创建脚本方案](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-27.png)
+![创建脚本方案](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-27.png)
 
 在 `MANAGEMENT > Scripting plans` 中，您可以点击任意方案的三点菜单查看其详情、编辑或手动运行。
 
@@ -581,7 +581,7 @@ curl -fsSL https://pkgs.netbird.io/install.sh > install.sh
 * 点击 `Run now` 将脚本部署到选定的设备。
 * 要跟踪安装状态，请前往 `MONITORING > Activities`。
 
-![快速运行 NetBird Bash Script 脚本](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-macos-02.png)
+![快速运行 NetBird Bash Script 脚本](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-macos-02.png)
 
 **方法 2：计划脚本方案**
 
@@ -596,7 +596,7 @@ curl -fsSL https://pkgs.netbird.io/install.sh > install.sh
 
 所有设置配置完成后，点击 `Create` 保存并启用方案。
 
-![快速运行 NetBird Bash Script 脚本](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-macos-03.png)
+![快速运行 NetBird Bash Script 脚本](https://docs.netbird.io/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-macos-03.png)
 
 提示：您可以在计划之外手动触发任意方案。前往 `MANAGEMENT > Scripting plans`，找到要执行的方案，点击其三点菜单并运行。
 

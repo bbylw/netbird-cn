@@ -12,7 +12,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 NetBird 客户端（例如你的笔记本）通过稳定的 DNS 名称访问私有 Kubernetes `ClusterIP` 服务，流量经过分布在各节点上的路由对等节点 Pod 池。失去一个 Pod 或节点时，客户端会自动故障转移到健康的对等节点。
 
 <p>
-  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/topology.svg" alt="NetBird 客户端通过三个路由对等节点 Pod 访问 Kubernetes 服务，每个节点一个" className="imagewrapper-big"/>
+  <img src="https://docs.netbird.io/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/topology.svg" alt="NetBird 客户端通过三个路由对等节点 Pod 访问 Kubernetes 服务，每个节点一个" className="imagewrapper-big"/>
 </p>
 
 ## 前置条件
@@ -34,7 +34,7 @@ Operator 会将每个暴露的 Service 作为 DNS 记录发布到自定义区域
 - **分发组**：`kubernetes-clients` —— 只有这些组中的对等节点可以解析该区域的记录。
 
 <p>
-  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/01-dns-zone.png" alt="k8s.company.internal 自定义 DNS 区域，分发给 kubernetes-clients 组，并带有 Operator 创建的 nginx 记录" className="imagewrapper"/>
+  <img src="https://docs.netbird.io/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/01-dns-zone.png" alt="k8s.company.internal 自定义 DNS 区域，分发给 kubernetes-clients 组，并带有 Operator 创建的 nginx 记录" className="imagewrapper"/>
 </p>
 
 <Note>
@@ -60,7 +60,7 @@ NetBird 默认拒绝访问：在策略允许之前，任何内容都不可达，
 - **协议/端口**：`TCP` `80`（与你的 Service 端口一致）
 
 <p>
-  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/02-access-policy.png" alt="kubernetes-access 策略允许 kubernetes-clients 通过 TCP 80 访问 kubernetes-services" className="imagewrapper"/>
+  <img src="https://docs.netbird.io/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/02-access-policy.png" alt="kubernetes-access 策略允许 kubernetes-clients 通过 TCP 80 访问 kubernetes-services" className="imagewrapper"/>
 </p>
 
 请参阅[管理网络访问](/manage/access-control/manage-network-access)。
@@ -149,7 +149,7 @@ spec:
 Service 必须是 `ClusterIP` 类型。Operator 会创建记录 `nginx.default.k8s.company.internal`（`<service>.<namespace>.<zone>`），指向 Service 的 ClusterIP。`kubernetes` 网络现在显示其路由对等节点和该资源：
 
 <p>
-  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/03-network.png" alt="kubernetes 网络及其路由对等节点和 nginx 资源" className="imagewrapper"/>
+  <img src="https://docs.netbird.io/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/03-network.png" alt="kubernetes 网络及其路由对等节点和 nginx 资源" className="imagewrapper"/>
 </p>
 
 ## 第 5 步：验证并测试故障转移
@@ -162,7 +162,7 @@ kubectl -n netbird get pdb
 ```
 
 <p>
-  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/04-pods-across-nodes.png" alt="kubectl get pods -o wide 显示路由对等节点位于不同节点上" className="imagewrapper"/>
+  <img src="https://docs.netbird.io/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/04-pods-across-nodes.png" alt="kubectl get pods -o wide 显示路由对等节点位于不同节点上" className="imagewrapper"/>
 </p>
 
 从 `kubernetes-clients` 中的 NetBird 客户端解析并访问该服务：
@@ -195,7 +195,7 @@ app.k8s.company.internal   CNAME   nginx.default.k8s.company.internal
 在控制台中，即**网络 > DNS > 区域 >** 相应区域的**添加**按钮：创建一条 `CNAME` 记录，主机名为 `app`，目标为 Operator 的记录。
 
 <p>
-  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/friendly-dns-cname.png" alt="在 k8s.company.internal 区域中添加主机名为 app、目标为 nginx.default.k8s.company.internal 的 CNAME 记录" className="imagewrapper"/>
+  <img src="https://docs.netbird.io/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/friendly-dns-cname.png" alt="在 k8s.company.internal 区域中添加主机名为 app、目标为 nginx.default.k8s.company.internal 的 CNAME 记录" className="imagewrapper"/>
 </p>
 
 由于它指向 Operator 管理的记录，当服务的 ClusterIP 变化时，别名仍会持续解析。直接指向 ClusterIP 的静态 `A` 记录也可行，但 ClusterIP 变化时会失效——首选 CNAME。
