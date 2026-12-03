@@ -1,0 +1,199 @@
+---
+title: "pfSense 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# pfSense 安装
+
+NetBird 客户端允许对等节点加入现有的 NetBird 部署。如果尚无 NetBird 部署，
+则有托管版和[自托管](/selfhosted/selfhosted-quickstart)两种选项。
+
+<Note>
+本安装方法面向早期采用者，目前 pfSense 软件包仍在审核中，尚未在 pfSense 包管理器中提供。
+</Note>
+
+<YouTube videoId="Kgrcquyeohc" />
+
+## 先决条件
+- 可通过 Shell/SSH 访问 pfSense（通过 Web UI shell 或远程 SSH）
+- 一个用于认证并注册 pfSense 设备的[安装密钥](/manage/peers/register-machines-using-setup-keys#types-of-setup-keys)
+- 来自 [GitHub Releases](https://github.com/netbirdio/pfsense-netbird/releases) 的最新 NetBird `.pkg` 二进制文件
+
+## 安装
+
+1. **通过 SSH 登录 pfSense 系统**
+   ```sh
+   ssh admin@<pfsense-ip>
+   ```
+   请启用远程 SSH，或使用 pfSense Web UI 中的内置 shell（`Diagnostics` > `Command Prompt`）。
+
+2. **下载 NetBird 软件包**
+
+   前往[最新的 pfSense NetBird 版本](https://github.com/netbirdio/pfsense-netbird/releases/latest)。在发布页面上您将看到：
+   - 页面顶部的**发布标签**（例如 `v0.1.34`）
+   - **Assets** 下列出的每种架构对应的两个 `.pkg` 文件 — 版本号已嵌入文件名中
+
+   选择与您系统架构匹配的文件：
+   - `x86_64` — 标准的基于 Intel/AMD 的 pfSense 安装
+   - `aarch64` — 基于 ARM 的 pfSense 安装
+
+   例如，标签为 `v0.1.34` 的版本可能列出这些资源：
+   - `netbird-0.69.0-x86_64.pkg`
+   - `pfSense-pkg-NetBird-0.2.2-x86_64.pkg`
+
+   在 pfSense 系统的 shell 中，使用 `fetch` 和下载 URL，并将标签、版本和架构替换为发布页面上的值：
+   ```sh
+   fetch https://github.com/netbirdio/pfsense-netbird/releases/download/<RELEASE_TAG>/netbird-<VERSION>-<ARCH>.pkg
+   fetch https://github.com/netbirdio/pfsense-netbird/releases/download/<RELEASE_TAG>/pfSense-pkg-NetBird-<VERSION>-<ARCH>.pkg
+   ```
+
+3. **安装软件包**
+
+   使用您下载的文件名安装这两个软件包：
+   ```sh
+   pkg add -f netbird-<VERSION>-<ARCH>.pkg
+   pkg add -f pfSense-pkg-NetBird-<VERSION>-<ARCH>.pkg
+   ```
+
+4. **验证安装**
+
+   NetBird GUI 现在应出现在 pfSense 菜单的 `VPN` > `NetBird` 下。
+
+## 配置
+
+### 认证设备
+
+填写以下值的认证表单，然后点击 `Save`：
+
+- **管理 URL**：默认值为 `https://app.netbird.io:443`。如果是自托管，请输入自定义管理服务 URL。
+- **安装密钥**：粘贴您 NetBird 账户中的安装密钥。
+
+<p>
+    <img src="/docs-static/img/get-started/pfSense/authentication.png" alt="认证" className="imagewrapper-big"/>
+</p>
+
+### 验证连接状态
+
+状态页面显示有关已连接对等节点和控制服务的详细信息，帮助您监控部署情况。
+可通过 pfSense 菜单的 `Status` > `NetBird` 访问。
+
+可使用此部分进行诊断，排查常见的连接或设置问题。
+
+<p>
+    <img src="/docs-static/img/get-started/pfSense/status.png" alt="连接状态" className="imagewrapper-big"/>
+</p>
+
+### 分配 NetBird 接口
+认证后，会出现一个名为 `wt0(wt0)` 的新接口，但尚未分配。要分配它，请前往
+`Interfaces` > `Assignments`。在 `Available network ports` 下，选择 NetBird 接口 `wt0(wt0)` 并点击 `Add`。
+
+<p>
+    <img src="/docs-static/img/get-started/pfSense/new_interface.png" alt="新接口" className="imagewrapper-big"/>
+</p>
+
+### 启用 NetBird 接口
+
+NetBird 接口已添加，现在需要启用它。前往 `Interfaces` > `OPT1`，然后配置
+以下选项并点击 `Save`，再点击 `Apply changes` 以激活接口：
+
+- **启用**：`✓ Enable Interface`
+- **描述**：`NetBird`
+
+<p> <img src="/docs-static/img/get-started/pfSense/enable_interface.png" alt="启用接口" className="imagewrapper-big"/> </p>
+
+### 为 NetBird 接口配置防火墙规则
+
+要让 NetBird 处理所有访问控制，请在 pfSense 中允许 NetBird 接口上的所有流量。这可确保流量
+自由流动，而由 NetBird 自身的策略（ACL）管理访问限制。
+
+创建规则以控制从 NetBird 网络进入 pfSense 和本地网络的流量：
+
+1. 前往 `Firewall` > `Rules`，选择 `NetBird`（接口）标签页，然后点击 `Add` 创建规则
+2. 配置规则：
+    - **动作**：`Pass`
+    - **接口**：`NETBIRD`
+    - **地址族**：`in`
+    - **协议**：`Any`
+    - **源**：`Any`
+    - **目标**：`Any`
+    - **描述**：`Allow all on NetBird (managed by NetBird)`
+3. 点击 `Save`，然后点击 `Apply Changes`
+
+<p><img src="/docs-static/img/get-started/pfSense/firewall_rules.png" alt="防火墙规则" className="imagewrapper-big"/></p>
+
+### 排查中继连接问题的配置
+
+默认情况下，pfSense 使用自动出站 NAT，会随机化源端口。这可能导致 NetBird 的 NAT 穿透（打洞）出现问题。为确保可靠的直接连接，必须配置静态端口映射。
+
+1.  **更改出站 NAT 模式**：
+    -   导航到 `Firewall` > `NAT` > `Outbound`。
+    -   选择 `Hybrid Outbound NAT rule generation`。
+    -   点击 `Save`。
+
+2.  **添加静态端口规则**：
+    -   点击 `Add`（向上箭头）在列表顶部创建新规则。
+    -   **接口**：`WAN`
+    -   **地址族**：`IPv4`
+    -   **协议**：`UDP`
+    -   **源**：`Network`（输入 NetBird 主机的 IP 地址）
+    -   **目标**：`Any`
+    -   **转换 / 静态端口**：勾选 `Static Port` 复选框
+    -   **描述**：`NetBird Static Port`
+    -   点击 `Save`，然后点击 `Apply Changes`。
+
+3.  **重置状态**：
+    -   前往 `Diagnostics` > `States`。
+    -   按 NetBird 主机 IP 过滤。
+    -   点击 `Kill`。
+
+4.  **重启 NetBird**：
+    -   在设备上运行 `netbird service restart`。
+    -   运行 `netbird status -d` 验证连接。
+
+## 更新
+
+要升级现有安装，请获取最新软件包并在现有软件包上重新运行 `pkg add -f`。无需先执行 `pkg delete`：`-f` 标志会就地升级软件包。
+
+1. **下载最新软件包**
+
+   从[最新的 pfSense NetBird 版本](https://github.com/netbirdio/pfsense-netbird/releases/latest)中，获取与您的架构匹配的两个 `.pkg` 文件，并将标签、版本和架构替换为发布页面上的值（如[安装](#installation)中所述）：
+   ```sh
+   fetch https://github.com/netbirdio/pfsense-netbird/releases/download/<RELEASE_TAG>/netbird-<VERSION>-<ARCH>.pkg
+   fetch https://github.com/netbirdio/pfsense-netbird/releases/download/<RELEASE_TAG>/pfSense-pkg-NetBird-<VERSION>-<ARCH>.pkg
+   ```
+
+2. **就地升级两个软件包**
+
+   使用您下载的文件名，在现有安装上对两个软件包运行 `pkg add -f`：
+   ```sh
+   pkg add -f netbird-<VERSION>-<ARCH>.pkg
+   pkg add -f pfSense-pkg-NetBird-<VERSION>-<ARCH>.pkg
+   ```
+
+3. **重启并验证**
+
+   ```sh
+   netbird service restart
+   netbird status -d
+   ```
+
+## 卸载
+
+在 pfSense 系统的 shell 中运行：
+<p>
+```sh
+pkg delete netbird pfSense-pkg-NetBird
+```
+</p>
+
+
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
+- 在 [X](https://x.com/netbird) 上关注我们
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- GitHub 上 NetBird 的[最新版本](https://github.com/netbirdio/netbird/releases)

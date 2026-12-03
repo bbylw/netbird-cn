@@ -1,0 +1,58 @@
+---
+title: "tvOS (Apple TV)"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# tvOS (Apple TV)
+
+tvOS 应用支持所有运行 tvOS 17.0 或更高版本的 Apple TV 设备。可在 Apple TV 应用商店下载。
+
+<Note> 
+    tvOS 支持目前处于测试阶段。 
+</Note>
+
+## 在 tvOS 上配置 NetBird
+
+### 首次启动
+
+<img src="/docs-static/img/get-started/tvos/confirm-add-vpn-config.png" alt="tvOS 确认添加 VPN 配置" className="imagewrapper-large"/>
+
+首次启动时，NetBird 会请求创建新 VPN 配置的权限。选择"允许"以继续。 
+
+### 管理服务配置
+
+<Note>
+    此步骤仅适用于自托管用户，或使用安装密钥注册设备的云版用户。如果您是云版用户且 _未_ 使用安装密钥注册设备，可以放心跳到[连接与认证](#connecting-and-authenticating)
+</Note>
+
+默认情况下，应用配置为连接到 NetBird 的云管理服务。如果您是自托管用户，或希望使用安装密钥注册设备，则需要更改管理服务设置。
+
+导航到 **"设置 > 更改服务器"**，应用会警告您更改管理服务设置会清除当前配置，并在当前连接处于活动状态时断开连接： 
+
+<img src="/docs-static/img/get-started/tvos/confirm-change-server.png" alt="tvOS 确认更改服务器" className="imagewrapper-large"/>
+
+确认后，会显示一个对话框，要求输入管理服务 URL。希望使用安装密钥注册设备的云版用户输入该 URL；云版用户为 `https://api.netbird.io:443`。
+自托管用户通常为 `https://your_management_server_url:443`，如果不确定，可参考 `config.yaml`（旧版多容器部署为 `management.json`）中的 `exposedAddress` 字段。
+
+如果使用安装密钥注册设备，请选择"+ 使用安装密钥添加此设备"并输入安装密钥。选择"更改"以应用新的管理服务配置。NetBird 会对您输入的信息进行简短验证，之后即可继续连接。
+
+### 连接与认证
+
+在主"连接"界面，选择"连接"按钮以发起与 NetBird 网络的连接。
+
+<Note> 
+    对于 _未_ 使用安装密钥注册设备的自托管用户，需要在管理服务配置中启用设备认证。
+</Note> 
+
+如果您未使用安装密钥，会显示一个二维码和设备 ID：
+
+<img src="/docs-static/img/get-started/tvos/authentication-screen.png" alt="tvOS 认证" className="imagewrapper-large"/>
+
+用移动设备扫描二维码，即可在设备上登录 SSO 提供者。如果要求确认设备代码，请确认二维码下方的代码与 SSO 提供者显示的代码一致。完成 SSO 流程后，几秒钟后 NetBird 应用中的认证对话框会自动关闭。再次选择"连接"按钮，设备现在应该已连接！
+
+<img src="/docs-static/img/get-started/tvos/main-screen-connected.png" alt="tvOS 已连接主界面" className="imagewrapper-large"/>
+
+## 下一步？
+- 管理设备对网络的[访问](/manage/access-control/manage-network-access)
+- 使用设备[远程访问家庭网络](/use-cases/remote-access/access-home-devices)
+- 将设备用作[出口节点](/use-cases/remote-access/exit-nodes#make-the-peer-an-exit-node-routing-peer)

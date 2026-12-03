@@ -1,0 +1,66 @@
+---
+title: "安全使用案例"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 安全使用案例
+
+使用 NetBird 实施零信任网络和安全访问模式。
+
+## 零信任原则
+
+NetBird 建立在零信任原则之上：
+
+- **显式验证**：每次连接都经过身份验证和授权
+- **最小权限**：仅授予对特定资源的访问权，而非整个网络
+- **假设已失陷**：端到端加密确保即使网络被攻破，流量仍受到保护
+
+## 关键安全功能
+
+| 功能 | 描述 |
+|---------|-------------|
+| [访问控制策略](/manage/access-control) | 定义谁可以访问哪些资源 |
+| [状态检查](/manage/access-control/posture-checks) | 在授予访问权前验证设备合规性 |
+| [活动日志](/manage/activity) | 审计所有访问事件 |
+| [MFA 集成](/manage/settings/multi-factor-authentication) | 强制启用多因素身份验证 |
+| [SSO](/manage/team/single-sign-on) | 与身份提供者集成 |
+
+<Tiles
+    title="安全指南"
+    items={[
+        {
+            href: '/use-cases/security/implement-zero-trust',
+            name: '实施零信任',
+            description: '使用 NetBird 实施零信任网络的分步指南',
+        },
+        {
+            href: '/use-cases/security/private-no-inbound',
+            name: '无入站端口的私有代理',
+            description: '通过反向代理发布内部服务，无需开放公网入站端口',
+        },
+        {
+            href: '/use-cases/security/private-proxy-with-lego',
+            name: '使用 LEGO 的私有代理',
+            description: '完整的 Docker Compose 演练：使用 LEGO 通过 DNS-01 签发通配符证书并自动续期',
+        },
+        {
+            href: '/manage/access-control/posture-checks',
+            name: '状态检查',
+            description: '在允许网络访问前验证设备合规性',
+        },
+        {
+            href: '/manage/access-control/endpoint-detection-and-response',
+            name: 'EDR/MDM 集成',
+            description: '与 CrowdStrike、Intune、SentinelOne 等安全工具集成',
+        },
+    ]}
+/>
+
+## 安全最佳实践
+
+1. **网络分段** —— 为不同访问级别创建专用组
+2. **使用协议限制** —— 仅允许所需的协议和端口
+3. **启用状态检查** —— 在授予访问权前验证设备合规性
+4. **监控活动** —— 定期审查审计日志
+5. **实施 MFA** —— 要求所有用户使用多因素身份验证
+6. **使用限时访问** —— 为临时访问创建有有效期的安装密钥

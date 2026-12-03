@@ -1,0 +1,77 @@
+---
+title: "解决重叠路由"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 解决重叠路由
+
+NetBird [路由](/manage/network-routes)使对等节点能够访问 VPC、LAN 或办公网络等外部网络。当多个网络的 IP 范围重叠时，NetBird 的路由选择功能可让您选择在客户端应用哪些路由。
+
+<Note>
+    路由选择需要 NetBird 客户端 0.27.4 或更高版本。
+</Note>
+
+## 使用路由选择
+
+您可以通过 CLI 或桌面应用选择路由。
+
+### CLI
+
+列出可用路由：
+
+```bash
+netbird routes list
+```
+
+示例输出：
+
+```
+Available Routes:
+
+  - ID: aws-vpc-ireland
+    Network: 172.17.0.0/16
+    Status: Selected
+
+  - ID: aws-vpc-ohio
+    Network: 172.17.0.0/16
+    Status: Selected
+```
+
+在本示例中，两条路由具有相同的网络范围且都被选中，从而导致冲突。要解决此问题，请仅选择一条路由：
+
+```bash
+netbird routes select aws-vpc-ireland
+```
+
+<Note>
+    运行 `netbird routes select` 默认会取消选择所有其他路由。
+</Note>
+
+更多示例：
+
+```bash
+# 选择所有路由
+netbird routes select all
+
+# 选择多条路由
+netbird routes select route1 route2
+
+# 追加一条路由而不取消选择其他路由
+netbird routes select -a route3
+```
+
+### GUI
+
+打开桌面应用，切换到 **高级** 视图，然后选择 **资源**。使用 **重叠** 筛选器缩小列表范围，然后切换您要使用的每个资源。您还可以按名称搜索，并使用 **全部启用** 或 **全部禁用** 进行批量更改。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/overlapping-routes/select-network-routes.png" alt="NetBird 桌面应用中的重叠资源选择" className="imagewrapper"/>
+</p>
+
+### 启用所有路由
+
+在 CLI 中使用 `netbird routes select all` 或 GUI 中的相应按钮可选择所有可用路由，包括将来添加的任何路由。这将恢复默认行为。
+
+### 禁用所有路由
+
+在 CLI 中使用 `netbird routes deselect all` 或 GUI 中的相应按钮可取消选择所有路由，包括将来添加的任何路由。

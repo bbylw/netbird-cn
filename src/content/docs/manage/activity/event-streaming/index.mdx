@@ -1,0 +1,42 @@
+---
+title: "将网络活动流式传输到第三方 SIEM 平台"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将网络活动流式传输到第三方 SIEM 平台
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/event-streaming-integration.png" alt="事件流集成" className="imagewrapper-big"/>
+</p>
+
+安全信息与事件管理（SIEM）系统在网络安全的监控、检测和实时响应安全威胁方面发挥着关键作用。通过聚合和分析整个网络的活动，SIEM 帮助识别异常模式和潜在入侵，提供安全事件的集中视图。
+
+NetBird 提供事件流功能，允许你将网络[活动事件](/manage/activity/traffic-events-logging)流式传输到第三方 SIEM 系统，例如 [Datadog](https://www.datadoghq.com/dg/security/siem-solution/)、[Amazon S3](https://aws.amazon.com/s3/)、[Amazon Data Firehose](https://aws.amazon.com/firehose/) 以及通过通用 HTTP 集成的其他系统。
+
+<Note>
+    此功能在 NetBird 云版以及具有[企业许可证](/selfhosted/enterprise)的自托管部署中提供。开源自托管版本不包含事件流功能。
+</Note>
+
+本文档提供将 NetBird 活动事件流与受支持的第三方平台集成的分步指南和最佳实践。在控制台中，打开 **集成 → 事件流**。选择以下指南之一获取设置说明：
+
+- [Datadog](/manage/activity/event-streaming/datadog)
+- [Amazon S3](/manage/activity/event-streaming/amazon-s3)
+- [Amazon Data Firehose](/manage/activity/event-streaming/amazon-firehose)
+- [SentinelOne Data Lake](/manage/activity/event-streaming/sentinelone-data-lake)
+- [通用 HTTP](/manage/activity/event-streaming/generic-http)
+- [Wazuh](/manage/activity/event-streaming/wazuh)
+
+## 投递
+
+NetBird 在保存每条审计事件和流量事件后对其进行流式传输，因此流式传输失败的事件不会丢失：它仍保留在[审计事件日志](/manage/activity)或[流量事件](/manage/activity/traffic-events-logging)存储中。当目标不可达或拒绝事件时，Datadog 和通用 HTTP 的行为有所不同：
+
+- **Datadog**：每个事件尝试投递一次。失败的投递不会重试。
+- **通用 HTTP**：失败的投递会重试两次，分别在 1 秒和 2 秒后，然后事件被丢弃（默认总共三次尝试）。
+
+创建、更新和删除流目标会在审计事件日志中记录为 `Integration created`（集成已创建）、`Integration updated`（集成已更新）和 `Integration deleted`（集成已删除）。更新包括启用和禁用目标。
+
+对流目标的更改最多需要五分钟才能生效，因为 NetBird 会缓存目标的设置。在你禁用或删除目标后，审计和流量事件仍可能继续到达那里长达五分钟，包括记录更改的那条事件。再次启用后，事件可能需要同样的时间才能恢复。在自托管企业部署中，此间隔由管理服务器和丰富服务上的 `NB_EVENT_STREAMING_CACHE_TTL` 设置。
+
+NetBird 在流式传输事件之前会从 `meta` 中移除任何 `name` 或 `email` 键。对于许多审计事件，例如组、策略和对等节点的更改，`name` 是对象名称所在的位置，因此请使用 `target_id` 在审计事件日志中查找它。
+
+有关流式传输的流量事件所携带的字段，参见[流式事件字段](/manage/activity/traffic-events-logging#streamed-event-fields)。

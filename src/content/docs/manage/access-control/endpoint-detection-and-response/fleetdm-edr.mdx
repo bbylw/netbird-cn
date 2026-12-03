@@ -1,0 +1,95 @@
+---
+title: "使用 FleetDM 限制网络访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 FleetDM 限制网络访问
+
+[FleetDM](https://fleetdm.com/) 是一个面向 macOS、Windows 和 Linux 的开源设备管理平台，使用 [osquery](https://osquery.io/) 实现终端可见性和合规策略强制执行。Fleet 持续收集设备数据，包括磁盘加密状态、软件漏洞和策略合规性，这些数据可用于根据设备安全态势强制执行网络访问控制。
+
+NetBird 与 FleetDM 的集成确保只有受 Fleet 管理且满足你所定义合规策略的设备才能访问网络。管理员可以根据磁盘加密、策略失败、易受攻击的软件以及特定策略要求等条件强制执行访问限制——自动阻止不合规设备。
+
+在本指南中，你将学习如何将 NetBird 与 FleetDM 集成，并为你的网络配置基于合规性的访问控制。
+
+<Note>
+    简而言之：未满足 FleetDM 合规要求（磁盘加密、策略合规、易受攻击软件等）的设备将自动失去网络访问权限。一旦设备满足所有条件，访问权限将恢复。
+</Note>
+
+## 前置条件
+
+在开始创建和配置 FleetDM 集成之前，请确保你具备以下条件：
+- 一个启用了 API 访问的 FleetDM 实例（自托管或 Fleet Cloud）。
+- 一个仅 API 用户或管理员账户，对 **Hosts**（主机）和 **Policies**（策略）具有读取权限。
+  如果你没有所需权限，请向 Fleet 管理员申请授予。
+
+## 创建 FleetDM API 令牌
+
+- 导航到你的 FleetDM 管理控制台
+- 进入 **Settings**（设置）&raquo; **Users**（用户）
+- 点击 **Create user**（创建用户）并选择 **API-only user**（仅 API 用户）
+- 填写表单：
+  - **Name**（名称）：`NetBird Integration`
+  - **Email**（邮箱）：`netbird-integration@yourcompany.com`
+  - **Role**（角色）：**Observer**（观察者，对主机和策略具有只读访问权限）
+- 点击 **Create**（创建）
+- 为该用户生成 API 令牌
+- 立即复制生成的 API 令牌
+- 从浏览器地址栏记下你的 FleetDM 服务器 URL（例如 `https://fleet.yourcompany.com`）
+
+<Note>
+    将 API 令牌保存在安全的地方。下一步你将需要它以及服务器 URL。
+</Note>
+
+## 在 NetBird 中配置 FleetDM 集成
+
+- 导航到 NetBird 控制台中的[集成 &raquo; EDR](https://app.netbird.io/integrations?tab=edr) 选项卡
+- 点击 **Connect FleetDM**（连接 FleetDM）以启动配置向导
+
+- 点击 **Get Started**（开始使用）按钮以启动集成流程
+- 输入你的 FleetDM 服务器 URL（例如 `https://fleet.yourcompany.com`）并点击 **Continue**（继续）
+
+- 输入你在上一步创建的 API 令牌并点击 **Continue**（继续）以验证连接
+
+- 选择要应用该集成的**组**并点击 **Continue**（继续）
+
+<Note>
+    EDR 检查仅应用于所选组中的对等节点，并要求在 FleetDM 中有匹配的设备。
+    你也可以使用[从身份提供者（IdP）同步](/manage/team/idp-sync)的组。
+</Note>
+
+- 配置设备访问你的网络必须满足的合规条件。这些安全要求确保只有健康、配置正确的设备才能连接。选择与组织安全策略一致的条件：
+  - **Max Failing Policies**（最大失败策略数）：设备上允许的最大失败策略数。设为 `0` 表示要求所有策略都通过。
+  - **Max Vulnerable Software**（最大易受攻击软件数）：设备上允许的最大易受攻击软件包数。设为 `0` 表示阻止具有任何已知漏洞的设备。
+  - **Required Policy IDs**（必需策略 ID）：设备上必须通过的具体 FleetDM 策略 ID。输入以逗号分隔的策略 ID（例如 `1, 5, 12`）。如果任一指定策略失败，则设备不合规。
+  - **Disk Encryption**（磁盘加密）：要求设备上启用磁盘加密（macOS 上的 FileVault、Windows 上的 BitLocker）。
+  - **Online Status**（在线状态）：要求主机在线且最近被 Fleet 发现过。
+
+- 配置 **FleetDM 同步窗口**（默认和最小值为 24 小时）。此设置决定了 NetBird 根据设备在 FleetDM 中的近期活动来考虑哪些设备可获得网络访问权限。只有在该时间窗口内处于活跃状态并向 Fleet 报告的设备才会被同步。这些设备随后还必须满足所配置的合规条件才能获得网络访问权限。
+
+<Note>
+    例如，如果同步窗口设为 24 小时，而某设备已有 27 小时未与 FleetDM 同步，即使它之前被标记为合规，也会被阻止访问网络。
+    如果设置了[宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)，则在此期间离线的对等节点在重新连接后会在设备向 FleetDM 签到时保持一段时间的网络访问权限。这仅适用于设备在此次离线期间尚未使用过其宽限期的情况，例如通过同一设备上的另一个对等节点。
+</Note>
+
+- 可选。开启**宽限期**，以便在设备长时间离线后重新上线时，保持对等节点连接一段时间，让设备重新向 FleetDM 签到。参见[针对近期未签到设备的宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)。
+
+- 点击 **Connect**（连接）以完成集成设置
+
+- 只有在 FleetDM 中有匹配设备且满足所有配置合规条件的对等节点才会被授予网络访问权限。
+  在 FleetDM 中没有匹配设备或不满足合规要求的对等节点将在对等节点列表中显示 `Approval required`（需要批准）标记，并且在 Fleet 中注册并满足所有指定安全要求之前无法访问网络。
+
+<Note>
+    NetBird 首先通过设备的**硬件 UUID**（osquery 在 `system_info` 中报告的 `uuid`）将 FleetDM 主机与对等节点匹配。当对等节点未报告 UUID、没有 FleetDM 主机具有该对等节点的 UUID，或多个主机共享该 UUID（例如克隆的虚拟机）时，NetBird 会改用**硬件序列号**。
+    从 v0.84.0 起，NetBird 客户端会在 Linux（客户端以 root 运行时）、Windows 和 macOS 上报告 UUID。较旧的客户端以及固件提供占位 UUID 的设备仅报告序列号。Android 客户端报告序列号，或在序列号不可读时报告 `ANDROID_ID`。iOS 客户端两者都不报告，因此永远不会与 FleetDM 主机匹配。
+    每台设备都需要唯一的硬件 UUID，或者在通过序列号匹配时需要唯一的序列号。
+</Note>
+
+## 查找 FleetDM 策略 ID
+
+要使用 **Required Policy IDs**（必需策略 ID）合规设置，你需要知道 FleetDM 策略的数字 ID：
+
+- 导航到你的 FleetDM 管理控制台
+- 进入 **Policies**（策略）
+- 点击某策略以查看其详情
+- 策略 ID 显示在 URL 中（例如 `https://fleet.yourcompany.com/policies/5` —— ID 为 `5`）
+- 在 NetBird 合规配置中以逗号分隔列表的形式输入所需的策略 ID

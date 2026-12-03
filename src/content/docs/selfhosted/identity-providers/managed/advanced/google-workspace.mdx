@@ -1,0 +1,243 @@
+---
+title: "自托管 NetBird 旧版 Google Workspace SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 Google Workspace SSO（旧版）
+
+<Warning>
+**不推荐直接使用 Google 作为 NetBird 的身份提供者。** 请改用[嵌入式 IdP 并将 Google 作为外部提供者](/selfhosted/identity-providers/managed/google-workspace#management-setup-recommended)。如果你已经在运行这种独立设置，请使用[外部 IdP 到嵌入式 IdP 迁移指南](/selfhosted/migration/external-to-embedded-idp)进行迁移。
+
+即使使用 PKCE，Google 也需要客户端密钥来签发令牌，因此这种设置依赖管理服务将客户端密钥发送给每个 NetBird 客户端。向客户端发送客户端密钥的做法已被弃用并将在未来版本中移除。使用嵌入式 IdP 时，客户端针对 NetBird 自身的 IdP 进行身份验证，由后者将登录中介到 Google，并将客户端密钥保留在服务器上。
+</Warning>
+
+使用 Google 账户通过 NetBird 进行身份验证。这同时支持个人 Google 账户和 Google Workspace（前身为 G Suite）组织。
+
+## 独立设置（不推荐）
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 Google 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 Google Workspace 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/google-workspace#management-setup-recommended)部分。
+
+下面的独立设置会完全替换你的嵌入式 IdP，不建议用于新的或现有的部署。
+</Note>
+
+使用 Google Workspace 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项需要额外设置和持续维护，依赖于上述已弃用的客户端密钥传递方式，并且有以下限制。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请参阅 Google Workspace 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/google-workspace#management-setup-recommended)部分。
+
+### 限制：无设备授权流程
+
+Google 的设备流程在轮询令牌时需要客户端密钥，而 NetBird 客户端不会发送密钥，因此这种设置会禁用设备流程（[第 7 步](#step-7-configure-net-bird)中的 `NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"`）。没有图形会话的 Linux 和 FreeBSD 对等节点（例如服务器或 SSH 会话）只使用设备流程，因此它们无法通过 SSO 登录（`netbird login`、`netbird up`）或使用 `netbird ssh` 进行身份验证。请使用[安装密钥](/manage/peers/register-machines-using-setup-keys)注册这些对等节点，或迁移到支持设备流程的嵌入式 IdP。
+
+<Note>
+从 NetBird v0.23.6 及更高版本开始，Google Workspace IdP 管理器不再需要名为 `User and Schema Management` 的自定义管理员角色。 现在我们使用只读角色获取用户信息。
+</Note>
+
+### 先决条件
+
+- 一个 Google Workspace 账户（不只是个人 Google 账户）
+- Google Workspace 中的管理员权限
+- [Google Cloud Console](https://console.cloud.google.com) 中的一个项目
+- 在 https://console.cloud.google.com/apis/library/admin.googleapis.com 为你的项目启用 **Admin SDK API**
+
+### 第 1 步：配置 OAuth 同意屏幕
+
+1. 导航到 [OAuth consent](https://console.cloud.google.com/apis/credentials/consent)
+2. 选择 **Internal**（内部）用户类型并点击 **Create**（创建）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-consent-screen-type.png" alt="同意屏幕类型" className="imagewrapper-big"/>
+</p>
+
+3. 填写表单：
+   - **App name**：`Netbird`
+   - **User support email**：`<administrator email>`
+   - **Authorized domain**：`<your netbird domain>`
+   - **Developer contact information**：`<developer email>`
+4. 点击 **SAVE AND CONTINUE**（保存并继续）
+5. 点击 **ADD OR REMOVE SCOPES**（添加或移除 scope）
+6. 选择 `/auth/userinfo.email`、`/auth/userinfo.profile` 和 `openid`
+7. 点击 **UPDATE**（更新）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-consent-screen-scopes.png" alt="同意屏幕 scope" className="imagewrapper-big"/>
+</p>
+
+8. 点击 **SAVE AND CONTINUE**
+9. 查看摘要并点击 **BACK TO DASHBOARD**（返回 Dashboard）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-consent-screen-summary.png" alt="同意屏幕摘要" className="imagewrapper-big"/>
+</p>
+
+### 第 2 步：创建 OAuth 2.0 凭据
+
+1. 导航到 [API Credentials](https://console.cloud.google.com/apis/credentials)
+2. 点击 **CREATE CREDENTIALS** → **OAuth client ID**
+3. 填写：
+   - **Application type**：`Web application`
+   - **Name**：`netbird`
+   - **Authorized JavaScript origins**：`https://<your domain>` 和 `http://localhost`
+   - **Authorized redirect URIs**：
+     - `https://<your domain>/auth`
+     - `https://<your domain>/silent-auth`
+     - `http://localhost:53000`
+4. 点击 **CREATE**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-oauth-client.png" alt="OAuth 客户端" className="imagewrapper-big"/>
+</p>
+
+5. 记下 **Client ID** 和 **Client Secret**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-oauth-client-created.png" alt="OAuth 客户端已创建" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：创建服务账户
+
+1. 导航到 [API Credentials](https://console.cloud.google.com/apis/credentials)
+2. 点击 **CREATE CREDENTIALS** → **Service account**（服务账户）
+3. 填写：
+   - **Service account name**：`netbird`
+   - **Service account ID**：`netbird`
+4. 记下服务账户的电子邮件地址
+5. 点击 **DONE**（完成）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-service-account-create.png" alt="创建服务账户" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：创建服务账户密钥
+
+1. 导航到 [API Credentials](https://console.cloud.google.com/apis/credentials)
+2. 在 **Service Accounts** 下，点击 **netbird** 进行编辑
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-edit-service-account.png" alt="编辑服务账户" className="imagewrapper-big"/>
+</p>
+
+3. 点击 **Keys**（密钥）选项卡
+4. 点击 **Add key**（添加密钥）→ **Create new key**（创建新密钥）
+5. 选择 **JSON** 并点击 **Create**
+
+<Note>
+密钥文件会自动下载。请安全存储。请阅读有关[管理服务账户密钥](https://cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys#temp-locations)的信息。
+</Note>
+
+6. 打开下载的 JSON 文件并记下 `client_id`（服务账户客户端 ID）
+
+### 第 5 步：授予用户管理管理员角色
+
+1. 导航到 [Admin Console](https://admin.google.com/ac/home)
+2. 选择 **Account**（账户）→ **Admin Roles**（管理员角色）
+3. 点击 **Create new role**（创建新角色）
+4. 填写：
+   - **Name**：`User Management ReadOnly`
+   - **Description**：`User Management ReadOnly`
+5. 点击 **CONTINUE**（继续）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-new-role-info.png" alt="新角色信息" className="imagewrapper-big"/>
+</p>
+
+6. 滚动到 **Admin API privileges**（Admin API 权限）并添加：
+   - **Users**：`Read`
+7. 点击 **CONTINUE**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-privileges-review.png" alt="权限检查" className="imagewrapper-big"/>
+</p>
+
+8. 点击 **CREATE ROLE**（创建角色）
+9. 点击 **Assign service accounts**（分配服务账户）
+10. 添加服务账户的电子邮件地址
+11. 点击 **ADD**（添加），然后点击 **ASSIGN ROLE**（分配角色）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-assign-role.png" alt="分配角色" className="imagewrapper-big"/>
+</p>
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/advanced/google-service-account-privileges.png" alt="服务账户权限" className="imagewrapper-big"/>
+</p>
+
+12. 导航到 [Account Settings](https://admin.google.com/ac/accountsettings/profile) 并记下 **Customer ID**（客户 ID）
+
+### 第 6 步：编码服务账户密钥
+
+```bash
+base64 -i <SERVICE_ACCOUNT_KEY_PATH>
+```
+
+### 第 7 步：配置 NetBird
+
+在 `setup.env` 文件中设置属性：
+
+```shell
+NETBIRD_DOMAIN="<YOUR_DOMAIN>"
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://accounts.google.com/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_AUTH_AUDIENCE="<OAUTH_CLIENT_ID>"
+NETBIRD_AUTH_CLIENT_ID="<OAUTH_CLIENT_ID>"
+NETBIRD_AUTH_CLIENT_SECRET="<OAUTH_CLIENT_SECRET>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email"
+NETBIRD_AUTH_REDIRECT_URI="/auth"
+NETBIRD_AUTH_SILENT_REDIRECT_URI="/silent-auth"
+NETBIRD_TOKEN_SOURCE="idToken"
+
+NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"
+
+NETBIRD_MGMT_IDP="google"
+NETBIRD_MGMT_IDP_SIGNKEY_REFRESH=true
+NETBIRD_IDP_MGMT_EXTRA_SERVICE_ACCOUNT_KEY="<BASE64_SERVICE_ACCOUNT_KEY>"
+NETBIRD_IDP_MGMT_EXTRA_CUSTOMER_ID="<GOOGLE_WORKSPACE_CUSTOMER_ID>"
+```
+
+### 第 8 步：继续 NetBird 设置
+
+你已在 Google Workspace 中配置所有必需资源。请继续按照 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)操作。
+
+---
+
+## 故障排查
+
+### "Access blocked"错误
+
+- 确保 OAuth 同意屏幕配置正确
+- 对于外部应用，你可能需要提交验证或添加测试用户
+- 检查是否添加了必需的 scope
+
+### "Invalid redirect URI"错误
+
+- 验证重定向 URI 与 Google Cloud Console 中的值完全一致
+- 检查是否有尾部斜杠或 HTTP 与 HTTPS 不匹配
+- Google 对重定向 URI 区分大小写
+
+### 错误域名的用户登录
+
+- 对于 Workspace，请在 OAuth 同意屏幕中使用 **Internal** 用户类型
+- 在同意屏幕设置中验证域名限制
+
+### 服务账户未同步用户
+
+- 验证 Admin SDK API 已启用
+- 检查服务账户是否具有 User Management ReadOnly 角色
+- 确保 Customer ID 正确
+
+---
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 Google 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 Google Workspace 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/google-workspace#management-setup-recommended)部分。
+</Note>
+
+## 相关资源
+
+- [Google Cloud Console](https://console.cloud.google.com/)
+- [Google OAuth 2.0 文档](https://developers.google.com/identity/protocols/oauth2)
+- [Google Workspace 管理控制台](https://admin.google.com/)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

@@ -1,0 +1,173 @@
+---
+title: "OpenWrt 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '使用官方软件包仓库在 OpenWrt 路由器上安装 NetBird 客户端，并将其连接到您的 NetBird 网络。'
+
+# OpenWrt 安装
+
+NetBird 客户端允许对等节点加入现有的 NetBird 部署。如果尚无 NetBird 部署，
+则有托管版和[自托管](/selfhosted/selfhosted-quickstart)两种选项。
+
+NetBird 可在 OpenWrt 官方软件包仓库中获取。打包版本取决于您的 OpenWrt 版本（以下为撰写时列出的版本；软件包仓库会随时间更新）：
+
+| OpenWrt 版本 | NetBird 版本 | 包管理器 |
+|---|---|---|
+| 23.05 | 0.24.x | opkg |
+| 24.10 | 0.59.x | opkg |
+| 25.12 及更高版本 | 0.66.x | apk |
+
+## 先决条件
+
+- 可通过 SSH 访问您的 OpenWrt 路由器
+- 足够的可用闪存空间用于安装 NetBird 软件包（二进制文件相对较大，存储容量小的路由器可能空间不足）
+- 一个用于认证并注册路由器的[安装密钥](/manage/peers/register-machines-using-setup-keys#types-of-setup-keys)
+
+<Note>
+    NetBird 一键安装脚本（`pkgs.netbird.io/install.sh`）不支持 OpenWrt。请使用下述 OpenWrt 软件包仓库。
+</Note>
+
+## 安装
+
+1. **通过 SSH 登录路由器**
+
+    ```bash
+    ssh root@192.168.1.1
+    ```
+
+2. **安装 NetBird 软件包**
+
+    在 OpenWrt `24.10` 及更早版本上：
+
+    ```bash
+    opkg update
+    opkg install netbird
+    ```
+
+    在 OpenWrt `25.12` 及更高版本上：
+
+    ```bash
+    apk update
+    apk add netbird
+    ```
+
+    <img src="/docs-static/img/get-started/openwrt/openwrt-package-update.png" alt="安装 NetBird 前在 OpenWrt 路由器上更新软件包列表" className="imagewrapper-big"/>
+
+3. **启用并启动 NetBird 服务**
+
+    该软件包会在 `/etc/init.d/netbird` 安装一个 procd init 脚本：
+
+    ```bash
+    /etc/init.d/netbird enable
+    /etc/init.d/netbird start
+    ```
+
+    <img src="/docs-static/img/get-started/openwrt/netbird-installed.png" alt="NetBird 已在 OpenWrt 上安装并运行，等待登录后连接" className="imagewrapper-big"/>
+
+## 将路由器连接到您的 NetBird 网络
+
+使用安装密钥进行认证：
+
+```bash
+netbird up --setup-key <SETUP_KEY>
+```
+
+如果您自托管 NetBird，请将客户端指向您的管理服务：
+
+```bash
+netbird up --setup-key <SETUP_KEY> --management-url https://netbird.example.com:443
+```
+
+验证连接：
+
+```bash
+netbird status -d
+```
+
+<img src="/docs-static/img/get-started/openwrt/netbird-connected-setup-key.png" alt="使用安装密钥认证后 OpenWrt 上的 NetBird 已连接" className="imagewrapper-big"/>
+
+连接后，路由器会出现在 NetBird 控制台的 **Peers（对等节点）** 页面。NetBird 会创建一个名为 `wt0` 的 WireGuard 接口并直接管理它。请勿通过 OpenWrt WireGuard UI 或 LuCI 配置 `wt0`，NetBird 会完全管理该接口和密钥。
+
+## DNS 配置
+
+OpenWrt 在端口 53 上运行 dnsmasq，这与 NetBird 管理的 DNS 冲突。要使用 NetBird 的 DNS 功能（例如[域名资源](/manage/networks#domain-resources)和对等节点名称解析），请在备用端口上运行 NetBird 的解析器，并通过 dnsmasq 将 NetBird 域名转发给它。
+
+1. **设置自定义 DNS 解析器地址**
+
+    当端口 53 被占用时，NetBird 会自动回退到备用端口，但固定地址可使下面的 dnsmasq 转发规则保持有效：
+
+    ```bash
+    netbird up --dns-resolver-address 127.0.0.1:5053
+    ```
+
+2. **在 dnsmasq 中转发 NetBird 域名**
+
+    在 `/etc/config/dhcp` 的 `dnsmasq` 部分添加一条 server 条目，如果您是自托管，请将 `netbird.cloud` 替换为 `netbird.selfhosted` 或您的自定义 DNS 域名：
+
+    ```bash
+    uci add_list dhcp.@dnsmasq[0].server='/netbird.cloud/127.0.0.1#5053'
+    uci commit dhcp
+    /etc/init.d/dnsmasq restart
+    ```
+
+## 通过 NetBird 路由局域网流量
+
+作为简单的客户端对等节点，无需额外的网络或防火墙配置。要将路由器用作[路由对等节点](/manage/networks/how-routing-peers-work)，使局域网设备能够访问 NetBird 资源，或使对等节点能够访问您的局域网，需要为 `wt0` 接口配置 OpenWrt 防火墙。
+
+1. **将 NetBird 接口添加到网络配置**
+
+    ```bash
+    uci set network.netbird=interface
+    uci set network.netbird.proto='none'
+    uci set network.netbird.device='wt0'
+    uci commit network
+    ```
+
+2. **创建防火墙区域并允许转发**
+
+    ```bash
+    uci add firewall zone
+    uci set firewall.@zone[-1].name='netbird'
+    uci set firewall.@zone[-1].input='ACCEPT'
+    uci set firewall.@zone[-1].output='ACCEPT'
+    uci set firewall.@zone[-1].forward='ACCEPT'
+    uci set firewall.@zone[-1].masq='1'
+    uci add_list firewall.@zone[-1].network='netbird'
+
+    uci add firewall forwarding
+    uci set firewall.@forwarding[-1].src='lan'
+    uci set firewall.@forwarding[-1].dest='netbird'
+
+    uci add firewall forwarding
+    uci set firewall.@forwarding[-1].src='netbird'
+    uci set firewall.@forwarding[-1].dest='lan'
+
+    uci commit firewall
+    /etc/init.d/firewall restart
+    ```
+
+    这会允许 NetBird 接口上的所有流量，由 NetBird 自身的[访问控制策略](/manage/access-control)来管理访问限制。
+
+3. **在 NetBird 中宣告您的局域网**
+
+    在 NetBird 控制台中将路由器的局域网子网添加为[网络资源](/manage/networks)，并以该路由器作为路由对等节点。
+
+## 重启和升级后的持久性
+
+OpenWrt 软件包会在 sysupgrade 期间保留 NetBird 的配置，因此固件升级后路由器仍保持注册状态。无需额外步骤。存储位置取决于软件包版本：
+
+- 在 OpenWrt 25.12 及更高版本上，服务将状态存储在 `/root/.config/netbird`。
+- 在 OpenWrt 24.10 及更早版本上，配置位于 `/etc/netbird/config.json`。
+
+这两个路径都注册为软件包配置文件，并包含在 sysupgrade 备份中。
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" href="https://netbird.io/pricing" target="_blank">使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
+- 在 [X](https://x.com/netbird) 上关注我们
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- GitHub 上 NetBird 的[最新版本](https://github.com/netbirdio/netbird/releases)

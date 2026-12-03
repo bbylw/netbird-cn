@@ -1,0 +1,238 @@
+---
+title: "自定义域名"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '为 NetBird 反向代理服务配置免费和自定义域名，包括 CNAME 验证和 DNS 设置。'
+
+# 自定义域名
+
+创建反向代理服务时，你需要为其分配一个域名。NetBird 提供内置域名，对所有账户自动可用；同时也支持自定义域名，即使用你自己的域名。本页解释这两种类型的工作原理，并逐步介绍如何添加和验证自定义域名。
+
+## 内置域名
+
+NetBird 云版提供内置域名，无需额外 DNS 配置。自托管集群域名在运营者配置好代理及其 DNS 记录后即可使用。这些域名的格式和标记在云版和自托管部署之间有所不同。
+
+### 云版部署（免费域名）
+
+云版账户获得格式如下的免费域名：
+
+```
+{subdomain}.{nonce}.{cluster}.proxy.netbird.io
+```
+
+例如：`myapp.abc123.eu.proxy.netbird.io`，其中 `myapp` 是你选择的子域名，`abc123` 是你账户唯一的随机串，`eu` 是代理集群区域。
+
+NetBird 在不同区域运行多个代理集群，你可用的免费域名对应这些集群。在域名选择器中，免费域名带有 **免费** 徽章。
+
+### 自托管部署（集群域名）
+
+自托管部署提供格式如下的集群域名：
+
+```
+{subdomain}.{proxy-domain}
+```
+
+例如：`myapp.proxy.mycompany.com`，其中 `myapp` 是你选择的子域名，`proxy.mycompany.com` 是通过 `NB_PROXY_DOMAIN` 环境变量在你的代理实例上配置的域名。
+
+自托管域名中没有随机串。在域名选择器中，共享集群带有 **共享** 徽章，账户专属集群带有 **账户** 徽章。
+
+### 内置域名是如何派生的
+
+在两种部署类型中，内置域名都是根据当前连接到管理服务器的代理实例动态派生的。它们不是预先配置的——反映的是当前通过 gRPC 活跃注册的代理服务器。如果某个代理实例断开连接，其关联的域名可能会从选择器中消失，直到该实例重新连接。
+
+内置域名是快速上手的方式。它们会自动获得 TLS 证书，在其他所有方面与自定义域名的工作方式相同。
+
+## 自定义域名
+
+自定义域名让你可以为反向代理服务使用自己的域名（例如 `app.example.com`）。自定义域名在云版和自托管部署中的工作方式相同。在使用自定义域名之前，你必须通过在 DNS 提供商处创建 CNAME 记录来验证所有权。
+
+要管理自定义域名，请在 NetBird 控制台中导航到 **网络** > **反向代理** > **自定义域名**。
+
+## 添加自定义域名
+
+按照以下步骤将自定义域名添加到你的账户：
+
+1. 在 NetBird 控制台中导航到 **网络** > **反向代理** > **自定义域名**。
+2. 点击 **添加域名**。
+3. 输入你的域名（例如 `proxy.example.com`）。
+4. 选择将处理该域流量的目标**代理集群**。
+5. 点击 **保存**。
+
+NetBird 以小写形式存储新域名，并将国际化名称转换为 ASCII（punycode）。末尾的点会被去除。等价的写法，如 `App.Example.com.` 和 `app.example.com`，指向同一条注册记录。无效名称和通配符注册（如 `*.example.com`）会被拒绝；请输入不带通配符前缀的域名。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-add.png" alt="添加域名弹窗，显示域名名称和代理集群字段" className="imagewrapper"/>
+</p>
+
+保存后，该域名会以 **待验证** 状态出现在你的列表中。你必须完成 CNAME 验证，才能将该域名用于服务。
+
+## 验证自定义域名
+
+为证明你拥有该域名，NetBird 要求你在 DNS 提供商处创建一条特定的 CNAME 记录。
+
+### 步骤 1：创建 CNAME 记录
+
+在你的 DNS 提供商处，为自定义域名创建一条通配符 CNAME 记录，指向代理集群地址。CNAME 目标取决于你的部署类型：
+
+- **云版部署** - 指向 NetBird 托管的集群地址（例如 `eu.proxy.netbird.io`）
+- **自托管部署** - 指向你自己的代理主机名（例如 `proxy.mycompany.com`，不带 URL 协议或端口）
+
+例如，在云版部署上：
+
+| 记录类型 | 名称 | 值 |
+|-------------|------|-------|
+| `CNAME` | `*.proxy.example.com` | `eu.proxy.netbird.io` |
+
+在自托管部署上：
+
+| 记录类型 | 名称 | 值 |
+|-------------|------|-------|
+| `CNAME` | `*.proxy.example.com` | `proxy.mycompany.com` |
+
+确切的目标值取决于你添加域名时选择的代理集群。保存域名后，NetBird 控制台会显示所需的 CNAME 记录和目标。
+
+### 检查你的 CAA 记录
+
+[CAA 记录](https://datatracker.ietf.org/doc/html/rfc8659)列出了允许为某个域名签发证书的证书颁发机构。如果你的域名有 CAA 记录，且其中没有任何一条授权代理所使用的证书颁发机构，证书签发将被拒绝，你的服务将无法通过 HTTPS 访问。
+
+如果没有适用的 CAA 记录限制签发，则无需更改 CAA。
+
+#### 应授权哪个证书颁发机构
+
+NetBird 云版在所有共享代理集群上通过 [ZeroSSL](https://zerossl.com/) 签发证书，ZeroSSL 证书由 Sectigo 签名。因此要授权的值是 `sectigo.com`。
+
+<Note>
+    `sectigo.com` 值仅适用于 NetBird 在 NetBird 云版上管理的共享代理集群。如果你的服务运行在自托管代理上，请改为授权该代理配置使用的证书颁发机构——例如 Let's Encrypt 对应 `letsencrypt.org`。本节其他内容在两种情况下都适用。
+</Note>
+
+#### 添加记录
+
+如果适用的 CAA 策略排除了你代理的证书颁发机构，请用一条 `issue` 记录授权它。例如，如果适用记录在 `proxy.example.com`：
+
+| 记录类型 | 名称 | 标志 | 标签 | 值 |
+|-------------|------|-------|-----|-------|
+| `CAA` | `proxy.example.com` | `0` | `issue` | `sectigo.com` |
+
+有些 DNS 提供商要求将标志、标签和值填写在单独的字段中，如上所示。另一些则接受完整的区域文件行：
+
+```
+proxy.example.com. 3600 IN CAA 0 issue "sectigo.com"
+```
+
+除非有 `issuewild` 策略覆盖，否则 `issue` 标签也涵盖通配符证书。只有在你需要单独的通配符策略时才添加 `issuewild`。通配符 DNS 记录并不需要通配符证书。请在适用的记录集中保留你的服务所需的其他证书颁发机构。
+
+<Warning>
+    CAA 查询从证书主机名开始，跟随 CNAME 别名，并逐级搜索父名称，直到找到 CAA 记录集。该记录集优先于更远的上级。你不能在同一名称上同时放置 CAA 和 CNAME 记录。请参阅 [CAA 查找与继承](https://letsencrypt.org/docs/caa/#where-to-put-the-record)。
+</Warning>
+
+#### 验证记录
+
+从一个实际的服务主机名开始，然后按需检查其 CNAME 目标和父名称：
+
+```bash
+dig CNAME dashboard.proxy.example.com +short
+dig CAA dashboard.proxy.example.com +short
+dig CAA proxy.example.com +short
+dig CAA example.com +short
+```
+
+仅凭父级查询输出为空并不能排除 CNAME 目标处的 CAA 限制。请检查适用于你代理所用证书颁发机构的记录集。
+
+### 步骤 2：在控制台中验证
+
+创建 DNS 记录后，返回 **网络** > **反向代理** > **自定义域名** 页面，点击域名旁的 **验证域名**。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-verification.png" alt="域名验证弹窗，显示 CNAME 记录详情" className="imagewrapper-big"/>
+</p>
+
+确认对话框反映了你添加到 DNS 提供商的 CNAME 记录，然后点击 **开始验证**。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/custom-domains/custom-domains-start-verification.png" alt="开始验证对话框" className="imagewrapper"/>
+</p>
+
+NetBird 会对 `validation.<your-domain>` 执行 CNAME 查询，并检查解析出的主机名是否与注册时选择的代理集群匹配。通配符 CNAME 通常会应答此查询。验证成功后，域名状态变为 **已激活**，并在创建或编辑服务时出现在域名选择器中。
+
+<Note>
+    DNS 更改可能需要时间传播。如果 NetBird 没有立即找到记录，请等待最多 24 小时后重试。
+</Note>
+
+### 验证期限
+
+请在添加自定义域名后 48 小时内完成验证。重试验证不会延长此期限。域名一旦变为 **已激活**，即不受此过期限制。
+
+NetBird 会在管理服务启动时以及每 60 分钟清理一次过期且未验证的注册。管理服务正常运行时，清理发生在注册后 48 至 49 小时之间。账户的活动日志会记录 **未验证的域名注册已过期**。清理后，你可以重新添加该域名，并在新的 48 小时窗口内完成验证。
+
+<Note>
+    升级自托管管理服务时，现有的未验证注册会获得一个 48 小时的验证窗口。仍有服务使用其域名的旧注册会被保留，供管理员审查。
+</Note>
+
+## 管理自定义域名
+
+**自定义域名** 页面仅列出自定义域名。来自云版和自托管代理集群的内置域名可在服务域名选择器中使用，但不包含在此表中。
+
+### 查看域名
+
+该表包含 **域名**、**状态** 和 **集群** 列，显示自定义域名名称、其验证状态和关联的代理集群，以及验证或删除域名的操作。
+
+### 重试验证
+
+当自定义域名处于 **待验证** 状态时，请修复任何 DNS 问题，并在其 48 小时窗口内点击 **验证域名** 重试。域名 **已激活** 后，DNS 更改不会自动重置其验证状态。已激活状态记录的是验证曾成功；它并不保证当前 DNS 配置仍能正确路由流量。
+
+### 删除自定义域名
+
+要移除自定义域名，请点击列表中该域名旁的删除操作。删除自定义域名会将其从你的账户中移除，并使其无法用于任何新服务。内置域名无法删除。
+
+<Note>
+    当你账户中的任何服务（包括已禁用的服务）使用该域名或其子域名时，NetBird 会阻止删除。请先删除这些服务或将其移至其他域名，然后重试。删除注册记录并不会从你的 DNS 提供商处移除 DNS 记录。
+</Note>
+
+## 在服务中使用域名
+
+创建或编辑反向代理服务时，域名选择器会显示所有可用域名：
+
+- 所有 **已激活** 的自定义域名
+- 来自可用代理集群的所有内置域名
+
+要为服务分配域名，请在选择器左侧输入**子域名**，并在右侧选择**基础域名**。你服务的完整公开 URL 是两者的组合：
+
+```
+{subdomain}.{base-domain}
+```
+
+例如，如果你输入 `dashboard` 作为子域名，并选择 `proxy.example.com` 作为基础域名，则服务可通过 `dashboard.proxy.example.com` 访问。
+
+所有域名类型都会获得由代理管理的自动 TLS 证书。
+
+## 故障排除
+
+### 域名显示为待验证
+
+请确认 `*.<your-domain>` 的通配符 CNAME 记录指向所选的代理集群主机名。查询 NetBird 用于验证的同一主机名：
+
+```bash
+dig CNAME validation.proxy.example.com +short
+```
+
+结果应与控制台中显示的目标一致，例如 `eu.proxy.netbird.io` 或 `proxy.mycompany.com`。如果结果缺失或不同，请检查拼写错误、DNS 传播延迟，以及在 `validation.proxy.example.com` 上是否存在覆盖通配符的显式记录。
+
+### CNAME 指向错误的集群
+
+CNAME 查询必须返回添加域名时选择的集群。指向另一个可用集群仍会导致验证失败。请在自定义域名页面上检查预期目标，并相应更新 DNS 记录。
+
+### 验证后证书未签发
+
+**已激活** 域名已通过 CNAME 检查，但证书签发仍可能失败。请检查服务的证书状态，对于自托管代理，还要检查代理日志。如果错误指向 CAA，请按照[检查你的 CAA 记录](#check-your-caa-records)针对服务主机名操作，并在适用的记录集中授权代理的证书颁发机构。还要检查 DNS 解析和代理的[TLS 验证要求](/manage/reverse-proxy#tls-alpn-01-requirements)。
+
+### 域名已被使用
+
+每个自定义域名在所有 NetBird 账户中必须唯一。如果你收到域名已被使用的错误，它可能被其他账户注册。请确认你输入的是正确的域名。如果你认为这是误报，请联系 [NetBird 支持](/help/netbird-support)。
+
+## 相关页面
+
+- [反向代理概览](/manage/reverse-proxy) - 了解反向代理功能的工作原理
+- [认证](/manage/reverse-proxy/authentication) - 配置 SSO、密码、PIN 和请求头认证，以及访问限制
+- [访问日志](/manage/reverse-proxy/access-logs) - 监控流向你反向代理服务的流量

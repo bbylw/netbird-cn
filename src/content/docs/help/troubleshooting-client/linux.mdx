@@ -1,0 +1,47 @@
+---
+title: "Linux 上的 NetBird 客户端"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "Linux 特有的 NetBird 客户端故障排查：设置调试日志级别（systemd、service、Docker）和主机防火墙。"
+
+# Linux 上的 NetBird 客户端
+
+NetBird 客户端在 Linux 上的特有步骤。对于所有跨平台内容（客户端状态、调试包、GRPC 和 ICE 调试、登录失败以及访问资源），请从[排查客户端问题](/help/troubleshooting-client)开始。
+
+## 永久设置日志级别
+
+[临时日志级别](/help/troubleshooting-client#enabling-debug-logs-on-the-client)会在守护进程重启后重置。要在 Linux 上使其永久生效，请使用以下方法之一。
+
+### systemd
+
+默认的 systemd 单元会从 `/etc/sysconfig/netbird` 读取环境变量：
+
+```shell
+sudo mkdir -p /etc/sysconfig
+echo 'NB_LOG_LEVEL=debug' | sudo tee -a /etc/sysconfig/netbird
+sudo systemctl restart netbird
+```
+
+### 其它 init 系统
+
+```shell
+sudo netbird service stop
+sudo netbird service uninstall
+sudo netbird service install --log-level debug # or trace
+sudo netbird service start
+```
+
+### Docker
+
+在容器上设置 `NB_LOG_LEVEL=debug`：
+
+```shell
+docker run --rm --name PEER_NAME --hostname PEER_NAME --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --cap-add=SYS_RESOURCE -d \
+-e NB_SETUP_KEY=<SETUP KEY> -e NB_LOG_LEVEL=debug -v netbird-client:/var/lib/netbird netbirdio/netbird:latest
+```
+
+## 主机防火墙
+
+NetBird 会管理自己的规则，但 UFW、firewalld 或终端安全软件可能发生冲突并静默丢弃流量。有关 UFW 和 firewalld 的症状、修复方法和诊断命令，请参阅[端口与防火墙：主机防火墙](/about-netbird/ports-and-firewalls#host-based-firewalls)。

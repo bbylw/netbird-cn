@@ -1,0 +1,463 @@
+---
+title: "设置外部中继服务器"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 设置外部中继服务器
+
+
+本指南是[拆分自托管部署](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment)指南的一部分。它介绍如何部署外部中继和 STUN 服务器，并配置主服务器使用它们。
+
+<Note>
+如果你运行的是带商业许可证的 NetBird 企业版，请改用[商业许可证下的外部中继](/selfhosted/enterprise/external-relays)。那是为企业版部署编写的相同流程，并且自成完整体系。按照本页操作会让你生成一个新的共享密钥，在带流量功能的企业版部署上，这会在不中断连接的情况下停止流量事件记录。
+</Note>
+
+对于你要部署的每台中继服务器：
+
+## 服务器要求
+
+- 一台 Linux 虚拟机，至少 **1 个 CPU** 和 **1 GB 内存**
+- 公网 IP 地址
+- 一个指向该服务器的域名（例如 `relay-us.example.com`）
+- 已安装 Docker
+- 防火墙端口开放：**443/tcp** 和 **443/udp**（中继），以及 **3478/udp**（STUN）。如果配置多个 STUN 端口，请全部开放
+
+<Note>
+**不需要入站端口 80。** 中继通过 TLS-ALPN-01 挑战自行在 443 上向 Let's Encrypt 证明域名。你的 NetBird 主服务器不同，它仍然需要 80，中继前面的代理也可能需要。
+
+**两条 443 规则都很重要。** 中继在该端口上提供两种传输：基于 TCP 的 WebSocket 和基于 UDP 的 QUIC。客户端会同时尝试两者，并使用先连接的那个。如果 443/udp 关闭，QUIC 尝试会一直运行到超时，WebSocket 承载连接，且没有任何地方报告错误，因此很容易忽略缺失的规则。位于 TLS 终止反向代理之后的中继是例外：它无法提供 QUIC，因此不需要 443/udp。参见[在代理或负载均衡器之后运行中继](#running-the-relay-behind-a-proxy-or-load-balancer)。
+</Note>
+
+## 生成认证密钥
+
+所有中继服务器必须与主服务器共享同一个认证密钥。你可以用以下命令生成：
+
+```bash
+# Generate a secure random secret
+openssl rand -base64 32
+```
+
+保存此密钥。相同的值要用于两处设置：每台中继服务器上的 `NB_AUTH_SECRET`，以及主服务器上的 `relays.secret`。
+
+请从同一个来源把它粘贴到每个文件中，不要重新输入。一个字符写错就会产生一个看似健康却拒绝所有对等节点的中继。
+
+## 创建中继配置
+
+在你的中继服务器上，创建目录和配置：
+
+```bash
+mkdir -p ~/netbird-relay
+cd ~/netbird-relay
+```
+
+创建包含中继设置的 `relay.env`。中继服务器可以通过 Let's Encrypt 自动获取和续期 TLS 证书：
+
+```bash
+NB_LOG_LEVEL=info
+NB_LISTEN_ADDRESS=:443
+NB_EXPOSED_ADDRESS=rels://relay-us.example.com:443
+NB_AUTH_SECRET=your-shared-secret-here
+
+# TLS via Let's Encrypt (automatic certificate provisioning)
+NB_LETSENCRYPT_DOMAINS=relay-us.example.com
+NB_LETSENCRYPT_EMAIL=admin@example.com
+NB_LETSENCRYPT_DATA_DIR=/data/letsencrypt
+
+# Embedded STUN (comma-separated for multiple ports, e.g., 3478,3479)
+NB_ENABLE_STUN=true
+NB_STUN_PORTS=3478
+```
+
+<Note>
+将 `relay-us.example.com` 替换为你的中继服务器域名，将 `your-shared-secret-here` 替换为你生成的密钥。
+</Note>
+
+<Note>
+如果你的主服务器上启用了[对等节点认证](/selfhosted/maintenance/peer-authentication)，请在中继开始为对等节点服务之前，将带有管理公钥的 `NB_PEER_AUTH_PUBLIC_KEYS` 添加到此文件中。否则，中继会拒绝每个进行认证的客户端。
+</Note>
+
+该文件包含共享密钥，因此请仅限 root 可读：
+
+```bash
+chmod 600 relay.env
+```
+
+中继在创建容器时读取 `relay.env`。如果你之后在运行中的中继上修改了该文件，请使用 `docker compose up -d` 应用它。`docker compose restart` 会保留旧值。
+
+创建 `docker-compose.yml`：
+
+```yaml
+services:
+  relay:
+    image: netbirdio/relay:latest
+    container_name: netbird-relay
+    restart: unless-stopped
+    ports:
+      # Both relay transports: WebSocket over TCP and QUIC over UDP.
+      # Docker treats a bare '443:443' as TCP only, so the UDP line is required.
+      - '443:443/tcp'
+      - '443:443/udp'
+      # Expose all ports listed in NB_STUN_PORTS
+      - '3478:3478/udp'
+    env_file:
+      - relay.env
+    volumes:
+      - relay_data:/data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "500m"
+        max-file: "2"
+
+volumes:
+  relay_data:
+```
+
+## 在代理或负载均衡器之后运行中继
+
+在这种形态下，你的代理持有证书，中继在其后面提供明文 HTTP。
+
+仅在负载均衡器或代理已经位于你的中继前面时才使用这种形态。不要仅仅为了在中继主机上终止 TLS 而添加一个代理：中继本身已经这样做了，而在它前面加代理会让你失去 QUIC。
+
+**在中继主机上**，`relay.env` 没有 `NB_LETSENCRYPT_*` 行，监听内部端口，并指定代理的地址：
+
+```bash
+NB_LOG_LEVEL=info
+NB_LISTEN_ADDRESS=:8080
+NB_EXPOSED_ADDRESS=rels://relay-us.example.com:443
+NB_AUTH_SECRET=your-shared-secret-here
+NB_TRUSTED_PROXIES=10.20.0.10
+NB_ENABLE_STUN=true
+NB_STUN_PORTS=3478
+```
+
+在 `NB_EXPOSED_ADDRESS` 中要保留 `rels://` 的写法。没有自己的 TLS 时，中继会以 `rel://` 进行通告。
+
+在 `docker-compose.yml` 中，删除两行 `443` 端口，保留 `3478:3478/udp` 用于 STUN。让端口 8080 只能被代理访问，其他任何东西都不能访问。如果代理在另一台机器上，请用 `'8080:8080/tcp'` 发布该端口，并在网络防火墙或云安全组上只允许代理地址访问。UFW 或 firewalld 等主机防火墙不会限制它，因为 Docker 发布的端口会绕过这些规则。
+
+**你的代理必须：**
+
+- 持有中继域名的证书，并在 443/tcp 上接受连接；
+- 通过 HTTP/1.1 将 WebSocket 升级转发到中继的端口 8080；
+- 将 `X-Real-Ip` 和 `X-Real-Port` 都设置为它收到的连接的地址和源端口，覆盖客户端发送的任何内容。
+
+只有当连接来自 `NB_TRUSTED_PROXIES` 中的地址且两个头都存在时，中继才会使用这两个头。只设置 `X-Real-Ip` 的代理会让每个对等节点都记录为代理自己的地址。透传客户端头的代理会让任何客户端在中继日志中写入它选择的地址。
+
+`NB_TRUSTED_PROXIES` 是中继看到的代理连接来源地址，它并不总是代理的公网地址。当代理和中继共享一个 Docker 网络时，它是代理容器在该网络上的地址。当代理是同一私有网络上的另一台机器时，它是那台机器的私有地址：发布的 Docker 端口会保留原始源地址。
+
+<Warning>
+只信任你所控制的最小代理范围。绝不要使用 `0.0.0.0/0`、`::/0`，或不受信任系统能直接访问中继并伪造这些头的共享网络。条目是以逗号分隔的 IP 地址或 CIDR。主机名会被拒绝，而像 `10.20.0.10/24` 这样的前缀会信任整个 `/24`。
+</Warning>
+
+这些头只决定中继记录哪个客户端地址，包括用于故障排除的 `invalid signature` 行中的地址。认证不依赖它们。
+
+使用 `docker compose up -d relay` 应用对 `NB_TRUSTED_PROXIES` 的更改。无效条目会停止中继：它以 `failed to parse trusted proxies: ...` 退出，并在循环中重启直到你修复。要确认设置生效，请检查中继是否记录你的对等节点地址而不是代理地址：
+
+```bash
+docker compose logs relay | grep 'WS client connected from'
+```
+
+`NB_TRUSTED_PROXIES` 对应的 CLI 参数是 `--trusted-proxies`，自 **v0.75.0** 起可用。
+
+启动时，中继会报告它无法提供 QUIC：
+
+```
+WARN relay/server/server.go:78: Not starting QUIC listener: valid TLS config is required for QUIC listener
+```
+
+这在这里是预期行为。对等节点通过 WebSocket 连接，因此代理和中继主机都不需要 443/udp。代理需要 443/tcp，以及它获取自身证书所需的端口，通常是 80/tcp。中继主机需要 3478/udp 用于 STUN。
+
+## 在 Cloudflare 代理之后运行中继
+
+当中继的 DNS 记录由 Cloudflare 代理（橙云）时，Cloudflare 通过 HTTPS 在 443 上连接中继。与上一节中的代理不同，它不要求中继提供明文 HTTP：中继保留自己的 TLS。将区域的 SSL/TLS 加密模式设置为 **Full (strict)**。与仅使用 DNS 解析的中继相比：
+
+- **对等节点只通过 WebSocket 连接。** QUIC 无法通过 Cloudflare 的代理，因此 `netbird status -d` 将中继显示为 `Available via ws`，中继日志中没有 QUIC 客户端。
+- **从文件提供证书。** 当名称被代理时，中继无法自行获取 Let's Encrypt 证书：Cloudflare 回答 `525`，中继记录 `acme/autocert: missing certificate`。请使用其他方式签发的证书，例如不需要连接到主机的 DNS-01 挑战，并按[替代方案：使用现有证书的 TLS](#alternative-tls-with-existing-certificates)进行配置。
+- **将 STUN 移出被代理的名称。** STUN 是 UDP，无法通过代理，因此 `stun:<relay domain>:3478` 停止响应。为中继主机创建一条仅 DNS 的记录，例如 `stun-us.example.com`，并在[编辑 config.yaml](#edit-config-yaml)中将其列为管理服务 `stuns` 中的 `uri: "stun:stun-us.example.com:3478"`，而不是中继的代理名称。仅 DNS 记录会公开中继主机的地址。要隐藏它，请不创建仅 DNS 记录，并在 `stuns` 中列出一个公共 STUN 服务器，例如 `uri: "stun:stun.cloudflare.com:3478"`。
+- **中继记录的是 Cloudflare 的地址，而不是对等节点的地址。** 将 Cloudflare 的地址段加入中继的 `NB_TRUSTED_PROXIES` 也无法解决此问题，因为只有当请求同时携带 `X-Real-Ip` 和 `X-Real-Port` 时，中继才会从头中获取对等节点地址，而通过对等节点经 Cloudflare 发出的请求不会同时携带这两者。请不要加入这些地址段。
+- **将中继主机锁定为仅接受 Cloudflare。** 名称被代理后，任何直接连接中继主机自身地址的人仍能得到中继响应，无论是 443/tcp 还是 443/udp（QUIC），从而绕过 Cloudflare。在中继主机前的防火墙中，只允许来自 Cloudflare 地址段的 443/tcp（方法与[关闭直连路径](/selfhosted/external-reverse-proxy#close-the-direct-path)相同），并阻止 443/udp。对等节点已经通过 443/tcp 使用 WebSocket（第一点），因此阻止 443/udp 不会影响它们。如果你创建了仅 DNS 的 STUN 记录，请保持 3478/udp 对所有来源开放。防火墙仍会允许任何将自己 Cloudflare 区域指向中继主机地址的人进入，但中继会拒绝任何没有你的 NetBird 服务器签发的中继令牌的连接。
+
+如果主服务器也在 Cloudflare 之后，请参见[位于 Cloudflare 代理之后](/selfhosted/external-reverse-proxy#behind-cloudflares-proxy)。
+
+## 替代方案：使用现有证书的 TLS
+
+如果你已有 TLS 证书（例如通配符证书或来自自己 CA 的证书），请删除 `relay.env` 中的三行 `NB_LETSENCRYPT_*` 并添加：
+
+```bash
+NB_TLS_CERT_FILE=/certs/fullchain.pem
+NB_TLS_KEY_FILE=/certs/privkey.pem
+```
+
+然后将 `docker-compose.yml` 中中继服务的 `volumes:` 列表替换为下面这个。不要把它作为第二个 `volumes:` 键添加，那会使文件无效：
+
+```yaml
+    volumes:
+      - /path/to/certs:/certs:ro
+      - relay_data:/data
+```
+
+`fullchain.pem` 是你的证书后跟所有中间证书，并且证书必须覆盖中继的域名。有四件事容易让人踩坑：
+
+- **两个变量都要设置，并删除所有 `NB_LETSENCRYPT_*` 行。** 如果仍保留 Let's Encrypt 行，中继会使用 Let's Encrypt 并忽略你的文件，下面的 `curl -v` 检查会显示 Let's Encrypt 的颁发者而不是你的。如果只设置了其中一个 `NB_TLS_*` 变量，中继会以完全没有 TLS 的状态启动，迹象是启动时缺少 QUIC 行。
+- **启动日志中没有任何内容提到你的证书。** 下面的 `curl -v` 检查是确认实际提供的是你的证书的方法。
+- **文件只在启动时读取一次。** 每次续期后都要重启中继：`docker compose restart relay`。
+- **私有 CA 必须被每个对等节点信任。** NetBird 会根据每台设备的操作系统信任库检查中继证书，没有配置独立 CA 的设置。不信任你的 CA 的设备会将中继报告为 `Unavailable`，并显示 `x509: certificate signed by unknown authority`，且无法通过中继与其他对等节点通信。切换前请将 CA 分发到每台设备。
+
+## 启动中继服务器
+
+```bash
+docker compose up -d
+```
+
+验证它正在运行：
+
+```bash
+docker compose logs -f
+```
+
+你应该看到中继公布其暴露地址、两个监听器和 STUN 服务器：
+
+```
+INFO relay/cmd/root.go:242: server will be available on: rels://relay-us.example.com:443
+INFO relay/server/listener/ws/listener.go:51: WS server listening address: :443
+INFO relay/server/listener/quic/listener.go:39: QUIC server listening on address: :443
+INFO [component: stun] stun/server.go:71: STUN server listening on [::]:3478
+```
+
+这些行旁边还会出现其他日志，包括 Let's Encrypt 设置、健康检查服务器和指标服务器。顺序每次启动都可能不同，因为监听器是并发启动的。重要的是四行都存在，而不是它们的位置。
+
+缺少 QUIC 行表示中继自身没有 TLS 配置，这只有在 TLS 终止代理之后才是预期的。
+
+如果你配置了 Let's Encrypt，中继会在第一个传入请求时惰性生成 TLS 证书。可通过运行以下命令触发证书供应并验证：
+
+```bash
+curl -v https://relay-us.example.com/
+```
+
+返回 `404 page not found` 是预期的。关键是 TLS 握手成功：
+
+```
+* Server certificate:
+*  subject: CN=relay-us.example.com
+*  issuer: C=US; O=Let's Encrypt; CN=E8
+*  SSL certificate verify ok.
+```
+
+颁发者的 `CN` 指的是为你的证书签名的中间证书，因此你的通常会不同。
+
+这里可能出现两种问题，表现不同。如果第一次尝试因 `SSL_ERROR_SYSCALL` 等 TLS 错误而失败，请等待几秒后再运行一次：第一个请求正是触发签发的请求，在签发期间可能会超时。
+
+如果命令一直挂起，既没有输出也没有错误，说明签发卡住了而不只是慢，只有中继能告诉你原因：
+
+```bash
+docker compose logs relay | grep -i acme
+```
+
+如果你多次重建同一台中继主机，最可能的原因是速率限制。Let's Encrypt 对一组完全相同的域名每周允许五张证书。
+
+## 对其他中继服务器重复操作
+
+如果要部署多个中继（例如用于不同区域），请在每台服务器上重复上述步骤。使用**相同的 `NB_AUTH_SECRET`**，但每台更新域名。
+
+## 更新主服务器配置
+
+现在更新你的 NetBird 主服务器，使其使用外部中继而不是内置中继。
+
+### 编辑 config.yaml
+
+在主服务器上，编辑 `config.yaml` 文件：
+
+```bash
+cd ~/netbird  # or wherever your deployment is
+nano config.yaml
+```
+
+在现有的 `server:` 块内添加 `stuns` 和 `relays`，缩进与该块中已有的键相同。在该块内任何位置都可以。
+
+这是添加，不是替换。请让 `server:` 下已有的每个键保持原样。快速启动部署在该块中还带有 `auth`、`reverseProxy` 和 `store` 部分，分别保存你的 OIDC 重定向 URI、反向代理信任设置和数据存储加密密钥。覆盖其中任何一个都会破坏部署，因此不要将下面的示例直接覆盖到现有块上。
+
+`relays.addresses` 的存在会禁用内置中继，同时也会禁用内置 STUN 服务器，因此需要 `stuns` 部分来提供外部 STUN 地址。
+
+你不需要移除 `server.authSecret`。只有在内置中继运行时才需要它。在企业版部署上保留它也是更安全的做法，因为相同的值还有第二个用途：参见[商业许可证下的外部中继](/selfhosted/enterprise/external-relays)。
+
+`relays` 和 `stuns` 均自 **v0.65.0** 起可用。
+
+```yaml
+server:
+  listenAddress: ":80"
+  exposedAddress: "https://netbird.example.com:443"
+  # Leave authSecret as it is. relays.addresses below is what disables the embedded relay.
+  authSecret: "your-existing-secret"
+  # stunPorts no longer applies once stuns is set, so you can comment it out
+  # stunPorts:
+  #   - 3478
+  metricsPort: 9090
+  healthcheckAddress: ":9000"
+  logLevel: "info"
+  logFile: "console"
+  dataDir: "/var/lib/netbird"
+
+  # External STUN servers (your relay servers)
+  stuns:
+    - uri: "stun:relay-us.example.com:3478"
+      proto: "udp"
+    - uri: "stun:relay-eu.example.com:3478"
+      proto: "udp"
+
+  # External relay servers
+  relays:
+    addresses:
+      - "rels://relay-us.example.com:443"
+      - "rels://relay-eu.example.com:443"
+    secret: "your-shared-secret-here"
+    credentialsTTL: "24h"
+
+  # ... the rest of your existing configuration is unchanged
+```
+
+<Warning>
+`relays` 下的 `secret` 与每台中继服务器上的 `NB_AUTH_SECRET` **必须完全一致**。如果不同，对等节点无法使用该中继。
+</Warning>
+
+<Note>
+主服务器 `netbird-server` 容器上的 `NB_AUTH_SECRET`（NetBird v0.83.0 及更高版本）与中继服务器上的 `NB_AUTH_SECRET` 是不同的设置：它取代的是 `server.authSecret`，而不是 `relays.secret`。当设置了 `relays.secret` 时，外部中继使用它，主服务器上的 `NB_AUTH_SECRET` 对它们没有影响。当它为空时，它们使用 `server.authSecret`，而 `NB_AUTH_SECRET` 可以覆盖它。
+</Note>
+
+不匹配最容易在中继主机上发现，它会为每个被拒绝的对等节点记录 `failed to handshake: ... invalid signature`。
+
+从对等节点侧更难发现，因为对等节点只列出它实际在使用的中继。多个中继中有一个坏掉永远不会表现为失败：对等节点会选择一个可用的，而坏掉的那个只是不出现。只有当所有中继都拒绝时，`netbird status -d` 才会报告 `Unavailable, reason: failed to get reader: failed to read frame header: EOF`。`stun:` 条目始终显示为 `Available`，因为 STUN 不需要认证。
+
+### 更新 docker-compose.yml（可选）
+
+如果你的主服务器之前暴露了 STUN 端口 3478，可以移除它，因为 STUN 现在由外部中继处理。只更改 `ports` 条目，服务的其余部分保持不变：
+
+```yaml
+  netbird-server:
+    image: netbirdio/netbird-server:latest
+    container_name: netbird-server
+    restart: unless-stopped
+    networks: [netbird]
+    # Remove the STUN port - no longer needed
+    # ports:
+    #   - '3478:3478/udp'
+    volumes:
+      - netbird_data:/var/lib/netbird
+      - ./config.yaml:/etc/netbird/config.yaml
+    command: ["--config", "/etc/netbird/config.yaml"]
+    # ... the rest of this service, including its labels, is unchanged
+```
+
+### 重启主服务器
+
+你需要哪个命令取决于你是否执行了上面的可选 `docker-compose.yml` 步骤。
+
+**如果只编辑了 `config.yaml`**，重启容器：
+
+```bash
+docker compose restart netbird-server
+```
+
+`config.yaml` 是绑定挂载，因此编辑它不会改变 Docker Compose 比较的任何内容。`docker compose up -d` 会报告服务已经是最新的，服务器将继续使用旧配置。
+
+**如果你还从 `docker-compose.yml` 中移除了 STUN 端口**，请改为重建容器：
+
+```bash
+docker compose up -d netbird-server
+```
+
+发布的端口在创建容器时就固定了，因此 `docker compose restart` 无法移除它：容器会带着仍在的映射回来，且没有任何地方报告问题。重建容器会同时应用两个文件，因此这一条命令也涵盖了 `config.yaml` 的更改。
+
+<Note>
+这里避免使用 `docker compose down`。它还会停止其他所有服务，包括你的反向代理，在较大的部署中还包括数据库和流量服务。
+</Note>
+
+## 内置中继现已关闭
+
+设置 `relays.addresses` 会关闭内置中继。没有任何设置能让它与外部中继并行运行，把主服务器自己的地址列入其中也不会让它恢复：客户端会拿到一个永不响应的地址。
+
+```bash
+curl https://netbird.example.com/relay
+```
+
+```
+Relay service not enabled
+```
+
+该端点以 HTTP 404 响应，上面那一行作为响应体。如果想同时看到状态码，可在命令中添加 `-i`。
+
+从现在起，中继容量取决于你的外部中继主机所提供的能力。请据此进行容量规划。
+
+<Note>
+这是一次切换，而不是渐进迁移。应用更改的重启也是断开内置中继所承载的所有连接的重启，因此这些对等节点会直接重连到外部中继。在编辑 `config.yaml` 之前，请先启动中继主机并确认它们能响应，因为不存在两者同时可用的过渡期。
+</Note>
+
+## 验证配置
+
+### 检查主服务器日志
+
+```bash
+docker compose logs netbird-server
+```
+
+确认内置中继已禁用，并列出了你的外部中继地址：
+
+```
+INFO combined/cmd/root.go:   Management: true (log level: info)
+INFO combined/cmd/root.go:   Signal: true (log level: info)
+INFO combined/cmd/root.go:   Relay: false (log level: )
+```
+
+```
+Relay addresses: [rels://relay-us.example.com:443 rels://relay-eu.example.com:443]
+```
+
+地址列表会记录两次，来自服务器中两个不同的位置。这是正常的。
+
+### 检查对等节点状态
+
+连接一个 NetBird 客户端，验证 STUN 和中继服务都可用：
+
+```bash
+netbird status -d
+```
+
+输出会列出你的外部 STUN 和中继服务器。每个配置的 STUN 服务器都会出现。中继的工作方式不同：客户端并行拨打它们并保留第一个响应的，通常是最近的那个。那个就成为它的**主中继**，因此多个区域的中继会为每个客户端自动选择最近的。
+
+```
+Relays:
+  [stun:relay-us.example.com:3478] is Available
+  [stun:relay-eu.example.com:3478] is Available
+  [rels://relay-eu.example.com:443] is Available via ws
+```
+
+你可能会看到不止一行 `rels://`。当另一个对等节点选择了不同的中继时，客户端也会连接到那个对等节点的主中继，因此在多区域部署中同时保持两个中继连接是正常的。
+
+后缀表示在竞速中胜出的传输方式，根据谁先响应而是 `ws` 或 `quic`。两者都正常，同一部署中的两个对等节点可能得到不同的结果，都不是问题的迹象。443/udp 带来的是 QUIC 尝试可以凭实力胜出或落败，而不是一直等待到超时。
+
+### 测试故障转移
+
+停止对等节点实际使用的中继，即其 `rels://` 行上的那个，否则看不到任何变化。然后再次检查该对等节点。
+
+请看 `rels://` 行，而不是 `stun:` 行。它能显示故障转移是否生效：停止的中继会从该行消失，存活的中继承载流量。
+
+```
+  [rels://relay-us.example.com:443] is Available via ws
+```
+
+`stun:` 条目不是可靠的故障转移信号。根据具体情况，它们可能将停止的服务器报告为带原因的 `Unavailable`，也可能对所有配置的 STUN 服务器（包括健康的）停留在 `Checking...`，且不会自行清除，重启客户端后也不会。这两种情况都观察到过。无论如何，停止的中继恢复后它们会回到 `Available`，因此不要把 `Checking...` 解读为第二次故障。
+
+### 测试中继连通性
+
+你可以强制所有对等连接通过中继，以端到端验证它是否工作。在客户端上运行：
+
+```bash
+sudo netbird service reconfigure --service-env NB_FORCE_RELAY=true
+```
+
+然后测试与另一个对等节点的连通性（例如用 `ping`）。
+
+确认后，切回正常模式。客户端会先尝试点对点连接，只有在无法直接连接时才回退到中继：
+
+```bash
+sudo netbird service reconfigure --service-env NB_FORCE_RELAY=false
+```

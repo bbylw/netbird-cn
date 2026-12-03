@@ -1,0 +1,110 @@
+---
+title: "NetBird 简介"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '了解关于 NetBird 的一切。'
+
+# NetBird 简介
+
+<YouTube videoId="CFa7SY4Up9k" />
+
+NetBird 是一个开源的零信任网络平台，可让你为组织或家庭创建安全的专用网络。我们将 NetBird 设计得简单而快速，几乎无需配置，彻底告别开放端口、复杂防火墙规则、VPN 网关等繁琐操作。
+
+<Note>
+    NetBird 是一个**[开源](https://github.com/netbirdio/netbird)**项目，可以进行自托管。
+    在[此处](/about-netbird/self-hosted-vs-cloud)查看自托管版与云托管版的对比。
+</Note>
+
+NetBird 没有集中的 VPN 服务器——你的计算机、设备、机器和服务器之间通过快速加密隧道直接相互连接。
+它创建了一个高性能的点对点 [WireGuard®](https://www.wireguard.com/) overlay 网络，只需几次点击即可连接运行在任何地方的机器。
+
+使用 NetBird 部署安全的点对点 VPN 实际上只需不到 5 分钟。
+
+<div className="not-prose mb-16 mt-6 flex gap-3">
+  <Button href="https://app.netbird.io/install" arrow="right" children="试用 NetBird 云版" />
+  <Button href="/selfhosted/selfhosted-quickstart" variant="outline-arrow" arrow="right" children="自托管部署 NetBird" />
+</div>
+
+<Tiles 
+  title="指南" 
+  id="guides" 
+  items={[
+    {
+      href: '/get-started',
+      name: '入门指南',
+      description: '不到 5 分钟即可上手 NetBird。了解安装与设置的基础知识。',
+    },
+    {
+      href: '/selfhosted/selfhosted-quickstart',
+      name: '自托管 NetBird',
+      description: '5 分钟上手自托管 NetBird。了解如何部署和配置你自己的 NetBird 实例。',
+    },
+    {
+      href: '/manage/access-control/manage-network-access',
+      name: '管理网络访问',
+      description:
+          '了解如何使用访问控制策略管理和保护对你的机器和资源的访问。',
+    },
+    {
+      href: '/manage/team/add-users-to-your-network',
+      name: '向网络添加用户',
+      description: '了解如何将团队成员添加到你的 NetBird 网络并管理用户访问权限。',
+    },
+    {
+      href: '/manage/network-routes',
+      name: '将流量路由到专用网络',
+      description:
+        '了解如何为 LAN、VPS 实例和企业专用网络提供安全访问。',
+    },
+    {
+      href: '/use-cases/remote-access/exit-nodes',
+      name: '配置默认路由',
+      description: '为互联网流量设置默认路由，并为你的网络配置出口节点。',
+    },
+    {
+      href: '/manage/activity/traffic-events-logging',
+      name: '记录与监控网络活动',
+      description:
+        '了解如何在你的 NetBird 账户中跟踪和监控系统与网络活动。',
+    },
+    {
+      href: '/manage/dns',
+      name: '管理网络中的 DNS',
+      description:
+          '为你的专用网络配置自定义名称服务器和 DNS 设置。',
+    },
+  ]} 
+/>
+
+<Tiles 
+  title="关于 NetBird" 
+  id="about-netbird" 
+  items={[
+    {
+      href: '/about-netbird/how-netbird-works',
+      name: 'NetBird 的工作原理',
+      description: '了解 NetBird 的概念、架构、协议，以及它如何创建安全的网络。',
+    },
+    {
+      href: '/about-netbird/netbird-vs-traditional-vpn',
+      name: 'NetBird 与传统 VPN 对比',
+      description:
+        '了解 NetBird 与传统 VPN 的对比、为何使用 WireGuard，以及零信任网络的优势。',
+    },
+    {
+      href: '/about-netbird/self-hosted-vs-cloud',
+      name: '自托管与云版对比',
+      description:
+        '对比 NetBird 云版与自托管版，确定哪种部署方式适合你的需求。',
+    },
+    {
+      href: '/manage/peers/browser-client/architecture',
+      name: '浏览器客户端架构',
+      description:
+        '了解浏览器客户端如何使用 WebAssembly 直接从 Web 浏览器实现安全的远程访问。',
+    },
+  ]} 
+/>
+

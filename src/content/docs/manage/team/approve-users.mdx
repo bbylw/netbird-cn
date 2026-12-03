@@ -1,0 +1,49 @@
+---
+title: "批准用户"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 批准用户
+用户批准功能通过在用户通过域名匹配加入你的 NetBird 组织之前要求管理员手动批准，来增强安全性。
+新的 NetBird Cloud 账户默认启用用户批准。
+
+<Note>
+    你自己已登录并正在等待批准？请参阅[等待批准和账户邀请](/help/troubleshooting-account-access)，了解“等待批准”屏幕的含义以及下一步该做什么。
+</Note>
+
+## 要求用户批准
+在控制台中，前往 **Settings → Authentication**（设置 → 身份验证）并启用或禁用 `User Approval Required`（需要用户批准）。
+
+- **启用**：要求通过域名匹配加入的新用户获得手动批准。用户在获批前将被阻止。请参阅[下文](#approve-or-reject-user)了解如何批准或拒绝用户。
+- **禁用**：不要求对新用户进行手动批准。通过域名匹配加入的用户将自动添加到组织。
+
+<p>
+    <img src="/docs-static/img/manage/team/approve-users/netbird-authentication-settings-approval.png" alt="设置中身份验证选项卡上的需要用户批准开关" className="imagewrapper-big"/>
+</p>
+
+## 批准或拒绝用户
+要批准用户，请从侧边栏顶部打开 [Users](https://app.netbird.io/team/users)，然后点击用户表格右侧的 `Approve`（批准）或 `Reject`（拒绝）按钮。
+
+在等待期间，用户会看到 **Waiting for Approval**（等待批准）屏幕；当 NetBird 能够查询到时，该屏幕会显示账户所有者的电子邮件地址（部分隐藏）。否则，它只会要求用户联系账户所有者。任何管理员都可以批准他们，而不仅是所有者。批准后，用户点击该屏幕上的 **Refresh**（刷新）即可加入账户。
+
+<p>
+    <img src="/docs-static/img/manage/team/approve-users/netbird-user-approval.png" alt="用户表格中待处理用户行上的批准和拒绝按钮" className="imagewrapper-big"/>
+</p>
+
+待处理用户在 `Users` 表格中的状态为 `Pending`（待处理）。当有多人等待时，表格上方的 `Pending Approval` 按钮会将其筛选为仅显示这些用户，并带有一个显示待处理数量的徽章。该按钮仅在至少有一个用户等待时出现。
+
+<Note>
+    `Reject` 会将用户从账户中移除，且该移除操作无法撤销。被拒绝的用户可以再次登录并重新创建为待处理状态；拒绝不会永久阻止未来的登录。
+</Note>
+
+`Approve` 和 `Reject` 按钮仅对具有更新用户权限的角色显示，即 `Owner` 和 `Admin`。`Network Admin` 对 `Users` 页面具有只读访问权限，不会看到这些按钮。完整说明请参阅[用户角色](/manage/team/user-roles)。
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上为我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 查看 NetBird 在 GitHub 上的[最新版本](https://github.com/netbirdio/netbird/releases)

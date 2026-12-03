@@ -1,0 +1,24 @@
+---
+title: "集成"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '将特定的智能体工具和网关连接到 NetBird 智能体网络：Claude Code、Codex、LiteLLM 和 agentgateway。'
+
+# 集成
+
+这些指南展示如何将常见的 AI 工具和网关指向你的[智能体网络端点](/agent-network/how-it-works#llm-apis-and-ai-gateways)。在所有情况下，客户端都不持有提供商 API 密钥。NetBird 根据你的[策略](/agent-network/policies)授权请求，并在服务端注入上游密钥。
+
+连接第一个提供商后，请将下面示例中的 `<your-endpoint>` 替换为**智能体网络 → 智能体 → 提供商**页面上显示的端点。
+
+## 本节内容
+
+- [Claude Code](/agent-network/integrations/claude-code)：通过 NetBird 路由 Claude Code。
+- [Codex](/agent-network/integrations/codex)：将 Codex CLI 指向端点。
+- [LiteLLM](/agent-network/integrations/litellm)：使用 LiteLLM 网关，实现基于身份的归属和预算。
+- [agentgateway](/agent-network/integrations/agentgateway)：通过私有监听器路由 OpenAI 和 Anthropic 请求，并使用受信任的 NetBird 身份请求头。
+- [vLLM](/agent-network/integrations/vllm)：连接自托管的、兼容 OpenAI 的 vLLM 服务器。
+- [Google Vertex AI](/agent-network/integrations/vertex-ai)：使用 Google Cloud 服务账户连接 Vertex AI 上的 Gemini 和 Claude。
+- [AWS Bedrock](/agent-network/integrations/bedrock)：使用 Bedrock API 密钥连接 Bedrock 上的 Claude、Llama 和 Nova。
+- [Kimi（Moonshot AI）](/agent-network/integrations/kimi)：连接 Moonshot 的 Kimi 模型，并将 Kimi CLI 或 Claude Code 指向端点。

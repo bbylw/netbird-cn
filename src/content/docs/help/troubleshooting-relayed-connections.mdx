@@ -1,0 +1,267 @@
+---
+title: "中继连接故障排查"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = "了解 NetBird 连接为何是中继而非 P2P、如何找到并移除阻碍因素，以及何时中继才是正确的结果。"
+
+# 中继连接故障排查
+
+NetBird 始终优先选择直接的对等之间（P2P）连接，当无法建立直连路径时才会回退到中继服务器。中继连接是可以正常工作的。它只是增加了延迟并共享中继的带宽，因为流量要经过中间方而不是直接在对等节点之间流动。本页教你找出连接*为什么*被中继、在可修复时修复它，并识别哪些情况下中继是应有结果而非故障。
+
+本页中的端点针对 **NetBird 云版**。自托管部署的流程完全相同。请替换为[自托管端口要求](/selfhosted/selfhosted-guide#port-requirements)中您自己的信令、STUN 和中继端点。
+
+<Note>
+中继连接与直连一样安全。流量在离开设备之前就已用 WireGuard 端到端加密，中继只转发它无法读取的数据包。代价是延迟和吞吐量，绝不涉及机密性。
+</Note>
+
+## 首先，确认它确实被中继了
+
+在任一对等节点上查看连接的详细信息：
+
+```bash
+netbird status -d
+```
+
+找到相关对等节点，查看 **Connection type** 字段：
+
+```
+ server-fra-1.netbird.cloud:
+  NetBird IP: 100.75.226.48
+  Public key: Mi6jtrK5To...
+  Status: Connected
+  -- detail --
+  Connection type: Relayed
+  ICE candidate (Local/Remote): -/-
+  ICE candidate endpoints (Local/Remote): -/-
+  Relay server address: rels://us-nyc-2.relay.netbird.io:443
+  Last WireGuard handshake: 25 seconds ago
+  Networks: -
+  Latency: 89.5ms
+```
+
+| 字段 | 它告诉您什么 |
+|---|---|
+| `Connection type: Relayed` | 流量经由中继服务器而非直接在对等节点之间流动 |
+| `ICE candidate (Local/Remote)` | ICE 选中的候选对；中继连接上显示为 `-/-`，原因见下文 |
+| `Relay server address` | 承载该连接的是哪台中继服务器 |
+| `Last WireGuard handshake` | 握手时间较近说明隧道本身健康，无论是否中继 |
+
+如果连接类型是 `P2P` 但链路很慢，请到此为止。那是另一个问题（路径质量、MTU 或负载），不是中继问题。请改从[通用客户端故障排查页](/help/troubleshooting-client#net-bird-client-status)开始。
+
+## 心智模型
+
+如果只记住一件事，请记住：**中继连接不是失败；它是打洞失败后的安全网。** 您要弄清楚自己处于以下哪种情况：
+
+```
+                 Why is this connection relayed?
+                          │
+        ┌─────────────────┴─────────────────┐
+        │                                   │
+  A fixable blocker                  An unfixable NAT
+  (Signal, STUN, or UDP is           (both sides scramble ports
+  blocked somewhere, find           per destination, relay is
+  it and remove it)                  doing its designed job)
+```
+
+您无法要求 NetBird 直接测量 NAT 行为，因此只能通过**排除法**推进：先排查已知会破坏打洞的环境，然后逐一清除可修复的阻碍因素。如果两端的所有检查都通过，连接仍被中继，那么您就证明了 NAT 是原因，中继是设计好的答案，而不是有待修复的问题。
+
+## 四个角色
+
+有四个因素决定连接是否会直连。每个因素都对应下面流程中的一项检查。
+
+**NAT，障碍。** 路由器会重写地址，因此位于 NAT 后面的对等节点无法接收主动送来的流量。大多数 NAT 会分配一个*可预测的*公共地址供打洞使用；对称 NAT 和运营商级 NAT (CGNAT) 会为每个目标分配*不同的*地址，从而彻底破坏打洞。相关原理见[理解 NAT 与连通性](/about-netbird/understanding-nat-and-connectivity)。
+
+**信令，信使。** 对等节点通过信令服务（`signal.netbird.io`，TCP/443）交换各自的候选地址。如果信令不可达，对等节点甚至无法互相交换信息，连接会悄悄落到中继上。
+
+**STUN，镜子。** 对等节点通过询问 STUN 服务器（`stun.netbird.io`，UDP 80、443、3478、5555）来发现自己的公共地址。如果发往 STUN 的出站 UDP 被阻止，对等节点永远无法获得公共候选地址，打洞也就不会开始。
+
+**中继，安全网。** 当没有可用的直连路径时，两个对等节点都主动连接到中继（`*.relay.netbird.io`，TCP/443），流量经由它传输，且仍然是端到端加密的。
+
+权威的端点和端口列表见[端口与防火墙](/about-netbird/ports-and-firewalls)。
+
+## 解读 ICE 候选
+
+`ICE candidate (Local/Remote)` 字段显示 ICE *选中*的候选对：即隧道实际使用的地址。它只报告成功的结果。如果打洞未完成，就没有选中的候选对，字段显示为 `-/-`。
+
+| 候选 | 含义 | 影响 |
+|---|---|---|
+| `host` | 本地接口地址 | 通过直接可达的地址进行 P2P |
+| `srflx` | 服务器反射型：本端的公共地址，通过 STUN 发现 | P2P；打洞成功穿过了本端的 NAT |
+| `prflx` | 对等反射型：在连通性检查过程中获知的地址 | P2P；可用地址在检查过程中浮现 |
+| `relay` | TURN 中继分配 | 旧版回退：仅当对等节点到 NetBird 中继的连接中断、改由 TURN 承载流量时出现 |
+| `-` | 未选中候选，ICE 未完成 | 所有中继连接上都会出现 |
+
+这个字段容易引人误解：把 `-` 解读为"STUN 不可达或 UDP 被阻止"。这只是导致该结果的一种方式（本端从未收集到公共候选）。另一种是对称 NAT：STUN 正常工作，双方都收集到 `srflx` 候选，但连通性检查仍然失败，因为每个 NAT 为每个目标分配不同的端口，所以通告的地址永远不是数据包实际到达的源地址。两种原因都会导致相同的 `-/-`，而且**两个对等节点都会显示它**：中继连接不会显示一端好一端坏，因此仅靠这个字段无法判断该修复哪个网络。下面的[决策流程](#the-decision-flow)可以。
+
+客户端日志也能直接区分这两种原因。用 `netbird debug log level debug` 提高日志级别（或使用[调试包](/help/troubleshooting-client#debug-bundle)中的日志），查找候选和状态行：
+
+```
+discovered local candidate udp4 srflx 203.0.113.10:51791 ...
+ICE ConnectionState has changed to Checking
+ICE ConnectionState has changed to Failed
+```
+
+如果出现 `srflx` 行，但状态仍从 `Checking` 循环到 `Failed`，说明 STUN 发现正常，是有东西在阻止直连路径本身：主机防火墙（[步骤 4](#step-4-is-a-host-firewall-in-the-way)）、只允许发往 NetBird 端点的 UDP 的出站策略，或者对称 NAT。在得出对称 NAT 结论之前，先清除两端的这两种可修复情况（[步骤 5](#step-5-repeat-on-the-other-peer)），参见[步骤 1](#step-1-environment-triage)和[步骤 6](#step-6-conclude-or-escalate)。如果完全没有 `srflx` 行，说明本端从未获知其公共地址，即 STUN 或 UDP 被阻止：请转到[步骤 3](#step-3-is-stun-reachable)。对称 NAT 的一个明显迹象是：这些行中每个 STUN 目标对应的 `srflx` 端口都不同。
+
+## 决策流程
+
+请按顺序执行以下步骤。每一步都会告诉您何时继续、何时停止。
+
+```
+Confirm it's Relayed
+   │
+1. Environment triage: are BOTH peers on known-symmetric networks?
+   │     yes → relay is expected, stop here
+   │ no / unsure
+2. Control plane reachable? (Signal + Management, TCP/443)
+3. STUN reachable? (Relays section of netbird status -d)
+4. Host firewall in the way?
+5. Repeat 2–4 on the other peer
+   │
+   all clean on both ends, still Relayed
+   └──▶ symmetric NAT proven by elimination:
+        relay is the designed path
+```
+
+### 步骤 1：环境排查
+
+有些网络已知会破坏打洞，无论防火墙配置多么干净。在检查其他任何内容之前，先问问每个对等节点位于什么环境中：
+
+- **移动和蜂窝网络**：运营商使用 CGNAT，其行为通常是对称的。
+- **云 NAT 网关**（AWS NAT Gateway、GCP Cloud NAT）：对于没有公共 IP 的实例，设计上就是对称的。
+- **严格模式的企业防火墙**：Cisco ASA、Palo Alto、Fortinet 等设备通常默认使用对称 NAT，有时在设置中标注为"strict NAT"。
+
+如果**两个**对等节点都位于这类网络上，打洞就无法成功，而且对于移动网络或云 NAT，任何防火墙调整都改变不了这一点。中继是预期结果，您可以在此停止（参见[何时中继才是正确答案](#when-relay-is-the-right-answer)）。您能控制的企业防火墙是例外：其 NAT 模式通常可调，请参阅[企业防火墙](/about-netbird/ports-and-firewalls#corporate-firewalls)。如果只有一侧受影响，或者您不确定，请继续：只要有一侧是可预测的，通常就足以实现 P2P。
+
+<Note>
+CGNAT 的一个迹象：您的网络呈现的公共地址位于 `100.64.0.0/10`，这是为运营商级 NAT 保留的地址段。不要把它与自己的 NetBird IP 混淆。NetBird 有意对其覆盖网络使用同一地址段，因此只有您*面向 ISP* 的连接所显示的地址才算数。
+</Note>
+
+### 步骤 2：控制平面是否可达？
+
+如果对等节点无法访问信令服务，候选就永远不会交换，连接会直接走中继，这是一个常见的隐性原因。从该对等节点确认到两个控制平面端点的出站 TCP/443：
+
+```bash
+curl -sf https://api.netbird.io/api > /dev/null && echo "management: OK"
+nc -zv signal.netbird.io 443
+```
+
+两项都必须成功。如果不成功，请先修复到这些端点的出站 TCP/443；在对等节点能与控制平面通信之前，其他一切都无从谈起。
+
+### 步骤 3：STUN 是否可达？
+
+打洞从 STUN 开始，而 STUN 运行在 UDP 上。最好的证据已经在 `netbird status -d` 中。靠近底部的 `Relays:` 部分会报告每个 STUN 和中继端点的可达性：
+
+```
+Relays:
+  [stun:stun.netbird.io:3478] is Available
+  [turn:turn.netbird.io:443?transport=udp] is Unavailable, reason: allocate: all retransmissions failed
+  [rels://us-nyc-2.relay.netbird.io:443] is Available
+```
+
+任何 `Unavailable` 条目都表示到该端点的传输在路径上被丢弃，通常是站点的出口防火墙所为。请让负责防火墙的人放行相应的出站流量：到 `stun.netbird.io` 的 UDP 端口 80、443、3478 和 5555，以及到 `turn.netbird.io` 的 UDP 端口 80 和 443 加 TCP 端口 443 到 65535。准确的列表和示例规则见[端口与防火墙](/about-netbird/ports-and-firewalls#outbound-ports)。如果站点使用知名的企业防火墙或 SASE 产品（Palo Alto、Fortinet、Zscaler 等），[企业防火墙](/about-netbird/ports-and-firewalls#corporate-firewalls)列出了各厂商需要放行的内容。
+
+<Warning>
+NetBird 从不需要您在周边防火墙上开放入站端口。
+</Warning>
+
+### 步骤 4：是否有主机防火墙阻挡？
+
+主机自身的防火墙或安全软件可能在 UDP 离开机器之前就将其阻止。典型症状：对等节点显示 `Connected` 但无法 ping 通，或者位于*同一办公室局域网*的两个对等节点因为主机防火墙丢弃其主动发来的直连数据包而走中继。这两种情况以及 UFW、firewalld 和 Windows Firewall 的针对性检查与修复，都记录在[端口与防火墙：基于主机的防火墙](/about-netbird/ports-and-firewalls#host-based-firewalls)中。如果 Windows 对等节点一直保持中继状态，请直接查看[Windows 上直连一直保持中继](/about-netbird/ports-and-firewalls#direct-connections-stay-relayed-on-windows)。
+
+终端防护软件（CrowdStrike、ESET、Sophos 等）通常自带会覆盖操作系统规则的防火墙；如果临时禁用后连通性恢复正常，请为 NetBird 进程添加例外。
+
+### 步骤 5：在另一对等节点上重复
+
+连接有两个端点，**两端**都必须通过步骤 2-4，打洞才能工作。一台完全干净的笔记本电脑，如果服务器的出口防火墙悄悄丢弃 UDP，仍然会得到中继连接。在下任何结论之前，请在第二个对等节点上运行相同的检查。
+
+<Note>
+无法登录远端对等节点的 shell？管理员可以从控制台远程触发调试包（**对等节点 → 选择对等节点 → 运行远程作业**）。请参阅[远程生成调试包](/help/troubleshooting-client#remote-debug-bundle-generation)。
+</Note>
+
+### 步骤 6：得出结论，或升级处理
+
+如果两端的所有检查都通过，连接仍是中继，则最可能的剩余原因是路径中存在对称 NAT。一种只允许发往 NetBird 服务端点的出站 UDP、而不允许发往对等节点自行发现的地址的防火墙也会产生相同结果，值得考虑。无论哪种情况，都要确认是否是您能控制的企业防火墙：许多企业防火墙会为每个目标随机化源端口，或把出站 UDP 限制得过于严格，这两者都可调。[企业防火墙](/about-netbird/ports-and-firewalls#corporate-firewalls)提供了各厂商的设置。如果 NAT 不在您的控制范围内（移动网络、云或他人的网络），请接受中继。这正是[针对该情况的设计行为](#when-relay-is-the-right-answer)，代价是延迟，而不是安全性。
+
+如果确实有异常但您无法定位，请收集证据并升级处理：
+
+- 来自**两个**对等节点的[调试包](/help/troubleshooting-client#debug-bundle)：`netbird debug bundle --system-info`
+- 两个对等节点的 `netbird status -d` 输出
+- 网络拓扑：NAT 设备或云网关、防火墙厂商、ISP 类型
+
+## 实操：把中继连接转为直连
+
+一名远程工程师的笔记本电脑访问办公室里的 `build-server`，但笔记本上的 `netbird status -d` 显示连接是中继的且延迟很高。按流程排查：
+
+1. **确认。** 笔记本显示 `Connection type: Relayed` 和 `ICE candidate (Local/Remote): -/-`，与所有中继连接一样。该字段无法说明是哪一侧是阻碍因素，因此要在两个对等节点上都走一遍流程。
+2. **环境排查。** 笔记本接在家庭光纤上，服务器在办公室局域网。两者都不是移动网络、CGNAT 或位于云 NAT 网关之后，因此这应该是可修复的。继续。
+3. **服务器上的控制平面。** 到管理 API 的 `curl` 和 `nc -zv signal.netbird.io 443` 都成功。
+4. **服务器上的 STUN。** `Relays:` 部分显示 `[stun:stun.netbird.io:3478] is Unavailable, reason: stun request: context deadline exceeded`。办公室的出口防火墙正在丢弃出站 UDP。
+5. **修复并验证。** IT 放行到 `stun.netbird.io` 和 `turn.netbird.io` 的 80、443、3478、5555 端口的出站 UDP。在服务器上用 `netbird down && netbird up` 重启连接，然后从笔记本重新检查。
+
+```
+  Connection type: P2P
+  ICE candidate (Local/Remote): srflx/srflx
+  Latency: 14.8ms
+```
+
+<Success>
+双方现在都能发现自己的公共地址，打洞成功，流量直连；延迟从约 90 毫秒降到约 15 毫秒，路径中不再有中继。
+</Success>
+
+## 何时中继才是正确答案
+
+在以下情况下请停止排查并接受中继：
+
+- **两个对等节点都使用移动网络/CGNAT 连接。** 运营商的 NAT 是对称的，且不受任何人控制。
+- **公司策略阻止出站 UDP 且不会更改。** 通过 TCP/443 的中继是穿越此类网络的设计路径。
+- **云 NAT 网关无法重构。** 如果实例*可以*获得公共 IP（例如 AWS 的弹性 IP），就能在不开放任何入站规则的情况下恢复 P2P，安全组仍然只需要出站规则，网关的对称 NAT 也就退出了路径。如果做不到，那就用中继。
+- **NAT 设备属于他人**：酒店、咖啡馆或客户现场。
+
+有些团队甚至在受限网络中更倾向中继连接，因为离开边界的唯一流量就是出站 TCP/443。这是一种合理的姿态：代价是延迟，绝不是机密性。在所有这些情况下，中继都是 NetBird 按设计工作，而不是故障。
+
+<Note>
+别处的指南有时会建议把一个 UDP 端口转发到对等节点，以强行穿越对称 NAT 实现 P2P。这确实可能奏效，但它放弃了 NetBird 的核心承诺：您永远不必在网络上开放入站端口。请接受中继连接；在不暴露任何内容的情况下把流量送达无法修复的 NAT 之后，正是它的用途。唯一刻意的例外是：当分支防火墙策略要求固定规则时，为您控制的站点上的对等节点固定静态端口；请参阅[用于站点到站点防火墙规则的静态对等节点端口](/about-netbird/ports-and-firewalls#static-peer-ports-for-site-to-site-firewall-rules)。
+</Note>
+
+## 上线清单
+
+要让整个设备群保持直连，而不是逐台修复对等节点：
+
+- **在每个站点的出口防火墙上放行到 STUN 和中继端点的出站 UDP**（`stun.netbird.io`、`turn.netbird.io`，端口 80、443、3478、5555）。
+- **在 TCP/443 上使用通配符 `*.relay.netbird.io`**，使中继回退能在全球分布式中继池轮换后继续工作。
+- **在上线期间关注 `netbird status -d` 的 `Relays:` 部分**，在用户报告变慢之前修复 `Unavailable` 条目。
+- **把 `wt0` 的放行写入主机防火墙基线**（UFW/firewalld/Windows 镜像），确保主机防火墙不会静默阻止解密后的流量。
+- **逐站点决定中继是否可接受**，并记录在案：有意选择的中继没问题；突如其来的中继则会带来一张支持工单。
+
+## 回顾
+
+一句话概括：**NAT** 是障碍，**信令**是信使，**STUN** 是镜子，**中继**是安全网。中继连接意味着打洞失败，要么是有可修复的因素阻挡了信令、STUN 或 UDP（按控制平面 → STUN → 主机防火墙 → 两端的顺序找到它），要么是两个对等节点都位于对称 NAT 之后，您可以通过排除法证明这一点。网络上的每项修复都是出站规则；周边防火墙上永远不需要开放任何东西。唯一的入站规则位于对等节点自身的主机防火墙上，例如 Windows Firewall 在直连一直保持中继时的情形。而当 NAT 本身就是原因时，中继正是在履行它被构建出来的职责：在对等节点保持互连的同时不暴露任何内容，并保持端到端加密。
+
+<Tiles
+    title="深入了解"
+    description="本页背后的机制"
+    items={[
+        {
+            href: '/about-netbird/understanding-nat-and-connectivity',
+            name: '理解 NAT 与连通性',
+            description: 'NAT 类型、打洞，以及 NetBird 中继在底层如何工作。',
+        },
+        {
+            href: '/about-netbird/ports-and-firewalls',
+            name: '端口与防火墙',
+            description: '权威端点列表，以及基于主机的防火墙修复方法。',
+        },
+        {
+            href: '/help/troubleshooting-client',
+            name: '客户端故障排查',
+            description: '调试包、日志级别和 ICE 级别调试。',
+        },
+        {
+            href: '/get-started/cli',
+            name: 'CLI 参考',
+            description: '本页使用的 status 和 debug 命令。',
+        },
+    ]}
+/>

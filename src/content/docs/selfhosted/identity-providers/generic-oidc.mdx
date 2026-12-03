@@ -1,0 +1,298 @@
+---
+title: "自托管 NetBird 的通用 OIDC 提供者"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的通用 OIDC 提供者
+
+NetBird 通过其通用 OIDC 连接器支持任何符合 OpenID Connect (OIDC) 标准的身份提供者。本指南介绍将不受支持或自定义的 OIDC 提供者连接到你的 NetBird 自托管部署的要求和配置。
+
+## 必需的 OIDC 声明
+
+你的身份提供者必须在 ID 令牌或 UserInfo 响应中包含以下声明：
+
+| 声明 | 必需 | 描述 |
+|-------|----------|-------------|
+| `sub` | **是** | Subject——唯一的用户标识符。这是用户身份的主键。 |
+| `email` | 推荐 | 用户的电子邮件地址。用于显示和通知。 |
+| `name` | 推荐 | 用户的完整显示名称。 |
+| `preferred_username` | 可选 | 当 `name` 不存在时使用的后备显示名称。 |
+
+<Note>
+虽然 `email` 和 `name` 在技术上是可选的，但强烈建议提供。没有它们，用户在 NetBird Dashboard 中将只显示其 `sub` 标识符。
+</Note>
+
+### 最小可用令牌
+
+以下是你的 OIDC 提供者应返回的最小 JWT 载荷：
+
+```json
+{
+  "iss": "https://your-idp.example.com",
+  "sub": "user-123456",
+  "aud": "your-client-id",
+  "email": "user@example.com",
+  "name": "John Doe",
+  "iat": 1234567890,
+  "exp": 1234571490
+}
+```
+
+## 必需的 OIDC 端点
+
+你的身份提供者必须暴露标准 OIDC 端点：
+
+| 端点 | 用途 |
+|----------|---------|
+| `/.well-known/openid-configuration` | OIDC 发现文档 |
+| Authorization endpoint | 用户身份验证 |
+| Token endpoint | 令牌交换 |
+| JWKS endpoint | 令牌签名验证 |
+| UserInfo endpoint | 获取更多用户声明（推荐） |
+
+NetBird 会从 `{issuer}/.well-known/openid-configuration` 的 OIDC 发现文档自动发现这些端点。
+
+## 组和角色
+
+NetBird 默认**不要求**特定的角色或组成员身份。不过，你可以选择配置 JWT 组同步来：
+
+- 根据 IdP 的组自动创建 NetBird 组
+- 限制特定组中用户的访问
+- 在每次登录时同步组成员身份变更
+
+### 组声明格式
+
+如果你想使用 JWT 组同步，你的 IdP 必须以字符串 JSON 数组的形式包含组声明：
+
+```json
+{
+  "sub": "user-123456",
+  "email": "user@example.com",
+  "groups": ["engineering", "admins", "team-a"]
+}
+```
+
+声明名称是可配置的（默认：`groups`）。有些提供者使用 `roles`、`memberOf` 或自定义声明名称。
+
+---
+
+## 管理设置（推荐）
+
+直接在 NetBird 管理 Dashboard 中添加你的 OIDC 提供者。这是最简单的方法，适用于任何符合 OIDC 的提供者。
+
+### 先决条件
+
+- 启用了嵌入式 IdP 的自托管 NetBird
+- 具有管理员访问权限的 OIDC 兼容身份提供者
+
+### 第 1 步：在你的身份提供者中创建 OIDC 客户端
+
+1. 登录到你的身份提供者管理控制台
+2. 创建新的 OIDC/OAuth2 应用程序或客户端
+3. 配置以下设置：
+
+| 设置 | 值 |
+|---------|-------|
+| Application Type | Web Application（机密客户端） |
+| Grant Type | Authorization Code |
+| Token Endpoint Auth | Client Secret（Basic 或 Post） |
+
+4. 记下 **Client ID** 和 **Client Secret**——NetBird 会用到它们
+5. 记下 **Issuer URL**（通常是 IdP 的基础 URL）
+
+<Note>
+**重要：** 创建机密客户端（而非公共客户端）。NetBird 需要客户端密钥来进行安全的令牌交换。密钥会安全存储，永远不会暴露给最终用户。
+</Note>
+
+### 第 2 步：配置 Scope
+
+确保你的 OIDC 客户端请求以下 scope：
+
+| Scope | 用途 |
+|-------|---------|
+| `openid` | OIDC 必需 |
+| `profile` | 访问 `name` 和 `preferred_username` 声明 |
+| `email` | 访问 `email` 声明 |
+| `groups` | 访问组成员身份（如果支持且需要） |
+
+<Note>
+有些提供者默认包含 profile 和 email 声明。其他提供者则需要显式的 scope 请求。请查阅你的提供者文档。
+</Note>
+
+### 第 3 步：在 NetBird 中添加身份提供者
+
+1. 登录到你的 NetBird Dashboard
+2. 导航到 **Settings**（设置）→ **Identity Providers**（身份提供者）
+3. 点击 **Add Identity Provider**（添加身份提供者）
+4. 从类型下拉菜单中选择 **Generic OIDC**
+5. 填写以下字段：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | Generic OIDC |
+| 名称 | 你的提供者名称（显示在登录按钮上） |
+| Client ID | 来自你的身份提供者 |
+| Client Secret | 来自你的身份提供者 |
+| Issuer | 你的提供者的 issuer URL（例如 `https://idp.example.com`） |
+
+6. 点击 **Save**（保存，暂时不要关闭弹窗）
+
+### 第 4 步：配置重定向 URI
+
+保存后，NetBird 会显示 **Redirect URL**。复制此 URL 并将其添加到你的身份提供者允许的重定向 URI / 回调 URL 中。
+
+重定向 URL 格式通常为：
+```
+https://your-netbird-domain.com/oauth2/callback/{connector-id}
+```
+
+**（可选）注销重定向 URI**——如果你的提供者支持注销后（sign-out）重定向 URI，也请注册 NetBird 的注销回调，以便注销后干净地重定向回 NetBird：
+```
+https://your-netbird-domain.com/oauth2/logout/callback
+```
+
+<Note>
+**常见问题：** 确保重定向 URI 完全匹配——没有尾部斜杠、协议正确（https），并根据你的提供者注意大小写敏感性。
+</Note>
+
+### 第 5 步：测试连接
+
+1. 退出 NetBird Dashboard
+2. 在登录页面上，你应该能看到一个带有你的提供者名称的按钮
+3. 点击它并使用你的身份提供者进行身份验证
+4. 你应该会被重定向回 NetBird 并登录
+
+---
+
+## 配置 JWT `groups` 声明
+
+要将组从身份提供者同步到 NetBird：
+
+### 第 1 步：配置你的 IdP 以包含组
+
+大多数身份提供者需要显式配置才能在令牌中包含组。常见方法：
+
+- **添加 groups scope**——在你的 OIDC 客户端中请求 `groups` scope
+- **创建自定义声明映射器**——将用户组映射到令牌声明
+- **配置令牌丰富（token enrichment）**——将组添加到 ID 令牌或访问令牌
+
+有关具体说明，请参阅你的身份提供者文档。
+
+### 第 2 步：在 NetBird 中启用 JWT 组同步
+
+1. 在 NetBird Dashboard 中，转到 **Settings** → **Groups**
+2. 启用 **JWT group sync**
+3. 将 **JWT claim** 设置为你的 IdP 使用的声明名称（通常为 `groups`、`roles` 或 `memberOf`）
+4. 可选地配置 **JWT allow groups** 以限制对特定组的访问
+
+### 示例：组声明配置
+
+如果你的 IdP 这样返回组：
+
+```json
+{
+  "sub": "user-123",
+  "groups": ["developers", "netbird-users"]
+}
+```
+
+请这样配置 NetBird：
+- **JWT claim**：`groups`
+- **JWT allow groups**：`netbird-users`（可选——限制仅该组可访问）
+
+<Note>
+通过 JWT 同步创建的组由你的 IdP 管理。用户会在每次登录时根据其 IdP 组成员身份自动添加到这些组或从其中移除。
+</Note>
+
+---
+
+## 特定提供者说明
+
+### ID 令牌与 UserInfo 中的声明
+
+有些提供者只在 ID 令牌中包含基本声明，需要通过 UserInfo 请求获取 `email` 和 `name`。NetBird 的嵌入式 DEX 连接器在配置 `getUserInfo: true`（通用 OIDC 连接器的默认值）时会自动获取 UserInfo。
+
+如果用户出现时没有电子邮件或名称：
+1. 检查你的 IdP 是否在 ID 令牌中包含这些声明
+2. 验证 UserInfo 端点可访问
+3. 确保授予了 `profile` 和 `email` scope
+
+### Issuer URL 格式
+
+issuer URL 必须与你的提供者签发的令牌中的 `iss` 声明完全匹配。常见格式：
+
+| 提供者类型 | Issuer 格式示例 |
+|---------------|----------------------|
+| 标准 OIDC | `https://idp.example.com` |
+| 基于 Realm（Keycloak） | `https://idp.example.com/realms/myrealm` |
+| 基于 Tenant | `https://idp.example.com/tenant-id` |
+| 基于路径 | `https://example.com/oauth2` |
+
+### 令牌签名验证
+
+NetBird 使用来自你的 IdP JWKS 端点的公钥验证令牌。请确保：
+- JWKS 端点可从你的 NetBird 服务器访问
+- 令牌使用受支持的算法签名（RS256、ES256 等）
+- 密钥轮换已正确配置
+
+---
+
+## 故障排查
+
+### "Invalid redirect URI"错误
+
+- 添加提供者后，从 NetBird 复制确切的 Redirect URL
+- 确保没有尾部斜杠或协议不匹配
+- 有些提供者区分大小写
+
+### "Invalid token"或"Token validation failed"
+
+- 验证 issuer URL 完全匹配（包括尾部斜杠）
+- 检查 NetBird 服务器与 IdP 之间的时钟同步
+- 确保客户端 ID 与 IdP 中配置的一致
+- 验证 JWKS 端点可访问
+
+### 用户出现时没有电子邮件或名称
+
+- 检查你的 IdP 是否包含 `email` 和 `name` 声明
+- 验证 `profile` 和 `email` scope 已请求并授予
+- 有些 IdP 需要显式配置声明映射
+
+### 身份验证成功后提示"User not found"
+
+- 检查管理服务日志以获取详细错误
+- 验证令牌包含必需的 `sub` 声明
+- 确保没有账户域名限制阻止该用户
+
+### 组未同步
+
+- 验证你的 IdP 在令牌中包含组（用 JWT 解码器检查）
+- 确保 NetBird 中的声明名称与你的 IdP 声明名称一致
+- 检查组是否为数组格式：`["group1", "group2"]`
+
+---
+
+## API 配置
+
+你也可以通过 API 配置通用 OIDC 提供者：
+
+```bash
+curl -X POST "https://netbird.example.com/api/identity-providers" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "oidc",
+    "name": "My Custom IdP",
+    "client_id": "your-client-id",
+    "client_secret": "your-client-secret",
+    "issuer": "https://idp.example.com"
+  }'
+```
+
+---
+
+## 相关资源
+
+- [身份提供者概述](/selfhosted/identity-providers)
+- [本地用户管理](/selfhosted/identity-providers/local)
+- [OpenID Connect 规范](https://openid.net/specs/openid-connect-core-1_0.html)

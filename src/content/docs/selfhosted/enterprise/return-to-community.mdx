@@ -1,0 +1,147 @@
+---
+title: "返回社区版"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '将已迁移到企业商业许可证的自托管 NetBird 部署切换回社区版，保留迁移后创建的数据，或恢复迁移前的备份。'
+
+# 返回社区版
+
+如果你运行过 `migrate-to-enterprise.sh`（[迁移现有的社区版组合式部署](/selfhosted/enterprise/getting-started#3-migrate-an-existing-community-combined-deployment)），并且不会保留企业商业许可证，请使用本页将部署切换回社区版。选择两条路径之一：
+
+| | 保留你的数据 | 恢复迁移前的备份 |
+| --- | --- | --- |
+| 迁移后创建的数据 | 保留 | 删除 |
+| 迁移后注册的用户和对等节点 | 继续工作 | 必须重新注册 |
+| 适用于 | 任何已迁移的部署 | 仅限迁移到 Postgres 的情况 |
+
+除非你需要部署完全恢复到迁移前的状态，否则请使用**保留你的数据**。如果你拒绝了 Postgres 迁移，脚本没有移动你的数据，因此没有备份可恢复，**保留你的数据**是唯一的路径。
+
+无论选择哪条路径，许可证解锁的功能都会停止工作，包括流量事件日志记录和对等节点审批。完整列表请参阅[许可证解锁的功能](/selfhosted/enterprise#what-the-license-unlocks)。
+
+## 开始之前
+
+使用 `sudo -i` 打开 root shell，然后切换到包含 `docker-compose.yml` 的目录：
+
+```bash
+cd "$(docker inspect netbird-server \
+  --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')"
+```
+
+本页的所有命令都在此目录下运行。如果你打开了新的终端，请重新运行上述两条命令。
+
+检查迁移后你使用的数据库：
+
+```bash
+ls docker-compose.override.yml config.yaml.enterprise
+```
+
+如果两个文件都列出了，说明你已迁移到 Postgres。如果 `ls` 仅对 `config.yaml.enterprise` 打印 `No such file or directory`，说明你使用的是 SQLite。如果 `ls` 对两个文件都打印 `No such file or directory`，说明该部署未使用 `migrate-to-enterprise.sh` 迁移：到此停止，本页不适用。
+
+<Warning>
+在切换之前，请在 Dashboard 中打开**对等节点**（Peers），检查每个等待审批的对等节点：点击你信任的节点的 `Approve`（批准），并移除你不信任的等待节点（[批准对等节点](/manage/peers/approve-peers)）。社区版没有对等节点审批功能，因此仍在等待的节点会在社区服务器启动时被放行，并可以访问其策略允许的内容。
+</Warning>
+
+记录当前运行的版本：
+
+```bash
+docker logs netbird-server 2>&1 | grep 'management server version'
+```
+
+如果输出包含 `management server version 0.82.0+enterprise.1`，那么你的 `<VERSION>` 是 `0.82.0`：去掉 `+enterprise.N` 后缀，且不要添加 `v`。
+
+备份数据库和 `.env`。在 Postgres 上：
+
+```bash
+docker exec netbird-postgres pg_dump -U netbird -d netbird > netbird-backup.sql
+chmod 600 netbird-backup.sql
+cp -p .env .env.backup
+```
+
+在 SQLite 上，服务器会短暂停止，以保证复制的一致性：
+
+```bash
+docker compose stop netbird-server
+docker run --rm --volumes-from netbird-server \
+  -v "$PWD":/backup alpine \
+  tar czf /backup/netbird-data-backup.tgz -C /var/lib/netbird .
+chmod 600 netbird-data-backup.tgz
+cp -p .env .env.backup
+docker compose start netbird-server
+```
+
+这些是你的备份副本，以防出现问题；下面的恢复路径不会使用它们。它们包含凭据和密钥，请妥善保密。
+
+<Warning>
+在切换前后都不要在 `docker compose` 中添加 `-f` 文件，例如 `docker compose -f docker-compose.yml up -d`。显式的 `-f` 文件会取代 `docker-compose.override.yml` 的自动加载，导致服务器在没有迁移设置的情况下启动；在 Postgres 迁移的情况下，迁移后注册的对等节点将无法再连接。也不要运行 `docker compose down -v`：它会删除数据库卷。
+</Warning>
+
+## 保留你的数据
+
+1. 创建 `docker-compose.community.yml`。该文件将服务器切换到社区版镜像，清除许可证密钥，并阻止流量服务启动。无论你是否启用了流量功能，它都能工作。将 `<VERSION>` 替换为你记录的版本：
+
+    ```bash
+    cat > docker-compose.community.yml <<'EOF'
+    {services: {
+    netbird-server: {image: "netbirdio/netbird-server:<VERSION>",
+    environment: {NB_LICENSE_KEY: ""}},
+    flow-enricher: {profiles: [enterprise-flow]},
+    flow-receiver: {profiles: [enterprise-flow]},
+    nats: {profiles: [enterprise-flow]}}}
+    EOF
+    ```
+
+2. 将该文件添加到 `.env` 中的 `COMPOSE_FILE`。之后每条普通的 `docker compose` 命令（例如后续的 `docker compose up -d`）都会加载全部三个文件，使服务器保持在社区版镜像上。服务器重启时会出现短暂中断，这是正常的：
+
+    ```bash
+    printf '\nCOMPOSE_FILE=%s\n' \
+      docker-compose.yml:docker-compose.override.yml:docker-compose.community.yml >> .env
+    docker compose stop flow-enricher flow-receiver nats
+    docker compose up -d --force-recreate netbird-server
+    ```
+
+3. 检查正在运行的镜像和配置文件：
+
+    ```bash
+    docker inspect netbird-server --format '{{.Config.Image}} {{join .Args " "}}'
+    ```
+
+    输出应以 `netbirdio/netbird-server:` 和你记录的版本开头，并包含 `--config /etc/netbird/config.yaml.enterprise`（Postgres）或 `--config /etc/netbird/config.yaml`（SQLite）。登录 Dashboard 并确认你的对等节点能够连接。
+
+要撤销**保留你的数据**并再次运行企业版（例如第 3 步失败时）：
+
+```bash
+rm -f docker-compose.community.yml
+sed -i '/^COMPOSE_FILE=/d' .env
+docker compose up -d
+```
+
+## 恢复迁移前的备份
+
+此操作会恢复脚本在迁移前创建的 SQLite 备份，并删除 Postgres 数据库：迁移后创建的一切都会丢失，且无法撤销。你可以在仍处于企业版时运行它，也可以在**保留你的数据**之后运行。
+
+1. 找到备份文件夹和 Postgres 卷。运行前两行，将它们打印的名称分别放入 `BACKUP=` 和 `VOLUME=`，然后运行其余命令。只有在输出以 `READY` 结尾时才继续：
+
+    ```bash
+    ls -d backups/sqlite-pre-enterprise-*
+    docker volume ls --filter name=netbird_postgres
+    BACKUP=backups/sqlite-pre-enterprise-<timestamp>
+    VOLUME=<volume name>
+    test -d "$BACKUP" && docker volume inspect "$VOLUME" >/dev/null && echo READY
+    ```
+
+2. 一次性运行以下代码块：它需要第 1 步中的 `$BACKUP` 和 `$VOLUME`。如果从第 1 步之后你打开了新的终端，请先重新运行 `sudo -i`、**开始之前**中的 `cd` 命令以及第 1 步。`sed` 命令会删除 `# Added by migrate-to-enterprise.sh` 这一行及其后的所有行，包括你运行**保留你的数据**时的 `COMPOSE_FILE` 行；该行之上属于你自己的配置行会保留：
+
+    ```bash
+    docker compose stop
+    docker cp "$BACKUP"/. \
+      "$(docker compose ps -aq netbird-server)":/var/lib/netbird/
+    docker compose down
+    docker volume rm "$VOLUME"
+    rm -f docker-compose.override.yml config.yaml.enterprise docker-compose.community.yml
+    sed -i '/^# Added by migrate-to-enterprise.sh/,$d' .env
+    docker compose up -d --remove-orphans
+    docker inspect netbird-server --format '{{.Config.Image}} {{join .Args " "}}'
+    ```
+
+    输出显示 `netbirdio/netbird-server` 和 `--config /etc/netbird/config.yaml`。登录 Dashboard 并确认迁移前的对等节点能够连接。迁移后注册的用户和对等节点必须重新注册。

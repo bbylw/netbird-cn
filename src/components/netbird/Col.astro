@@ -1,0 +1,7 @@
+---
+const { class: className = "" } = Astro.props;
+---
+
+<div class={`min-w-0 ${className}`}>
+  <slot />
+</div>

@@ -1,0 +1,150 @@
+---
+title: "在 Unraid 上安装 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '在 Unraid 上安装 NetBird 插件，使用安装密钥注册服务器，并通过 NetBird 网络远程访问它。'
+
+# 在 Unraid 上安装 NetBird
+
+要从其他地点访问 Unraid 服务器，请安装 [NetBird 插件](https://github.com/netbirdio/netbird-unraid) 并将其加入您的 NetBird 网络。该插件直接运行在 Unraid 主机上，使服务器成为具有自己 NetBird IP 地址的对等节点（连接到 NetBird 的设备）。
+
+## 先决条件
+
+- Unraid **7.0.0 或更高版本**，并可访问其 Web 界面。
+- 一个 [NetBird 云版账户](https://app.netbird.io/) 或 [自托管 NetBird 部署](/selfhosted/selfhosted-quickstart)。
+- 一个[安装密钥](/manage/peers/register-machines-using-setup-keys)，用于将服务器注册到您的 NetBird 账户。在 NetBird 控制台的 **设置 → 安装密钥** 下创建一次性密钥。对于这台长期存在的服务器，请保持 **Ephemeral Peers（临时对等节点）** 禁用。
+- 在您将用于访问 Unraid 的笔记本电脑上[安装 NetBird](/get-started/install)，并连接到同一账户。
+
+## 安装插件
+
+可以选择应用目录或直接通过插件 URL 安装。
+
+### 从应用目录安装
+
+1. 在 Unraid Web 界面中打开 **Apps** 并搜索 **NetBird**。
+2. 选择 **NetBird** 插件并点击 **Install**。
+3. 等待安装完成，然后打开 **Settings → NetBird** 并选择插件的 **Settings** 标签页。
+
+### 通过插件 URL 安装
+
+1. 在 Unraid Web 界面中打开 **Plugins → Install Plugin**。
+2. 将以下 URL 粘贴到插件 URL 字段中：
+
+   ```text
+   https://raw.githubusercontent.com/netbirdio/netbird-unraid/main/plugin/netbird.plg
+   ```
+
+3. 点击 **Install** 并等待安装完成。
+4. 打开 **Settings → NetBird**，然后选择插件的 **Settings** 标签页。
+
+该插件会安装 NetBird 客户端及其服务。全新安装后保持禁用状态，直到您在下一步中配置并启用它。
+
+## 连接服务器
+
+1. 在插件的 **Settings** 标签页中，配置以下字段：
+
+   | 字段 | 值 |
+   | --- | --- |
+   | **启用 NetBird** | 选择 **Yes**。 |
+   | **管理 URL** | 云版 NetBird 留空。对于自托管 NetBird，请输入管理服务 URL，例如 `https://netbird.example.com`。 |
+   | **安装密钥** | 粘贴您在 NetBird 控制台中创建的安装密钥。 |
+   | **主机名** | 可选。输入一个您能识别的名称，或留空以使用 Unraid 服务器的主机名。 |
+
+2. 其他设置保持默认值，然后点击 **Apply**。插件会启动 NetBird 并注册服务器。此插件使用安装密钥进行注册，因此没有浏览器登录步骤。
+3. 选择 **NetBird** 标签页查看连接状态。确认 **Daemon status（守护进程状态）**、**Management（管理服务）** 和 **Signal（信令服务）** 均显示 **Connected（已连接）**，并记录 **NetBird IPv4** 地址。
+4. 在 [NetBird 控制台](https://app.netbird.io/) 或自托管控制台中打开 **Peers**，确认 Unraid 服务器显示为已连接。
+
+<img src="/docs-static/img/get-started/unraid/netbird-connected.png" alt="Unraid 中的 NetBird 插件显示正在运行的服务、分配的 NetBird 地址以及已连接的管理服务和信令服务" className="imagewrapper-big"/>
+
+NetBird 标签页显示服务器的连接详情。您的地址和管理 URL 会与本示例不同。
+
+<Note>
+注册后更改 **管理 URL** 或 **主机名** 会创建新的对等节点身份和 IP 地址。您需要有效的安装密钥才能再次注册，旧对等节点会一直留在 NetBird 控制台中直到您删除它。请在首次连接前确定这些值。
+</Note>
+
+## 访问 Unraid Web 界面
+
+1. 在 NetBird 控制台中，将 Unraid 对等节点放入专用的对等节点组，并配置[访问控制策略](/manage/access-control/manage-network-access)，允许笔记本电脑所在的组通过 Unraid Web 界面使用的 TCP 端口访问它。请将策略限制在需要访问的设备和端口范围内。
+2. 在已连接的笔记本电脑上，使用为 Unraid Web 界面配置的协议和端口，在浏览器中打开服务器的 NetBird IP 地址。使用不带子网后缀的地址：例如，如果插件显示 `100.64.0.10/16`，则使用 `100.64.0.10`。
+3. 使用常规的 Unraid 凭据登录。NetBird 提供网络连接，Web 界面认证仍由 Unraid 处理。
+
+该插件使 Web 界面监听 NetBird 接口。无需网络路由即可通过 NetBird IP 访问 Unraid 主机。
+
+要通过此服务器访问家庭网络中的其他设备，请按照[访问家庭设备](/use-cases/remote-access/access-home-devices)操作，并将 Unraid 对等节点用作路由对等节点，即向这些资源转发流量的设备。
+
+## 插件选项与功能
+
+### 设置
+
+除注册字段外，**Settings** 标签页还提供以下选项。更改后请点击 **Apply**。
+
+| 选项 | 默认值 | 功能 |
+| --- | --- | --- |
+| **启用 NetBird** | 全新安装时为 **No** | 启用服务和自动启动。将其设为 **No** 并应用可停止 NetBird 并保持禁用。 |
+| **管理 DNS** | **Yes** | 让 NetBird 为主机配置 DNS 解析器，以解析 NetBird 账户中定义的对等节点名称和名称服务器。设为 **No** 可使用 Unraid 现有的 DNS 配置。 |
+| **启用 NetBird SSH** | **No** | 启用 NetBird 内置 SSH 服务器，包括 Unraid 上的 root 登录。您还必须在 NetBird 控制台中为该对等节点启用 SSH 并配置访问策略。请遵循 [SSH 访问指南](/manage/peers/ssh)，并将访问限制在需要的用户范围内。 |
+| **启用 Rosenpass** | **No** | 为 WireGuard 连接添加[后量子密钥交换](/client/post-quantum-cryptography)。**Yes** 要求另一对等节点也使用 Rosenpass。**Yes (permissive)** 在支持时使用它，并允许与其他对等节点进行标准 WireGuard 连接。 |
+| **预共享密钥** | 空 | 为所选配置文件设置可选的额外 WireGuard 密钥。除非对等节点配置为使用密钥，否则留空。 |
+| **日志级别** | **Info** | 控制 NetBird 写入 `/var/log/netbird.log` 的详细程度。排查问题时使用 **Debug** 或 **Trace**，之后恢复为 **Info**。 |
+
+DNS、SSH、Rosenpass、日志级别和服务启用设置适用于所有配置文件。更改 DNS、SSH 或 Rosenpass 设置会使 NetBird 重新连接以应用它们。
+
+<Note>
+可以设置或更改预共享密钥，但清空该字段并不会移除现有密钥。要移除它，需要清除配置文件并重新设置。
+</Note>
+
+### 配置文件
+
+配置文件保存独立的 NetBird 身份和注册设置。您可以使用配置文件在账户之间切换，例如云版 NetBird 和自托管部署。一次只有一个配置文件处于活动状态。
+
+NetBird 运行时可使用配置文件控制：
+
+1. 在 **Settings** 标签页中输入唯一的配置文件名称，然后点击 **+ Add**。
+2. 填写该配置文件的 **管理 URL**、**安装密钥** 和可选的 **主机名**。点击 **Apply** 保存、激活并连接它。
+3. 要返回已配置的配置文件，请从 **Profile** 列表中选择它并点击 **Switch**。
+
+从列表中选择配置文件只会更改您正在查看的设置。**Switch** 会激活它；**Apply** 会保存所选配置文件的设置并激活它。切换会断开之前的配置文件。**Delete** 会从本机移除所选配置文件及其存储的凭据。
+
+### 状态与服务控制
+
+**NetBird** 标签页显示连接状态、分配的地址和对等节点连接。其按钮可用于管理活动连接：
+
+- **Connect（连接）** 重新连接已配置的配置文件。
+- **Disconnect（断开）** 使配置文件离线，但服务保持运行。
+- **Restart（重启）** 重启 NetBird 服务。
+- **Refresh（刷新）** 重新加载状态页面。
+
+要让 NetBird 在重启后保持停止状态，请在 **Settings** 中使用 **Enable NetBird: No** 并点击 **Apply**。仅断开连接不会禁用自动启动。
+
+Unraid 的 **Dashboard** 还包含一个 NetBird 磁贴，可用于快速查看状态。插件的 **Info** 标签页列出插件和客户端版本、配置路径以及日志位置。
+
+## 重启与更新
+
+启用后，插件会在 Unraid 阵列启动时自动启动 NetBird。它将配置和对等节点身份存储在 USB 闪存盘上，因此服务器在重启之间保持注册状态：
+
+- 配置：`/boot/config/plugins/netbird/etc`
+- 状态：`/boot/config/plugins/netbird/lib`
+
+从 Unraid 的 **Plugins** 页面安装更新。插件会同时管理其 Web 界面和捆绑的 NetBird 客户端。
+
+## 故障排查
+
+### 服务器无法连接
+
+确认 **Enable NetBird** 设置为 **Yes** 并且您点击了 **Apply**。对于新注册，请检查安装密钥是否有效，以及 **管理 URL** 是否指向签发该密钥的账户。已使用过的一次性密钥无法注册新身份。
+
+打开 Unraid 终端查看连接和最近的日志：
+
+```bash
+netbird status -d
+tail -n 100 /var/log/netbird.log
+```
+
+更正设置后，点击 **Apply** 并再次检查 **NetBird** 标签页。
+
+### Unraid 上互联网名称无法解析
+
+插件默认启用 **Manage DNS（管理 DNS）**。如果连接后 Unraid 无法解析互联网名称，请检查您的 [NetBird DNS 配置](/manage/dns)，并配置一个能为 Unraid 对等节点解析这些名称的名称服务器组。
+
+如果希望 Unraid 继续使用其现有的 DNS 配置，请在插件的 **Settings** 标签页中将 **Manage DNS** 设为 **No** 并点击 **Apply**。这会禁用主机上 NetBird 的 DNS 管理，因此 NetBird 对等节点名称需要其他 DNS 配置才能解析。您仍可使用 NetBird IP 地址进行连接。

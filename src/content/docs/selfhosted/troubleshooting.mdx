@@ -1,0 +1,104 @@
+---
+title: "故障排查"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "排查自托管 NetBird 部署：收集诊断信息，然后跳转到与您的问题相关的领域。"
+
+<HashRedirect
+  map={{
+    "embedded-idp-issues": "/selfhosted/troubleshooting/identity-provider",
+    "setup-page-not-accessible": "/selfhosted/troubleshooting/identity-provider#setup-page-not-accessible",
+    "setup-already-completed-error-http-412": "/selfhosted/troubleshooting/identity-provider#setup-already-completed-error-http-412",
+    "password-not-working-after-user-creation": "/selfhosted/troubleshooting/identity-provider#password-not-working-after-user-creation",
+    "sso-connector-not-appearing-on-login-page": "/selfhosted/troubleshooting/identity-provider#sso-connector-not-appearing-on-login-page",
+    "invalid-redirect-uri-error-from-id-p": "/selfhosted/troubleshooting/identity-provider#invalid-redirect-uri-error-from-id-p",
+    "identity-providers-tab-not-visible": "/selfhosted/troubleshooting/identity-provider#identity-providers-tab-not-visible",
+    "users-not-syncing-from-sso-provider": "/selfhosted/troubleshooting/identity-provider#users-not-syncing-from-sso-provider",
+    "installation-script-issues": "/selfhosted/troubleshooting/installation",
+    "script-hangs-on-waiting-for-net-bird-server-to-become-ready": "/selfhosted/troubleshooting/installation#script-hangs-on-waiting-for-net-bird-server-to-become-ready",
+    "script-fails-on-existing-installation-check": "/selfhosted/troubleshooting/installation#script-fails-on-existing-installation-check",
+    "debugging-turn-connections": "/selfhosted/troubleshooting/connectivity#debugging-turn-connections",
+    "connection-issues": "/selfhosted/troubleshooting/connectivity",
+    "peers-cant-connect-to-each-other": "/selfhosted/troubleshooting/connectivity#peers-cant-connect-to-each-other",
+    "management-service-unreachable": "/selfhosted/troubleshooting/connectivity#management-service-unreachable",
+    "dashboard-issues": "/selfhosted/troubleshooting/dashboard",
+    "dashboard-shows-blank-page": "/selfhosted/troubleshooting/dashboard#dashboard-shows-blank-page",
+    "unauthorized-or-403-errors": "/selfhosted/troubleshooting/dashboard#unauthorized-or-403-errors",
+    "certificate-issues": "/selfhosted/troubleshooting/certificates",
+    "lets-encrypt-certificate-not-renewing": "/selfhosted/troubleshooting/certificates#lets-encrypt-certificate-not-renewing",
+    "certificate-errors-with-custom-reverse-proxy": "/selfhosted/troubleshooting/certificates#certificate-errors-with-custom-reverse-proxy",
+    "database-issues": "/selfhosted/troubleshooting/database",
+    "management-service-wont-start-after-upgrade": "/selfhosted/troubleshooting/database#management-service-wont-start-after-upgrade",
+    "data-corruption-after-power-loss": "/selfhosted/troubleshooting/database#data-corruption-after-power-loss",
+  }}
+/>
+
+# 故障排查
+
+本页帮助您解决自托管 NetBird 时遇到的问题。请收集下面的诊断信息，然后选择与您的问题相关的领域。
+
+<TroubleshootingStart
+  eyebrow="从这里开始"
+  title="先收集诊断信息"
+  id="collect-diagnostics-first"
+  description="几乎所有自托管问题，只要手头有服务状态和日志，都能更快解决。在深入排查之前先获取这些信息。"
+  steps={[
+    { label: "1. 检查服务", title: "服务状态", command: "docker compose ps", hint: "netbird-server 和 dashboard 是否处于 Up 状态？如果选择了内置 Traefik，traefik 是否也处于 Up 状态？v0.65.0 之前的安装改为运行独立的管理服务、信令服务和中继服务。" },
+    { label: "2. 查看日志", title: "服务日志", command: "docker compose logs -f netbird-server", hint: "大多数配置、身份验证和迁移错误都会在这里显现。对于 v0.65.0 之前的安装，请查看管理服务日志。" },
+    { label: "3. 测试可达性", title: "代理到 API", command: "curl -s https://YOUR_DOMAIN/api/instance", hint: "返回包含 setup_required 的 JSON 即可确认反向代理能够访问管理 API。" },
+  ]}
+/>
+
+<TroubleshootingTiles
+  title="按领域查找您的问题"
+  id="find-your-issue-by-area"
+  description="每个领域都有独立的页面。请选择最接近您问题的那一个。"
+  items={[
+    {
+      title: "安装",
+      href: "/selfhosted/troubleshooting/installation",
+      icon: "terminal",
+      description: "入门脚本：就绪等待、DNS、证书、Traefik 以及干净地重新运行。",
+    },
+    {
+      title: "内置 IdP",
+      href: "/selfhosted/troubleshooting/identity-provider",
+      icon: "shield",
+      description: "设置页面访问、SSO 连接器、重定向 URI 以及从身份提供者同步用户。",
+    },
+    {
+      title: "控制台",
+      href: "/selfhosted/troubleshooting/dashboard",
+      icon: "globe",
+      description: "自托管控制台中的空白页面以及未授权或 403 错误。",
+    },
+    {
+      title: "证书",
+      href: "/selfhosted/troubleshooting/certificates",
+      icon: "lock",
+      description: "Let's Encrypt 续期以及自定义反向代理后的 TLS 错误。",
+    },
+    {
+      title: "连接",
+      href: "/selfhosted/troubleshooting/connectivity",
+      icon: "firewall",
+      description: "检查中继服务、点对点失败以及无法访问的管理服务。",
+    },
+    {
+      title: "数据库",
+      href: "/selfhosted/troubleshooting/database",
+      icon: "database",
+      description: "升级后管理服务无法启动，以及断电后的恢复。",
+    },
+  ]}
+/>
+
+## 获取帮助
+
+如果您仍然遇到问题，请参阅[报告错误和问题](/help/report-bug-issues)以了解合适的渠道：
+
+1. **先收集证据**：所有服务的 `docker compose logs`、您的配置（不含密钥）以及复现步骤。
+2. **开源自托管和一般问题**请前往[社区支持](/help/community-support)：[Slack](/slack-url) 或 [Discord](/discord-url) 适合快速提问，[GitHub Discussions](https://github.com/netbirdio/netbird/discussions) 适合留下书面记录。
+3. **云版客户和用户，以及商业许可证部署**可通过 [NetBird 支持](/help/netbird-support)联系团队。

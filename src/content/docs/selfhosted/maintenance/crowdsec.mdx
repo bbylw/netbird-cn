@@ -1,0 +1,183 @@
+---
+title: "CrowdSec IP 信誉"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '为自托管 NetBird Proxy 部署启用 CrowdSec IP 信誉封禁。'
+
+# CrowdSec IP 信誉
+
+![CrowdSec IP 信誉概览](/docs-static/img/selfhosted/maintenance/crowdsec-overview.png)
+
+[CrowdSec](https://www.crowdsec.net) 是一个开源安全引擎，将本地检测与众包威胁情报源相结合。安装在 CrowdSec 社区中的各代理共享关于恶意 IP 的判定，这些共享情报会作为封锁列表重新分发，任何 CrowdSec 实例都可以使用。NetBird Proxy 与 CrowdSec 集成，根据本地判定缓存检查每个传入的客户端 IP，并在被标记地址的连接到达您的服务之前将其阻断。有关更广泛的 CrowdSec 平台的背景信息，请参阅 [CrowdSec 文档](https://docs.crowdsec.net)。
+
+本页介绍该集成的工作原理以及如何运维。完整的安装说明请参阅《启用反向代理》指南中的[第 7 步：启用 CrowdSec IP 信誉](/selfhosted/migration/enable-reverse-proxy#step-7-optional-enable-crowdsec-ip-reputation)。
+
+有关版本选择以及对现有部署的更新，请参阅[升级 Traefik 和 CrowdSec](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)。
+
+<Note>
+如果您使用[快速入门脚本](/selfhosted/selfhosted-quickstart)进行全新安装，当您选择内置 Traefik 选项并启用代理时，脚本会提供自动启用 CrowdSec 的选项。如果接受，它还会为控制台、`/api` 和 `/oauth2` 提供 [CrowdSec AppSec](/selfhosted/maintenance/crowdsec-dashboard)。AppSec 不会检查中继服务、gRPC 或通过代理暴露的服务。重新运行脚本不会更新已有安装，请使用控制台指南进行更新。
+</Note>
+
+<Note>
+CrowdSec IP 信誉目前仅适用于自托管部署。对 NetBird 云版的支持即将推出。
+</Note>
+
+## 工作原理
+
+该集成包含三个组件：
+
+1. **CrowdSec LAPI 容器**。一个本地 CrowdSec 实例（在快速入门中固定为 `v1.8.1`）与您的 NetBird 部署一同运行，同步社区封锁列表，并将判定持久化到专用的 Docker 卷中。
+2. **流式 bouncer**。代理内置了一个流式 bouncer，将 LAPI 中的判定拉取到内存缓存中。当第一个服务启用 CrowdSec 时，bouncer 会自动启动；当最后一个服务禁用它时，bouncer 会停止，因此在该功能未使用时不会产生持续开销。
+3. **按服务强制执行**。每个反向代理服务都可以设置为 `off`、`enforce` 或 `observe`。代理会在每次传入连接时查询本地缓存，因此检查速度很快，不会增加网络往返。
+
+代理会向管理平面宣告 `supports_crowdsec` 能力，控制台据此决定是否在“访问控制”选项卡中显示 CrowdSec 选项。如果代理集群上未配置 CrowdSec，该选项将被隐藏。
+
+通过 `--crowdsec-api-url` / `--crowdsec-api-key` 命令行标志或相应的 `NB_PROXY_CROWDSEC_API_URL` / `NB_PROXY_CROWDSEC_API_KEY` 环境变量向代理提供配置。安装指南会自动将这些写入 `proxy.env`。
+
+代理必须接收原始客户端 IP，信誉检查才能正常工作。位于 Traefik 之后的 Docker 部署应使用[迁移指南](/selfhosted/migration/enable-reverse-proxy#preserve-client-ip-addresses-through-traefik)中的 PROXY 协议配置。否则，每个连接都可能看起来像是来自 Traefik。
+
+<Note>
+在多实例集群中，每个活动代理都必须配置 CrowdSec，集群才能宣告支持 CrowdSec。请为每个实例配置对 LAPI 的访问权限和有效的 bouncer 密钥。
+</Note>
+
+## 执行模式
+
+| 模式 | 行为 |
+|---|---|
+| **关闭（Off）** | 为该服务禁用 CrowdSec 检查（默认）。 |
+| **强制执行（Enforce）** | 来自被标记 IP 的连接将被拒绝。如果 bouncer 尚未完成初始同步，则所有连接都会被拒绝（失败即关闭，fail-closed）。 |
+| **观察（Observe）** | 判定结果会记录在访问日志中，但不会阻断连接。可使用此模式在切换到强制执行之前，根据真实流量评估 CrowdSec。 |
+
+CrowdSec 判定包含多种补救类型（ban、captcha、throttle）。在强制执行模式下，代理将所有类型都视为连接拒绝：代理层不提供验证码挑战或速率限制。具体的判定类型会以 `crowdsec_ban`、`crowdsec_captcha` 或 `crowdsec_throttle` 记录到[访问日志](/manage/reverse-proxy/access-logs)中，以便您在审查流量时进行区分。
+
+### 查看观察模式的判定
+
+观察模式的判定记录在 NetBird 代理访问日志中，而不是 CrowdSec Console 中。当某个服务处于观察模式且 CrowdSec 标记了某个 IP 时，连接会被允许，判定会作为元数据（`crowdsec_mode` 和 `crowdsec_verdict`）附加到日志条目中，CrowdSec 不会提供拒绝原因。在控制台的反向代理事件日志中，这些条目会在原因单元格上显示观察模式徽章，并显示判定类型（ban、captcha、throttle、unavailable），以便您在将服务切换到强制执行模式之前审查哪些请求本会被阻断。CrowdSec Console 显示的是社区判定和场景的聚合视图，但不知道 bouncer 对您的哪些代理请求进行了查询。
+
+![代理事件日志中的 CrowdSec 观察模式徽章](/docs-static/img/selfhosted/maintenance/crowdsec-observe-badge.png)
+
+访问限制按固定顺序评估：先是 CIDR，然后是国家，最后是 CrowdSec。任何更早层的拒绝都会使后续评估短路，并且 CrowdSec 永远不会放宽 CIDR 或国家判定。有关完整的优先级表和详细示例，请参阅[限制评估顺序](/manage/reverse-proxy/authentication#restriction-evaluation-order)参考。
+
+## 注册到 CrowdSec Console（可选）
+
+将您的 LAPI 注册到 [CrowdSec Console](https://app.crowdsec.net) 后，您可以通过 Web 界面查看被封锁的 IP、管理场景以及选择加入高级封锁列表。注册始终是一个手动步骤：快速入门脚本会在安装完成后打印需要运行的命令，但不会替您执行注册。要对任何部署进行注册：
+
+```bash
+docker compose exec crowdsec cscli console enroll <your-enrollment-key>
+docker compose restart crowdsec
+```
+
+注册是可选的。即使不注册，bouncer 也会继续同步社区封锁列表。
+
+## 配置服务
+
+在代理上启用 CrowdSec 后，每个反向代理服务的“访问控制”选项卡中都会出现 **CrowdSec IP 信誉**下拉菜单。按服务将其设置为**强制执行（Enforce）**或**观察（Observe）**。有关配置步骤请参阅[反向代理身份验证](/manage/reverse-proxy/authentication#crowdsec-ip-reputation)，有关事件日志中出现的判定字段请参阅[访问日志](/manage/reverse-proxy/access-logs)。
+
+## 测试集成
+
+在至少一个服务上启用 CrowdSec 后，确认代理 bouncer 已连接到 LAPI 并完成了初始判定同步：
+
+```bash
+docker compose logs proxy | grep -i crowdsec
+```
+
+一个健康的 bouncer 看起来像这样：
+
+```text
+netbird-proxy  | INFO proxy/internal/crowdsec/bouncer.go:70: connecting to CrowdSec LAPI at http://crowdsec:8080
+netbird-proxy  | INFO proxy/internal/crowdsec/registry.go:94: CrowdSec bouncer started
+netbird-proxy  | INFO proxy/internal/crowdsec/bouncer.go:187: CrowdSec bouncer synced initial decisions
+```
+
+<Note>
+只有当某个服务将 CrowdSec 设置为 `enforce` 或 `observe` 时，这些行才会出现。bouncer 是惰性启动的，因此仅配置 `NB_PROXY_CROWDSEC_API_URL` 并重启代理不会产生任何 CrowdSec 日志输出。在第一个服务启用之前输出为空是正常现象，并非故障。
+</Note>
+
+### 引擎中保存的内容
+
+新注册的 CrowdSec 实例会收到一个**空的**社区封锁列表，并在下一次计划拉取（最多两小时后）时获取完整列表：
+
+```text
+capi/community-blocklist : received 0 new entries (expected if you just installed crowdsec)
+Start pull from CrowdSec Central API (interval: 1h59m7s once, then 2h0m0s)
+```
+
+在完成之前，处于强制执行模式的服务没有可强制执行的内容。请使用下面的手动判定测试立即验证强制执行效果。
+
+封锁列表同步完成后，请注意 `cscli decisions list` 默认会隐藏来自 CAPI 的判定，因此它可能只显示少数几条，而引擎中实际保存着数千条。要查看它们，请显式请求 CAPI 来源：
+
+```bash
+docker compose exec crowdsec cscli decisions list --origin CAPI | head -20
+```
+
+`--limit` 限制的是返回的*告警*数量，而不是判定数量。社区封锁列表以单个告警的形式到达，其中包含所有地址，因此 `--limit` 并不会实质性地缩短此输出；请改用 `head` 进行管道处理。
+
+要了解封锁列表的规模，请查看 `cs_active_decisions` 指标。该指标按 `origin`/`reason`/`action` 组合分别上报，而不是单一总数，因此需要对您关心的序列求和：
+
+```bash
+docker compose exec crowdsec sh -c "wget -qO- http://127.0.0.1:6060/metrics" | grep '^cs_active_decisions'
+```
+
+```text
+cs_active_decisions{action="ban",origin="CAPI",reason="generic:scan"} 6547
+cs_active_decisions{action="ban",origin="CAPI",reason="ssh:bruteforce"} 8452
+cs_active_decisions{action="ban",origin="crowdsec",reason="crowdsecurity/ssh-slow-bf"} 1
+```
+
+默认安装的 `crowdsecurity/linux` 集合提供 syslog 和 SSH 解析器。只有当 CrowdSec 能够读取这些日志时，它才会产生判定，这需要将日志挂载到容器中（例如 `/var/log:/var/log:ro` 以及在 `crowdsec/acquis.d/` 中添加采集文件）。没有日志源时，该集合不会生效，社区封锁列表将成为判定的唯一来源。
+
+要在不等待真实恶意 IP 命中缓存的情况下验证端到端的强制执行效果，可以为自己的 IP 添加一条短期判定，然后尝试连接：
+
+```bash
+docker compose exec crowdsec cscli decisions add --ip <your-public-ip> --duration 5m --reason "netbird test"
+```
+
+当服务设置为**强制执行（enforce）**时，来自 `<your-ip>` 的连接会在大约 10 秒内（bouncer 轮询间隔）被以 `403` 拒绝，并且访问日志条目的 `auth_method_used` 和 `metadata.crowdsec_verdict` 字段中会带有 `crowdsec_ban`。当服务设置为**观察（observe）**时，连接会成功，判定会以观察模式徽章显示在事件条目上。该判定会在 5 分钟后自动过期，您也可以使用 `cscli decisions delete --ip <your-ip>` 提前移除它。
+
+<Note>
+如果控制台也受到 [CrowdSec AppSec](/selfhosted/maintenance/crowdsec-dashboard) 的保护，封禁您当前浏览所用的地址将同时阻断 NetBird 控制台和 `/api` 路径，并且无法从界面解除封禁。请从非管理地址运行此测试，或准备好通过 SSH 移除该判定。
+</Note>
+
+`cscli decisions add` 也接受 `--type captcha` 和 `--type throttle`。NetBird Proxy 会以 `403` 同等地拒绝所有三种类型；只有记录的判定字符串不同。
+
+## 将地址加入白名单
+
+要将某个地址或地址段排除在所有判定（包括社区封锁列表）之外，请使用 CrowdSec 白名单（自 CrowdSec 1.6.8 起可用）：
+
+```bash
+docker compose exec crowdsec cscli allowlists create netbird-admins -d "Addresses that should never be blocked"
+docker compose exec crowdsec cscli allowlists add netbird-admins <your-ip> -d "admin"
+docker compose exec crowdsec cscli allowlists check <your-ip>
+```
+
+`create` 时必须提供 `-d` 描述标志。更改会立即生效，无需重启。
+
+白名单对现有判定和未来判定均适用。将已被封锁的地址加入白名单会立即使相应的判定过期：
+
+```text
+1 decisions deleted by allowlists
+```
+
+CrowdSec 还会拒绝针对白名单中的地址创建新判定，这会影响上面的手动测试：
+
+```text
+Error: cscli decisions add: <ip> is allowlisted by item <ip> from netbird-admins (admin),
+use --bypass-allowlist to add the decision anyway
+```
+
+`config.yaml` 中较旧的 `capi_whitelists_path` 设置在上游已被弃用，取而代之的是白名单。
+
+## 从意外封禁中恢复
+
+如果合法地址被封锁，请移除该判定；如果该地址不应再次被封锁，请将其加入白名单：
+
+```bash
+docker compose exec crowdsec cscli decisions list
+docker compose exec crowdsec cscli alerts list
+docker compose exec crowdsec cscli decisions delete --ip <the-ip>
+```
+
+`cscli alerts list` 包含一个 `kind` 列，用于标识是哪个组件生成了告警：`crowdsec` 表示本地日志检测，`waf` 表示 AppSec 匹配，`cscli` 表示手动添加的判定。单次 AppSec 匹配仅阻断该请求，不会出现在 `cscli decisions list` 中；请使用 `cscli metrics show appsec` 来查看这些匹配。如果您为[控制台保护](/selfhosted/maintenance/crowdsec-dashboard)安装了 `crowdsecurity/appsec-virtual-patching` 集合，同一 IP 在大约一分钟内命中两条不同的 AppSec 规则会触发 `crowdsecurity/appsec-vpatch` 场景，从而产生一条普通的 4 小时 IP 封禁，该封禁会出现在 `cscli decisions list` 中。通过默认的 `crowdsecurity/whitelists` 解析器，回环地址和私有 IPv4 地址不受此封禁影响，但其各自的匹配请求仍会被阻断。
+
+有关控制台被锁定的具体情况，请参阅[从控制台锁定中恢复](/selfhosted/maintenance/crowdsec-dashboard#recovering-from-a-dashboard-lockout)。

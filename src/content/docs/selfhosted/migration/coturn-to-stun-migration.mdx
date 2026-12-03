@@ -1,0 +1,323 @@
+---
+title: "迁移指南：从 Coturn 迁移到嵌入式 STUN 服务器"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 迁移指南：从 Coturn 迁移到嵌入式 STUN 服务器
+
+本指南帮助你将现有 NetBird 自托管安装从使用外部 Coturn TURN 服务器迁移到集成在中继服务中的新嵌入式 STUN 服务器。
+
+<Warning>
+本指南仅适用于**旧版多容器配置**，即通过 `management.json` 配置的独立 `management`、`signal`、`relay` 和 `coturn` 容器。如果你使用 [`getting-started.sh`](/selfhosted/selfhosted-quickstart) 脚本部署（带 `config.yaml` 的合并配置），STUN 已经内置 —— 无需迁移。如果你仍在使用旧版配置，建议改为迁移到[合并容器](/selfhosted/migration/combined-container)，它会自动处理此问题。
+</Warning>
+
+<Note>
+**本指南面向哪些用户？** 本迁移指南适用于以下用户：
+- 已有 NetBird 自托管部署，并**将 Coturn 配置为 STUN**（NAT 穿透）
+- 已经运行 **NetBird 中继服务**以处理中继连接
+
+如果你使用 Coturn 纯粹是为了 TURN 中继功能，请注意 NetBird 中继已取代 TURN 来处理中继连接。本指南重点介绍如何将 STUN 功能从 Coturn 迁移到中继服务中的嵌入式 STUN 服务器。
+</Note>
+
+## 变更概览
+
+### 新增内容
+
+- **嵌入式 STUN 服务器**：中继服务现在包含内置 STUN 服务器，不再需要单独的 Coturn 容器
+- **简化架构**：需要管理的容器更少（不再需要 Coturn）
+- **更简单的配置**：用简单的环境变量代替复杂的 `turnserver.conf`
+- **更好的集成**：STUN 服务器与 NetBird 中继服务紧密集成
+
+### 移除内容
+
+- **Coturn 容器**：不再需要
+- **turnserver.conf**：不再需要该配置文件
+
+## 先决条件
+
+- NetBird [中继镜像](https://hub.docker.com/r/netbirdio/relay)已更新到最新版本
+- 已备份当前配置文件
+- 短暂的维护窗口（客户端会自动重新连接）
+
+## 迁移步骤
+
+### 步骤 1：备份当前配置
+
+```bash
+# Create a backup directory
+mkdir -p netbird-backup-$(date +%Y%m%d)
+cd netbird-backup-$(date +%Y%m%d)
+
+# Backup all configuration files
+cp ../docker-compose.yml .
+cp ../management.json .
+cp ../turnserver.conf . 2>/dev/null || echo "No turnserver.conf found"
+cp ../*.env . 2>/dev/null || echo "No .env files found"
+```
+
+### 步骤 2：更新 docker-compose.yml
+
+#### 移除 Coturn 服务
+
+从 `docker-compose.yml` 中删除整个 `coturn` 服务块：
+
+```yaml
+# REMOVE THIS ENTIRE BLOCK:
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    volumes:
+      - ./turnserver.conf:/etc/turnserver.conf:ro
+    network_mode: host
+    command:
+      - -c /etc/turnserver.conf
+```
+
+#### 更新中继服务
+
+向中继服务添加 STUN 配置。你需要在 `ports` 部分暴露 STUN UDP 端口。如果需要，可以配置多个 STUN 端口（例如用于不同网络接口或负载均衡）—— 确保每个端口都在 `docker-compose.yml` 中暴露并列入 `NB_STUN_PORTS`：
+
+```yaml
+  relay:
+    image: netbirdio/relay:latest
+    container_name: netbird-relay
+    restart: unless-stopped
+    networks: [netbird]
+    ports:
+      - '3478:3478/udp'  # STUN UDP port (add more lines if using multiple ports)
+      # - '3479:3479/udp'  # Example: additional STUN port (optional)
+    env_file:
+      - ./relay.env
+    # OR use environment directly:
+    # environment:
+    #   - NB_LOG_LEVEL=info
+    #   - NB_LISTEN_ADDRESS=:80
+    #   - NB_EXPOSED_ADDRESS=rels://your-domain.com:443
+    #   - NB_AUTH_SECRET=your-relay-secret
+    #   - NB_ENABLE_STUN=true           # Enable embedded STUN
+    #   - NB_STUN_LOG_LEVEL=info        # STUN logging level
+    #   - NB_STUN_PORTS=3478            # STUN port(s), comma-separated for multiple (e.g., 3478,3479)
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "500m"
+        max-file: "2"
+```
+
+### 步骤 3：创建或更新 relay.env
+
+创建一个包含 STUN 配置的 `relay.env` 文件：
+
+```bash
+# relay.env
+NB_LOG_LEVEL=info
+NB_LISTEN_ADDRESS=:80
+NB_EXPOSED_ADDRESS=rels://your-domain.com:443
+NB_AUTH_SECRET=your-existing-relay-secret
+
+# New STUN configuration
+NB_ENABLE_STUN=true
+NB_STUN_LOG_LEVEL=info
+NB_STUN_PORTS=3478
+# For multiple ports, use comma-separated values:
+# NB_STUN_PORTS=3478,3479
+```
+
+<Note>
+保留当前配置中已有的 `NB_AUTH_SECRET` 值。如果使用多个 STUN 端口，请确保所有端口都在 `docker-compose.yml` 中暴露并列入 `NB_STUN_PORTS`。
+</Note>
+
+### 步骤 4：更新 management.json
+
+将 `management.json` 中的 `Stuns` 部分更新为指向嵌入式 STUN 服务器：
+
+**之前（使用 Coturn）：**
+```json
+{
+    "Stuns": [
+        {
+            "Proto": "udp",
+            "URI": "stun:your-coturn-domain:3478" // coturn domain and port
+        }
+    ],
+    "Relay": {
+        "Addresses": ["rels://your-relay-domain.com:443"], // NetBird Relay domain and port
+        "CredentialsTTL": "24h",
+        "Secret": "your-relay-secret"
+    },
+    ...
+}
+```
+
+**之后（使用嵌入式 STUN）：**
+```json
+{
+    "Stuns": [
+        {
+            "Proto": "udp",
+            "URI": "stun:your-relay-domain:3478" // NetBird Relay domain and port
+        }
+    ],
+    "Relay": {
+        "Addresses": ["rels://your-relay-domain.com:443"], // NetBird Relay domain and port
+        "CredentialsTTL": "24h",
+        "Secret": "your-relay-secret"
+    },
+    ...
+}
+```
+
+<Note>
+完全移除 `TURNConfig` 部分，因为 TURN 已被 NetBird 中继服务取代。
+</Note>
+
+### 步骤 5：更新防火墙规则
+
+确保你的防火墙允许：
+
+| 端口 | 协议 | 用途 |
+|------|------|------|
+| 3478 | UDP | STUN 服务器（NAT 穿透） |
+| 443 | TCP | 中继、管理 API、信令（通过反向代理） |
+
+如果你之前有 TURN 专用的防火墙规则（例如用于 TURN 中继的 UDP 端口范围 49152-65535），这些规则不再需要。
+
+### 步骤 6：应用更改
+
+```bash
+# Stop all services
+docker compose down
+
+# Remove the old turnserver.conf (optional, for cleanup)
+rm -f turnserver.conf
+
+# Pull latest images
+docker compose pull
+
+# Start services
+docker compose up -d
+
+# Verify services are running
+docker compose ps
+
+# Check relay logs for STUN initialization
+docker compose logs relay | grep -i stun
+```
+
+你应该看到表明 STUN 服务器已启动的日志消息：
+```
+level=info msg="Starting STUN server on port 3478"
+```
+
+### 步骤 7：验证迁移
+
+1. **检查 STUN 服务器**：
+
+   在 `relay.env` 中设置 `NB_STUN_LOG_LEVEL=debug`，为 STUN 服务器启用调试日志，然后重启中继服务并观察日志：
+   ```bash
+   docker logs --tail 100 -f netbird-relay
+   ```
+
+   当客户端连接时，你应该看到正在处理的 STUN 绑定请求：
+   ```
+   2026-01-21T12:08:54Z DEBG [component: stun-server] stun/server.go:107: [port:3478] received 20 bytes from 90.66.38.219:58044
+   2026-01-21T12:08:54Z DEBG [component: stun-server] stun/server.go:122: [port:3478] received STUN Binding request from 90.66.38.219:58044 (tx=66d2c3e114d74ab1)
+   2026-01-21T12:08:54Z DEBG [component: stun-server] stun/server.go:152: [port:3478] sent STUN BindingSuccess to 90.66.38.219:58044 (40 bytes) with XORMappedAddress 90.66.38.219:58044
+   ```
+
+2. **检查客户端连通性**：
+   - 连接一个 NetBird 客户端
+   - 验证对等连接已建立
+   - 在控制台中检查已连接的对等节点
+
+3. **查看日志**：
+   ```bash
+   docker compose logs -f relay
+   docker compose logs -f management
+   ```
+
+## 配置参考
+
+### 中继环境变量
+
+| 变量 | 描述 | 默认值 |
+|------|------|--------|
+| `NB_ENABLE_STUN` | 启用嵌入式 STUN 服务器 | `false` |
+| `NB_STUN_PORTS` | STUN UDP 端口，以逗号分隔 | `3478` |
+| `NB_STUN_LOG_LEVEL` | STUN 服务器日志级别 | `info` |
+
+### 中继 CLI 参数（替代方式）
+
+如果直接运行中继二进制文件：
+
+```bash
+./relay \
+  --enable-stun \
+  --stun-ports 3478 \
+  --stun-log-level info
+```
+
+## 故障排除
+
+### STUN 服务器未启动
+
+**症状**：没有 STUN 相关的日志消息
+
+**解决方案**：验证 `NB_ENABLE_STUN=true` 已设置，且中继容器暴露了端口 3478/udp。
+
+### 客户端无法连接
+
+**症状**：客户端无法建立对等连接
+
+**检查清单**：
+1. 验证防火墙中已开放端口 3478/udp
+2. 检查 `management.json` 中的 STUN URI 正确
+3. 确保中继服务正在运行：`docker compose ps`
+4. 检查中继日志：`docker compose logs relay`
+
+### 端口已被占用
+
+**症状**：端口 3478 出现 `Error: address already in use`
+
+**解决方案**：
+1. 检查旧 Coturn 是否仍在运行：`docker ps -a | grep coturn`
+2. 停止并移除旧 Coturn：`docker rm -f coturn`
+3. 检查其他使用端口 3478 的服务：`netstat -tulpn | grep 3478`
+
+### NAT 穿透问题
+
+**症状**：本地连接正常，但跨 NAT 失败
+
+**解决方案**：确保 `management.json` 中的 STUN URI 使用客户端可访问的公网域名/IP。
+
+## 全新安装
+
+对于新安装，请使用更新后的 `getting-started.sh` 脚本，它会自动配置嵌入式 STUN 服务器：
+
+```bash
+curl -sSL https://github.com/netbirdio/netbird/raw/main/infrastructure_files/getting-started.sh | bash
+```
+
+## 回滚流程
+
+如果你需要回滚到 Coturn：
+
+```bash
+# Stop services
+docker compose down
+
+# Restore backup
+cd netbird-backup-YYYYMMDD
+cp docker-compose.yml ../
+cp management.json ../
+cp turnserver.conf ../
+
+# Restart with old configuration
+cd ..
+docker compose up -d
+```
+
+## 其他资源
+
+- [NetBird 自托管快速入门](/selfhosted/selfhosted-quickstart)
+- [PR #5062：嵌入式 STUN 实现](https://github.com/netbirdio/netbird/pull/5062)

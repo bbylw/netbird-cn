@@ -1,0 +1,267 @@
+---
+title: "迁移指南：合并容器配置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '使用 migrate.sh 脚本将自托管 NetBird 部署从旧的 5 容器配置迁移到新的合并容器架构。'
+
+# 迁移指南：合并容器配置
+
+本指南介绍如何将 v0.65.0 之前的 NetBird 自托管部署从旧的 5 容器架构（控制台、信令、中继、管理、coturn）迁移到新的 2 容器合并配置（Traefik + `netbird-server`）。迁移由 `migrate.sh` 脚本处理，它自动完成检测、备份、配置生成，以及（对于基于 Caddy 的配置）完整切换。
+
+<Note>
+**本指南面向哪些用户？** 本迁移指南适用于以下用户：
+- 已有运行**旧版 5 容器配置**的自托管部署（独立的控制台、信令、中继、管理和 coturn 容器）
+- 使用**嵌入式 IdP（Dex）**进行认证
+- 希望迁移到合并版 `netbird-server` 容器，以获得更简单、更易于维护的部署
+</Note>
+
+<Warning>
+如果迁移脚本检测到外部身份提供者（Auth0、Keycloak、Okta、Zitadel、Google Workspace、Microsoft Entra ID 等），会**报错退出**。如果你使用外部 IdP，请先按照[从外部 IdP 迁移到嵌入式 IdP 指南](/selfhosted/migration/external-to-embedded-idp)切换到嵌入式 Dex IdP，然后返回此处完成合并容器迁移。
+</Warning>
+
+## 变更概览
+
+### 新增内容
+
+- **合并版 `netbird-server` 容器** - 管理、信令、中继和嵌入式 STUN 服务器全部运行在单个容器中，取代四个独立服务
+- **Traefik 反向代理**（针对基于 Caddy 的配置）- 用 Traefik 取代嵌入式 Caddy，通过 Let's Encrypt 处理 TLS 终止，并为 gRPC、WebSocket 和 HTTP 流量提供路由
+- **统一的 `config.yaml`** - 单个配置文件取代 `management.json`、`setup.env` 和多个环境文件的组合
+- **简化的 Docker Compose** - 技术栈从 5 个以上服务减少到 2 个（Traefik + `netbird-server`）或 3 个（含控制台）
+
+### 移除内容
+
+- **独立的信令、中继、管理和 coturn 容器** - 合并到 `netbird-server` 中
+- **嵌入式 Caddy** - 由 Traefik 取代（针对之前使用 Caddy 的配置）
+- **turnserver.conf** - STUN 现在内置在合并服务器中
+- **management.json** - 由 `config.yaml` 取代（管理容器读取新格式）
+
+## 先决条件
+
+运行迁移之前，请确保你具备：
+
+- 安装了 **Docker Compose**（v2 插件或独立 `docker-compose`）的 **Docker**
+- 主机上安装了 **jq**、**openssl** 和 **curl**
+- **嵌入式 IdP（Dex）** - 脚本仅支持嵌入式 IdP 配置。不支持外部 IdP 部署。
+- 运行 NetBird 部署机器的 **root 或 sudo 权限**
+- 短暂的**维护窗口** - 迁移后对等节点需要重新连接
+
+## 脚本工作原理
+
+脚本自动运行四个阶段：
+
+**阶段 0 - 检测：** 脚本定位你的安装目录（检查 `$PWD`、`/opt/netbird` 和 `/opt/wiretrustee`），通过查找 `management.json` 和 `docker-compose.yml` 验证旧配置，并检测你的反向代理类型（嵌入式 Caddy、Traefik 或外部）、IdP 类型、Docker 卷、域名、存储引擎（SQLite/PostgreSQL/MySQL）、加密密钥和中继密钥。如果 `config.yaml` 已存在，脚本会退出 —— 它认为你已经完成迁移。
+
+**阶段 1 - 备份：** 创建一个带时间戳的备份目录（例如 `backup-20260217-143000`），其中包含 `docker-compose.yml`、`management.json`、`setup.env`、`base.setup.env`、`turnserver.conf`、`dashboard.env` 以及 `artifacts/` 目录（如果存在）的副本。脚本还会记录 Docker 卷和容器状态，并生成一个用于回滚的 `rollback.sh` 脚本。
+
+**阶段 2 - 配置生成：** 脚本生成三个文件：
+- `config.yaml` - 合并服务器配置（服务器设置、认证、存储配置、反向代理设置）
+- `dashboard.env` - 嵌入式 IdP 的控制台环境变量
+- `docker-compose.yml` - 新的 Docker Compose 文件（格式取决于你的代理类型，见下文）
+
+**阶段 3 - 应用：** 对于基于 Caddy 的配置，脚本会停止旧容器、启动新容器、等待健康检查（OIDC 端点和健康检查端点）并运行验证。对于外部代理配置，脚本只生成配置文件 —— 由你手动完成切换。
+
+### 迁移模式
+
+根据检测到的反向代理，脚本以两种模式之一运行：
+
+**自动模式（嵌入式 Caddy 配置）。** 如果你的旧部署使用嵌入式 Caddy 代理（`configure.sh` 或 `getting-started.sh` 的默认选项），脚本会端到端执行完整迁移。它停止旧容器，生成基于 Traefik 的 `docker-compose.yml`，并启动新技术栈。生成的 compose 文件创建一个 Docker 网络（`172.30.0.0/24`），Traefik 地址为 `172.30.0.10`，如果检测到现有管理卷则复用它。
+
+**手动模式（外部代理配置）。** 如果你的部署使用自定义或外部反向代理（Nginx、HAProxy 等），脚本会生成配置文件，但**不会**停止或启动任何容器。你必须自己处理切换，包括更新代理路由规则。
+
+## 迁移步骤
+
+### 步骤 1：下载脚本
+
+```bash
+curl -fsSL https://github.com/netbirdio/netbird/raw/main/infrastructure_files/migrate.sh -o migrate.sh
+chmod +x migrate.sh
+```
+
+### 步骤 2：运行迁移
+
+<Warning>
+对于基于 Caddy 的配置，迁移脚本当前生成 `image: traefik:v3.7.14`。迁移期间请限制不受信任的流量，然后在允许这些流量之前将 [Traefik 升级](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)到 `v3.7.18` 或你已验证的更新版本。迁移脚本不会执行此升级。
+</Warning>
+
+如果你的 NetBird 安装位于当前目录：
+
+```bash
+./migrate.sh
+```
+
+如果你的安装位于其他目录：
+
+```bash
+./migrate.sh --install-dir /opt/netbird
+```
+
+脚本会显示它检测到的内容摘要，并在进行更改前请求确认。
+
+对于自动化或 CI 流水线，使用 `--non-interactive` 标志跳过确认提示：
+
+```bash
+./migrate.sh --install-dir /opt/netbird --non-interactive
+```
+
+### 步骤 3：验证迁移（Caddy 配置）
+
+对于基于 Caddy 的配置，脚本会通过检查以下内容自动验证迁移：
+1. 预期的容器正在运行
+2. OIDC 端点（`https://your-domain/oauth2/.well-known/openid-configuration`）返回 HTTP 200
+3. 管理 API（`https://your-domain/api/accounts`）有响应
+
+脚本完成后，确认一切正常：
+
+```bash
+# Check running containers
+cd /opt/netbird  # or your install directory
+docker compose ps
+
+# Check logs
+docker compose logs -f netbird-server
+
+# Open the dashboard
+# https://your-domain
+```
+
+<Success>
+如果三项验证检查都通过且你能访问控制台，迁移就完成了。你的对等节点、网络、路由和访问策略都保留在数据库中。客户端应自动重新连接 —— 如果没有，请在客户端上运行 `netbird down && netbird up`。
+</Success>
+
+### 步骤 3：完成切换（外部代理配置）
+
+对于外部代理配置，脚本会生成配置文件，但把实际切换留给你。脚本完成后，请按照以下步骤操作：
+
+**1. 停止旧容器：**
+
+```bash
+cd /opt/netbird  # or your install directory
+docker compose down
+```
+
+**2. 启动新容器：**
+
+```bash
+docker compose up -d
+```
+
+**3. 更新反向代理路由。** 新配置在 `127.0.0.1:8080` 暴露控制台，在 `127.0.0.1:8081` 暴露合并服务器。请按如下方式配置反向代理路由流量：
+
+| 路径模式 | 后端 | 协议 |
+|---|---|---|
+| `/signalexchange.SignalExchange/*` | `127.0.0.1:8081` | gRPC (h2c) |
+| `/management.ManagementService/*` | `127.0.0.1:8081` | gRPC (h2c) |
+| `/relay*`、`/ws-proxy/*` | `127.0.0.1:8081` | WebSocket |
+| `/api/*`、`/oauth2/*` | `127.0.0.1:8081` | HTTP |
+| `/*`（兜底） | `127.0.0.1:8080` | HTTP（控制台） |
+
+<Note>
+gRPC 路由要求你的反向代理支持 HTTP/2 明文（h2c）。请确保代理配置为使用 h2c 而不是标准 HTTP/1.1 转发这些路径。
+</Note>
+
+**4. 验证服务健康：**
+
+```bash
+# Check containers
+docker compose ps
+
+# Check OIDC endpoint
+curl -sk https://your-domain/oauth2/.well-known/openid-configuration
+
+# Check management API (expect HTTP 401 - means it's running)
+curl -sk -o /dev/null -w '%{http_code}' https://your-domain/api/accounts
+```
+
+## CLI 参考
+
+| 参数 | 描述 |
+|------|------|
+| `--install-dir DIR` | 现有 NetBird 安装目录的路径。如果未指定，脚本会检查 `$PWD`、`/opt/netbird` 和 `/opt/wiretrustee`，或以交互方式提示。 |
+| `--non-interactive` | 跳过所有确认提示。适用于自动化和 CI 流水线。 |
+| `-h`、`--help` | 显示使用信息并退出。 |
+
+## 故障排除
+
+### 脚本以 "External IdP detected" 退出
+
+迁移脚本仅支持使用嵌入式 IdP（Dex）的部署。如果你的配置使用外部身份提供者，则需要改为全新安装。参见[自托管快速入门](/selfhosted/selfhosted-quickstart)。
+
+### 脚本以 "config.yaml already exists" 退出
+
+这意味着安装目录中已存在 `config.yaml` 文件，表明之前进行过迁移或这是较新的安装。如果要重新运行迁移，请先删除或重命名现有的 `config.yaml`：
+
+```bash
+mv config.yaml config.yaml.bak
+```
+
+### 脚本无法检测安装目录
+
+如果脚本在默认位置（`$PWD`、`/opt/netbird`、`/opt/wiretrustee`）都找不到 `management.json`，请使用 `--install-dir` 参数显式指定路径：
+
+```bash
+./migrate.sh --install-dir /path/to/your/netbird
+```
+
+### 迁移后健康检查超时
+
+如果健康检查超时但容器正在运行，服务可能仍在启动。请检查日志中的错误：
+
+```bash
+docker compose logs netbird-server
+docker compose logs traefik
+```
+
+常见原因包括：
+- 你的域名 DNS 未指向服务器
+- 端口 80 和 443 未开放或被防火墙阻止
+- Let's Encrypt 速率限制（如果你最近申请了很多证书）
+
+### 迁移后客户端无法连接
+
+迁移后对等节点应自动重新连接。如果没有：
+
+```bash
+# On each client
+netbird down && netbird up
+```
+
+如果连接仍失败，请验证端口 `3478/udp`（STUN）已开放，且你的域名解析正确。
+
+## 回滚流程
+
+脚本会在进行任何更改之前创建完整备份。要恢复到之前的配置：
+
+```bash
+# Run the generated rollback script
+bash /opt/netbird/backup-YYYYMMDD-HHMMSS/rollback.sh
+```
+
+回滚脚本会停止新容器，恢复所有备份的配置文件（`docker-compose.yml`、`management.json`、`setup.env`、`dashboard.env` 等），删除生成的 `config.yaml`，并重启旧容器。
+
+你也可以手动回滚：
+
+```bash
+# Stop new containers
+docker compose down
+
+# Restore backed-up files
+cp backup-YYYYMMDD-HHMMSS/docker-compose.yml .
+cp backup-YYYYMMDD-HHMMSS/management.json .
+cp backup-YYYYMMDD-HHMMSS/setup.env . 2>/dev/null
+cp backup-YYYYMMDD-HHMMSS/dashboard.env . 2>/dev/null
+
+# Remove new config
+rm -f config.yaml
+
+# Start old containers
+docker compose up -d
+```
+
+## 其他资源
+
+- [自托管快速入门](/selfhosted/selfhosted-quickstart) - 新部署的全新安装指南
+- [启用反向代理](/selfhosted/migration/enable-reverse-proxy) - 迁移到带 Traefik 的合并容器配置后，按照本指南添加 NetBird 反向代理服务
+- [认证与 IdP](/selfhosted/identity-providers) - 为自托管部署配置身份提供者
+- [配置文件](/selfhosted/maintenance/configuration-files) - 自托管部署中所有配置文件的参考
+- [migrate.sh 源码](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/migrate.sh) - GitHub 上的迁移脚本

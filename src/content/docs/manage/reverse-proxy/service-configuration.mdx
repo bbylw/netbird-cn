@@ -1,0 +1,146 @@
+---
+title: "后端服务配置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '为 NetBird 反向代理后面的 Jellyfin、Home Assistant 和 Nextcloud 等后端服务配置受信任代理和客户端 IP 转发。'
+
+# 后端服务配置
+
+对于 HTTP 服务，NetBird 反向代理会设置 `X-Forwarded-For` 和 `X-Real-IP` 以将客户端 IP 传送到你的后端。许多应用在接受这些请求头之前需要“受信任代理”或“已知代理”设置。请将此设置配置为与**后端所见**的连接源相匹配，这取决于流量如何到达它。
+
+本页涵盖 HTTP 后端。对于 TCP 和 TLS 服务，请参阅 [PROXY 协议](/manage/reverse-proxy#step-4-configure-advanced-settings)。
+
+<Warning>
+    **云版托管使用限制：** NetBird 的云版托管反向代理以共享、尽力而为的方式提供。大流量或持续的数据传输可能会受到带宽限制、速率限制以及[NetBird 服务条款](https://netbird.io/terms)下的公平使用策略约束。如果你[自托管 NetBird](/selfhosted/selfhosted-guide)，这些限制不适用。
+</Warning>
+
+## 识别源 IP
+
+在应用转发请求头之前，请检查后端的连接日志或未受信任代理错误消息中的远程地址。不要将 `X-Forwarded-For` 中的客户端地址用作受信任代理条目。
+
+| 后端连接方式 | 后端看到的源 IP |
+|--------------------|----------------------------|
+| 直接到对等节点的 WireGuard 接口 | 代理的 NetBird IPv4 或 IPv6 地址，取决于后端连接方式。 |
+| 通过启用了[伪装](/manage/networks/masquerade)的路由对等节点 | 路由对等节点在后端网络上的地址。未启用伪装的路由可以保留代理的 NetBird IP。 |
+| 通过用户态转发，包括某些容器部署 | 转发对等节点用于打开后端连接的地址，可能是 LAN、Docker 网桥或回环地址。 |
+| 启用 **直接上游** 时 | 代理主机或容器的一个地址，使用其本地网络栈。 |
+
+### Docker 网桥网络
+
+当 NetBird 容器将请求转发到同一 Docker 网桥上的后端时，后端可能会看到 NetBird 容器的网桥 IP。请求仍可能通过 WireGuard 隧道到达 NetBird 容器；到后端的最后一跳使用网桥网络。
+
+使用 `docker network inspect <network>` 检查容器地址和子网，然后将它们与后端观察到的连接源进行匹配。如果转发容器的地址稳定，请信任该地址，或在必要时信任特定的网桥子网。只有当后端也接收到来自某个 NetBird 网段的连接时，才添加该网段。
+
+## 推荐方案
+
+信任能覆盖你代理连接的最小地址或子网集合。避免默认添加整个 `100.64.0.0/10` 或 `172.16.0.0/12` 网段。
+
+如果后端看到代理的 NetBird IP，请考虑代理重启或重建其内置对等节点时的变化。如果其他对等节点被阻止直接连接后端，你可以使用账户对应的 IPv4 或 IPv6 网络网段。在 **设置** → **网络** 下查找网段：IPv4 用[**网络网段**](/manage/settings/networks#network-range)，IPv6 用[**IPv6 网络网段**](/manage/settings/ipv6)。或者，调用 `GET /api/accounts` 并从响应数组中的账户对象读取 `settings.network_range`（IPv4）和 `settings.network_range_v6`（IPv6）。账户可以使用 `100.64.0.0/10` 之外的自定义 IPv4 网段。
+
+<Warning>
+    受信任子网并不能标识反向代理。该子网中任何能直接连接后端的对等节点或容器都可能提供伪造的转发请求头。请根据部署情况，使用 NetBird 访问策略、主机防火墙规则或容器网络隔离来限制对后端端口的访问。
+</Warning>
+
+## 各服务示例
+
+在下面的示例中，将 `<PROXY_SOURCE_IP_OR_CIDR>` 替换为上面识别出的 IPv4 或 IPv6 地址或子网。如果有多个代理或转发对等节点可以连接后端，或者连接可能同时通过 IPv4 和 IPv6 到达，请添加单独的条目。IPv4 受信任代理条目不涵盖 IPv6 源地址。
+
+### Jellyfin
+
+在 Jellyfin 管理控制台中：
+
+1. 前往 **控制台** → **网络**。
+2. 在 **已知代理** 字段中，输入上面识别出的代理源地址或 CIDR 范围。
+3. 点击 **保存**。
+
+Jellyfin 使用此设置决定是否接受转发的客户端 IP、主机和协议请求头。请参阅 [Jellyfin 反向代理指南](https://jellyfin.org/docs/general/post-install/networking/reverse-proxy/)。
+
+对于子路径部署，请将 Jellyfin 的 **基础 URL** 与你服务的[路径和重写设置](/manage/reverse-proxy#step-2-configure-service-details)一起配置。
+
+### Home Assistant
+
+在 Home Assistant 2026.8 及更高版本中，前往 **设置** → **系统** → **网络**，找到 **HTTP 服务器** 部分。启用 **信任 X-Forwarded-For**，并将代理源地址或 CIDR 范围添加到 **受信任代理**。保存会重启 Home Assistant；请在重启后五分钟内确认设置，以避免自动回滚。请参阅 [Home Assistant HTTP 文档](https://www.home-assistant.io/integrations/http/)。
+
+在较旧版本中，添加或更新 `configuration.yaml` 中的 `http` 部分，然后重启 Home Assistant：
+
+```yaml
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - "<PROXY_SOURCE_IP_OR_CIDR>"
+```
+
+如果你使用 [NetBird 加载项](https://github.com/netbirdio/addon-netbird)，请在选择了受信任代理条目之前，先检查 Home Assistant 报告的源地址。它可能是加载项的容器地址；请遵循上面的 [Docker 网桥指南](#docker-bridge-networks)。
+
+[![添加 NetBird 加载项仓库](/docs-static/img/manage/reverse-proxy/service-configuration/ha_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnetbirdio%2Faddon-netbird)
+
+除非启用了转发请求头且连接源匹配某个受信任代理条目，否则 Home Assistant 会拒绝代理请求。完整设置演练请参阅我们的 [Home Assistant 指南](https://netbird.io/knowledge-hub/home-assistant-access)。
+
+### Nextcloud
+
+在你的 Nextcloud `config/config.php` 中，将代理源地址或子网添加到 `trusted_proxies` 数组：
+
+```php
+'trusted_proxies' => ['<PROXY_SOURCE_IP_OR_CIDR>'],
+```
+
+Nextcloud 接受 IPv4 和 IPv6 地址以及 CIDR 范围。对于来自受信任代理的请求，它默认读取 `X-Forwarded-For`。请参阅 [Nextcloud 反向代理文档](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/reverse_proxy_configuration.html)。
+
+## NetBird 身份请求头
+
+对于配置了[仅 NetBird 访问](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)的 HTTP 服务，代理会通过 WireGuard 隧道验证调用方，并在以下请求头中转发可用的身份信息：
+
+| 请求头 | 值 |
+|--------|-------|
+| `X-NetBird-User` | 可用时为对等节点所有者的电子邮件；否则为对等节点名称。 |
+| `X-NetBird-Groups` | 调用方对等节点组的显示名称，以逗号分隔。当显示名称不可用时回退为组 ID。 |
+
+代理会省略空值或不安全的请求头值，并跳过包含逗号或非 ASCII 字符的组标签。如果没有有效标签剩余，则不发送 `X-NetBird-Groups`。这些请求头包含可能变化且不必唯一的显示值；不要将它们视为不可变的用户或组标识符。
+
+<Warning>
+    代理会先移除客户端提供的 `X-NetBird-User` 和 `X-NetBird-Groups` 请求头，再设置自身的值。直接到达后端的客户端可以自行提供这两个请求头中的任意一个。只有在后端访问被限制到预期的仅 NetBird 代理服务时，才信任这些请求头。检查请求头是否存在并不能强制实施该限制。
+</Warning>
+
+### 示例：在后端读取用户
+
+按上述方式限制后端访问后，此示例会读取身份请求头，并拒绝没有用户值的请求：
+
+```python
+from fastapi import FastAPI, Header, HTTPException
+
+app = FastAPI()
+
+@app.get("/me")
+def me(
+    user: str | None = Header(default=None, alias="X-NetBird-User"),
+    groups: str | None = Header(default=None, alias="X-NetBird-Groups"),
+):
+    if not user:
+        raise HTTPException(403, "must be accessed through a NetBird private service")
+    return {
+        "user": user,
+        "groups": groups.split(",") if groups else [],
+    }
+```
+
+请在 NetBird 中保留服务访问规则，并单独应用任何额外的应用权限；此示例只返回提供的身份信息。
+
+## 验证你的配置
+
+更新后端的受信任代理设置后：
+
+1. 通过 NetBird 反向代理 URL 访问你的服务。
+2. 将后端解析出的客户端 IP 与代理看到的客户端地址进行比对。使用仅 NetBird 访问的客户端在此处合理地拥有一个 NetBird IP。
+3. 如果后端报告的是代理或转发对等节点的地址，请检查其受信任代理列表是否与连接源匹配、转发请求头处理是否启用，以及后端是否已重新加载配置。
+
+**传递 Host 请求头** 控制上游的 `Host` 请求头；它不会启用客户端 IP 转发。如果自托管代理位于另一个代理或负载均衡器之后，还要检查其 [`NB_PROXY_TRUSTED_PROXIES` 配置](/selfhosted/migration/enable-reverse-proxy#networking-and-forwarding)。
+
+你也可以使用[访问日志](/manage/reverse-proxy/access-logs)从 NetBird 侧监控请求。
+
+## 相关页面
+
+- [反向代理概览](/manage/reverse-proxy) — 设置、概念和服务管理
+- [访问日志](/manage/reverse-proxy/access-logs) — 监控流向你反向代理服务的流量
+- [NetBird 工作原理](/about-netbird/how-netbird-works) — 有关从 CGNAT 网段分配 IP 的详情

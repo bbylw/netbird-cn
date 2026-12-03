@@ -1,0 +1,143 @@
+---
+title: "使用 Jamf Pro 部署 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 Jamf Pro 部署 NetBird
+
+将 NetBird 与 Jamf Pro 强大的设备管理功能集成，创建了一个可扩展的系统，用于管理整个 Apple 生态系统的安全访问。
+
+本综合教程指导您使用 Jamf Pro 在 Apple 设备上部署 NetBird，涵盖：
+
+1. 为团队特定权限设置 NetBird 访问策略
+2. 创建用于自动部署 NetBird 的 Jamf Pro 策略
+3. 验证自动配置流程
+
+按照以下步骤，您将建立一个自动化管道，它：
+
+* 简化网络安全管理
+* 最大限度减少手动配置错误
+* 确保组织中每个团队都获得适当的访问级别
+
+此集成增强了组织的安全态势，同时简化了 Apple 设备的远程访问管理。
+
+## 前提条件
+
+开始集成过程之前，请确保您具备以下条件：
+
+* 具有管理员权限的 [NetBird 账户](https://app.netbird.io/)。
+* 具有管理员权限的 [Jamf Pro 订阅](https://www.jamf.com/request-trial/)。
+* 有效的 [Jamf Pro 推送证书](https://learn.jamf.com/en-US/bundle/jamf-pro-documentation-current/page/Push_Certificates.html)。
+* 至少一台注册到 Jamf Pro 的 Apple 设备（Mac、iPhone 或 iPad）。
+
+这些要求对于成功实施 NetBird 与 Jamf Pro 的集成以及安全管理您的 Apple 设备至关重要。
+
+## 为团队特定权限设置 NetBird 访问策略
+
+NetBird 的[访问控制策略](/manage/access-control/manage-network-access)是此集成的关键，使您能够为不同用户组定义和实施特定权限。这确保团队成员只能访问其角色所需的资源。
+
+对于本教程，我们将创建一条策略，允许 `Support` 团队访问 `Servers` 组：
+
+* 登录您的 NetBird 控制台。
+* 导航到 `网络 > 访问控制 > 策略` 并点击 `添加策略`。
+* 将源组设为 `Support`，目标组设为 `Servers`。
+* 配置适当的协议和端口设置（例如，TCP 22 用于 SSH 访问）。
+
+![支持团队的访问控制策略](/docs-static/img/manage/peers/mdm-deployment/support-team-policy.png)
+
+为策略提供描述性名称（例如“Support team remote access”）并点击 `保存` 创建策略。
+
+有了这条策略，任何分配给 `Support` 组的设备都将获得访问控制策略中定义的对 `Servers` 组的访问权限。
+
+现在 NetBird 已配置好，让我们继续下一步：设置 Jamf Pro 在支持团队设备上部署 NetBird。
+
+## 创建用于自动部署 NetBird 的 Jamf Pro 策略
+
+要使用 Jamf Pro 部署 NetBird，您需要[将 NetBird 安装包上传到 Jamf](https://learn.jamf.com/en-US/bundle/jamf-pro-documentation-current/page/Package_Deployment.html)，然后[配置一个包含该安装包的策略](https://learn.jamf.com/en-US/bundle/jamf-pro-documentation-current/page/Policy_Management.html)。
+
+### 上传 NetBird 安装包
+
+导航到 `设置 > 计算机管理 > 安装包` 并点击 `+ 新建`。
+
+在 `常规` 选项卡中：
+* 输入描述性的**显示名称**（例如 NetBird_vX.XX_Support_Team，其中 X.XX 是当前 NetBird 版本）。
+* 可选，分配一个**类别**（例如 VPN）。
+* 在 **文件名** 字段中上传或拖入安装包文件。本教程使用 Apple Silicon 安装包，您可以在[此处](https://pkgs.netbird.io/macos/arm64)下载。
+* 可选，添加信息和备注。
+
+在 `选项` 选项卡中：
+* 设置**优先级**（默认为 10）。
+* 优先级决定当一个策略中包含多个安装包时的安装顺序。数字越小表示优先级越高（例如，1 比 10 优先级高）。如有需要，可用此确保关键安装包在 NetBird 之前安装。
+
+点击 `保存` 完成。如果看到“Availability pending”消息，点击 `刷新` 更新安装包状态。
+
+![上传 NetBird 安装包](/docs-static/img/manage/peers/mdm-deployment/jamf-pro-netbird-integration/netbird-jamf-03.png)
+
+### 为 NetBird 创建策略
+
+转到 `计算机 > 计算机管理 > 策略` 并点击 `+ 新建` 为 NetBird 应用创建新策略。
+
+在 `选项` 选项卡的 `常规` 部分：
+* 在 **显示名称** 字段中提供描述性名称（例如 NetBird Apple Silicon）
+
+在 **触发器** 选项中，勾选以下复选框：
+* 启动：计算机启动时安装 NetBird。
+* 注册完成：确保设备注册到 Jamf Pro 后立即安装 NetBird。
+* 定期签入：允许定期检查以确保 NetBird 已安装且为最新版本。
+
+这些触发器选择确保 NetBird 及时安装并在所有受管设备上保持最新。其余选项保留默认。
+
+![Jamf Pro 策略，常规部分](/docs-static/img/manage/peers/mdm-deployment/jamf-pro-netbird-integration/netbird-jamf-04.png)
+
+在 `安装包` 部分，点击 `配置` 并添加相应的 NetBird 安装包：
+
+![Jamf Pro 策略，安装包部分](/docs-static/img/manage/peers/mdm-deployment/jamf-pro-netbird-integration/netbird-jamf-05.png)
+
+接受 **分发点** 和 **操作** 的默认值。
+
+在 `范围` 选项卡中，指定目标计算机（所有计算机、特定计算机或组等）。为简单起见，本示例使用 `所有计算机`。
+
+![Jamf Pro 策略，目标计算机](/docs-static/img/manage/peers/mdm-deployment/jamf-pro-netbird-integration/netbird-jamf-07.png)
+
+可选，使用 `用户交互` 选项卡输入在安装前后通知用户的消息。点击 `保存` 完成。
+
+此配置确保任何机器一注册就安装 NetBird，在整个设备机群中保持安全性。
+
+值得一提的是，对于首次使用的设备，NetBird 在安装后启动时会自动触发单点登录 (SSO) 登录流程。这一无缝过程将连接设置和身份验证结合在一起，通过一个简化步骤建立网络连接和用户验证。
+
+SSO 流程如下：
+
+1. 当用户首次打开 NetBird 时，系统会提示他们进行身份验证。
+2. 用户将被重定向到您组织的身份提供者 (IdP) 登录页面。
+3. 身份验证成功后，用户自动连接到 NetBird 网络。
+4. NetBird 随后根据用户身份和组成员身份为其配置适当的权限。
+
+此方法通过与组织的身份管理系统集成，确保安全高效的用户身份验证。它消除了对单独 VPN 凭据的需求，在保持强大安全性的同时简化了用户体验。
+
+在整个过程中，NetBird 会记录其操作，这对故障排除很有用。SSO 流程和网络连接成功完成后，NetBird 即可完全运行，标志着顺畅的自动化部署和配置过程结束。
+
+## 验证自动配置流程
+
+在 Jamf Pro 中设置 NetBird 部署策略后，验证自动配置流程是否正常工作至关重要。请按照以下步骤确认 NetBird 安装成功：
+
+* 在 Jamf Pro 中，导航到 `计算机 > 搜索清单`。
+* 点击 `搜索` 显示所有已注册的机器。
+* 从列表中选择一台新注册的机器。
+* 在设备详细信息中，转到 `管理` 选项卡并找到 `策略` 部分。
+* 在已应用的策略列表中查找 NetBird 策略。
+
+![Jamf Pro，确认 NetBird 已安装](/docs-static/img/manage/peers/mdm-deployment/jamf-pro-netbird-integration/netbird-jamf-10.png)
+
+如果看到列出了 NetBird 策略，则表明 NetBird 已成功安装在该设备上。
+
+要进一步验证集成，请检查该机器是否已添加到您的 NetBird 网络：
+
+* 使用具有管理员权限的账户登录 NetBird。
+* 转到 `对等节点`。
+* 在对等节点列表中查找新注册的机器。
+
+如果您在 NetBird 中看到新机器列为对等节点，这确认自动配置流程正常工作，设备已成功添加到您的 NetBird 网络。
+
+按照这些验证步骤，您可以确保 Jamf Pro 策略有效地将 NetBird 部署到受管设备，并将它们集成到您的安全网络基础设施中。
+
+本教程教会您如何将 NetBird 的 VPN 解决方案与 Jamf Pro 无缝集成以用于 Apple 设备。通过配置 NetBird 访问策略、创建用于自动部署的 Jamf Pro 策略以及验证配置流程，您已经建立了一个强大的系统来管理组织内的安全网络访问。

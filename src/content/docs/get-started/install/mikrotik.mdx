@@ -1,0 +1,204 @@
+---
+title: "在 MikroTik 路由器上使用 NetBird 客户端"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 MikroTik 路由器上使用 NetBird 客户端
+
+RouterOS 是 MikroTik 的操作系统，为 MikroTik 的实体路由器、交换机和云托管路由器（CHR）提供动力。\
+Container 是 MikroTik 对 Linux 容器的实现，在 RouterOS v7.4 中作为附加软件包加入，\
+允许用户在 RouterOS 内运行容器化环境。\
+在本指南中，我们将在 MikroTik 容器中部署 NetBird 客户端。
+
+## 使用场景
+
+在 MikroTik 路由器或 CHR 上运行 NetBird，无需额外硬件即可经济高效地远程访问 RouterOS 设备（及其网络）。在某些使用场景中，这可以极大简化设置，并消除对额外基础设施的需求。
+
+### 分支机构
+并非所有远程地点都有服务器机房或类似环境来部署额外的机器运行 NetBird，例如小型商店或分支机构，它们可能只有一个勉强容纳交换机和路由器的网络机柜。
+
+直接在路由器上运行 NetBird，使我们能够远程执行基本的网络管理和监控，而无需维护额外的 NetBird 路由器机器，更不用说把承担关键业务的 NetBird 客户端当作路由器使用。
+
+我们的思路是，网络中的所有计算机仍然运行客户端，而这个容器仅用于基础设施管理、监控，以及可能的一两路小型摄像头视频流。
+
+请注意，RouterOS 中的容器路由目前非常受 CPU 限制，可能不足以支持大规模文件传输、数据库连接或正常的摄像头视频流。
+
+### 现场路由器
+对于拥有在偏远地区作业的现场团队的公司（例如建筑工地、快闪活动，或车辆和工业设备的现场支持），MikroTik 路由器带来了变革性的体验。它们无需依赖现场基础设施即可提供可靠的连接，具有显著优势。
+
+团队成员仍会在计算机和手机上运行 NetBird，但独立的 IT 或基础设施团队需要能够远程管理 MikroTik 设备，以应对现场不可预见的问题。例如，重新配置路由器，让整个网络搭便车使用该地点的访客 Wi-Fi，或根据故障类型在 Wi-Fi、备用蜂窝网络或卫星之间快速切换。
+
+传统上，我们总是在路由器中配备蜂窝调制解调器，以获得最低限度的管理连接，然后在云虚拟机中运行 CHR。这些路由器都会向云虚拟机建立 VPN 隧道，以便 IT 团队在需要时连接到路由器。除此之外，我们还需要在云端额外部署一台 NetBird 路由器，以实现从 NetBird 到该云路由器的远程访问以及对远程设备的 NAT。
+
+直接在现场路由器上运行 NetBird 消除了许多复杂性，因为不再需要 CHR 充当 VPN 集中器，也不需要专用虚拟机将 NetBird 客户端路由到 MikroTik 设备。
+
+## 限制
+<Note>
+  使用风险自负。所有 [RouterOS 容器警告](https://help.MikroTik.com/docs/display/ROS/Container#Container-Disclaimer)均适用。\
+  由于使用了 MikroTik 的测试版功能和 NetBird 的旧版功能，MikroTik 和 NetBird 均不提供支持。
+</Note>
+
+这种方法有相当多的注意事项，因为 RouterOS 上的容器仍是一个相对较新的功能，吞吐量相对较慢，且受 CPU 限制。与标准的 Kubernetes 或 Docker 平台相比，它们也非常受限，因此 NetBird 无法利用内核模块或 netfilter 规则。\
+此外，目前很少有 MikroTik 设备针对运行容器进行了优化，因此在生产环境中部署时应谨慎。
+- 通过 RouterOS 容器进行路由相对较慢、CPU 占用高，可能会使小型设备过载。
+- RouterOS 容器中的 NetBird 无法使用出口节点（因为它使用旧版路由模式）。
+- RouterOS 容器中的 NetBird 无法执行 NAT，但可以进行直接路由，我们可以在 RouterOS 上执行 NAT。
+
+## 已在以下环境测试
+- 云托管路由器（即 CHR，x86）v7.15.3、v7.16b7
+- D53G-5HacD2HnD（即 Chateau，arm）v7.15.3、v7.16b7
+
+## 分步指南
+
+### 先决条件
+1. MikroTik 路由器、实体机器或[虚拟机上的 CHR](https://help.MikroTik.com/docs/display/ROS/Cloud+Hosted+Router%2C+CHR) 上运行 RouterOS v7.5 或更高版本
+2. [已启用容器模式](https://help.MikroTik.com/docs/display/ROS/Container#Container-EnableContainermode)
+3. 从[附加软件包](https://MikroTik.com/download)中[安装 RouterOS 容器软件包](https://help.MikroTik.com/docs/display/ROS/Container#Container-Containeruseexample)
+4. 充足的存储空间，例如质量良好的 U 盘或外置 SSD。\
+请勿将容器文件系统或容器拉取缓存放在路由器的内置闪存中。\
+正常使用容器可能会耗尽内置存储的写入寿命或占满磁盘空间，从而导致路由器变砖甚至损坏。\
+如果设备内存充足，可以使用 Tmpfs 作为容器文件系统和镜像缓存，但这会因重启后的竞态条件使设置复杂化。\
+如果想采用这种方式，请查阅 RouterOS 文档和 MikroTik 论坛。
+
+### 为容器网络准备 RouterOS
+这些操作可以通过 SSH、终端（通过 Winbox 或 Web 界面）或 Winbox 图形界面在 RouterOS 上执行。\
+更多信息请参见 [MikroTik 管理工具文档](https://help.mikrotik.com/docs/display/ROS/Management+tools)。
+
+为容器创建桥接接口，并为 NetBird 容器创建 VETH 接口：
+```shell
+/interface/veth/add name=netbird address=172.17.0.2/24 gateway=172.17.0.1
+/interface/bridge/add name=containers
+/ip/address/add address=172.17.0.1/24 interface=containers
+/interface/bridge/port add bridge=containers interface=netbird
+```
+为容器设置 NAT，使其能够访问互联网和其他网络：
+```shell
+/ip/firewall/nat/add chain=srcnat action=masquerade src-address=172.17.0.0/24
+```
+由于 RouterOS 容器中的 NetBird 无法执行 NAT，我们需要添加一条从 MikroTik 经由 NetBird 容器到 NetBird 子网的路由。\
+这里假设我们的 NetBird 子网为 `100.80.0.0/16`。
+```shell
+/ip/route/add dst-address=100.80.0.0/16 gateway=172.17.0.2
+```
+
+我们还需要添加适当的入站、出站和转发规则，但这些规则因网络设置而异，因此本指南不作介绍。
+
+我们还应允许容器向路由器的 DNS 服务器发起远程 DNS 查询。\
+确保路由器的防火墙规则设置为阻止外部访问 DNS 端口，同时允许来自容器访问 DNS 端口。\
+这超出了本指南的范围，但很重要，因为我们将把容器的解析器设置为路由器的 IP 地址。
+
+在 RouterOS 中启用容器功能日志，并在外部磁盘上配置 DockerHub 注册表缓存。\
+这里假设 U 盘挂载为 `/usb1`：
+```shell
+/system/logging add topics=container
+/container/config/set registry-url=https://registry-1.docker.io tmpdir=/usb1/pull
+```
+
+### 准备 NetBird 容器
+```shell
+/container/mounts/add name=netbird_varlib src=disk1/varlib dst=/var/lib/netbird
+```
+请注意，我们将 `/var/lib/netbird` 放在路由器的内置闪存上。这是因为我们不希望有人偷走 U 盘\
+并获取路由器的私钥。这个文件并不经常变化，所以放在那里没问题。
+
+```shell
+/container envs
+add key=NB_SETUP_KEY name=netbird value=YOUR_NETBIRD_SETUP_KEY
+add key=NB_NAME name=netbird value=CONTAINER_HOSTNAME
+add key=NB_HOSTNAME name=netbird value=CONTAINER_HOSTNAME
+add key=NB_LOG_LEVEL name=netbird value=info
+add key=NB_DISABLE_CUSTOM_ROUTING name=netbird value=true
+add key=NB_USE_LEGACY_ROUTING name=netbird value=true
+```
+我们必须设置 `NB_DISABLE_CUSTOM_ROUTING` 和 `NB_USE_LEGACY_ROUTING`，因为 RouterOS 容器不允许访问 netfilter 内核模块。\
+我们还将 `NB_NAME` 和 `NB_HOSTNAME` 设置为与 `/system/identity/print` 中显示的路由器标识一致，\
+因为 RouterOS 不允许将容器的主机名设置为与路由器主机名相同的值。
+如果使用自托管的 NetBird 服务，还需要添加指向我们服务端的正确 URL：
+```shell
+add key=NB_MANAGEMENT_URL name=netbird value=YOUR_NETBIRD_MANAGEMENT_URL
+add key=NB_ADMIN_URL name=netbird value=YOUR_NETBIRD_ADMIN_URL
+```
+
+创建容器并触发从 DockerHub 拉取镜像：
+```shell
+/container/add remote-image=netbirdio/netbird interface=netbird root-dir=/usb1/netbird_filesystem mounts=netbird_varlib envlist=netbird dns=10.71.71.1 hostname=netbird logging=yes                                                                 │
+```
+请注意，我们必须将容器的主机名设置为不同于路由器标识的值，因为 RouterOS 不允许主机名冲突。\
+我们还将容器的 DNS 解析器设置为路由器的 DNS 服务器。如需调整，可自行修改。
+
+我们的容器现在已准备就绪，并且应该已触发从 DockerHub 拉取容器镜像。可以查看 RouterOS 日志确认拉取是否成功，应该能看到 RouterOS 在 `/usb1/pull` 中创建了镜像缓存目录。
+
+### 启动容器
+可以通过运行以下命令验证容器是否已创建
+```shell
+/container print
+```
+
+现在可以使用 `print` 命令中相应的编号启动它：
+```shell
+/container start number=0
+```
+
+此时我们应该能在 NetBird 控制台中看到该容器，并能在 NetBird 中通过它创建路由。\
+通过 NetBird 控制台，创建一条经由容器到路由器桥接 IP 地址的路由。\
+地址为 172.17.0.1/32，路由对等节点为我们的容器。别忘了在这条路由上禁用 NAT。
+
+
+## 故障排查
+1. 将 `NB_LOG_LEVEL` 环境变量设为 `trace` 来提高 NetBird 的日志详细程度。\
+2. 查看日志了解发生了什么：
+    ```shell
+    /log/print without-paging  where topics~"container"
+    ```
+3. 在防火墙规则中，为所有丢弃/拒绝规则启用日志，以查看数据包是否被丢弃。\
+
+## 在容器中获取 shell
+假设容器因 NetBird 崩溃而不断停止，我们可以覆盖容器入口点，\
+在容器中获取 shell 并进行调查。\
+将入口点设置为 600 可让我们在容器停止前有 10 分钟进行调查。
+```shell
+/container/set entrypoint="sleep 600" numbers=0
+/container/shell number=0
+```
+完成后将入口点恢复为 NetBird：
+```shell
+/container/set entrypoint="" numbers=0
+```
+
+### NetBird 启动并登录管理服务但未显示为在线
+日志显示类似以下内容：
+```
+DEBG client/internal/login.go:93: connecting to the Management service https://api.netbird.io:443
+DEBG client/internal/login.go:63: connected to the Management service https://api.netbird.io:443
+DEBG client/internal/login.go:93: connecting to the Management service https://api.netbird.io:443
+DEBG client/internal/login.go:63: connected to the Management service https://api.netbird.io:443
+INFO client/internal/connect.go:119: starting NetBird client version 0.28.6 on linux/amd64
+DEBG client/internal/connect.go:180: connecting to the Management service api.netbird.io:443
+DEBG client/internal/connect.go:188: connected to the Management service api.netbird.io:443
+DEBG signal/client/grpc.go:81: connected to Signal Service: signal.netbird.io:443
+INFO iface/tun_usp_unix.go:33: using userspace bind mode
+DEBG client/internal/routemanager/sysctl/sysctl_linux.go:86: Set sysctl net.ipv4.conf.all.src_valid_mark from 0 to 1
+ERROR client/internal/routemanager/systemops/systemops_linux.go:100: Error setting up sysctl: 1 errors occurred:
+t* read sysctl net.ipv4.conf.eth0.rp_filter: open /proc/sys/net/ipv4/conf/eth0/rp_filter: no such file or directory
+INFO client/internal/routemanager/manager.go:135: Routing setup complete
+INFO iface/tun_usp_unix.go:48: create tun interface
+DEBG iface/tun_link_linux.go:113: adding address 100.80.100.176/16 to interface: wt0
+DEBG iface/wg_configurer_usp.go:39: adding Wireguard private key
+INFO client/firewall/create_linux.go:58: no firewall manager found, trying to use userspace packet filtering firewall
+DEBG iface/tun_usp_unix.go:95: device is ready to use: wt0
+INFO client/internal/dns/host_unix.go:68: System DNS manager discovered: file
+DEBG signal/client/grpc.go:126: signal connection state READY
+WARN signal/client/grpc.go:141: disconnected from the Signal Exchange due to an error: didn't receive a registration header from the Signal server while connecting to the streams
+DEBG signal/client/grpc.go:126: signal connection state IDLE
+ERROR util/grpc/dialer.go:38: Failed to dial: dial: dial tcp: lookup signal.netbird.io on 172.17.0.1:53: read udp 172.17.0.2:34638->172.17.0.1:53: i/o timeout
+```
+解决方法：仔细检查环境变量：
+```
+NB_DISABLE_CUSTOM_ROUTING=true
+NB_USE_LEGACY_ROUTING=true
+```
+
+
+
+[Environment]::SetEnvironmentVariable("NB_DISABLE_CUSTOM_ROUTING", "true", "Machine")
+[Environment]::SetEnvironmentVariable("NB_USE_LEGACY_ROUTING", "true", "Machine")

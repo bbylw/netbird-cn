@@ -1,0 +1,318 @@
+---
+title: "站点到 VPN：无客户端设备访问 NetBird 对等节点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 站点到 VPN：无客户端设备访问 NetBird 对等节点
+
+本指南展示如何让**未**安装 NetBird 的设备通过 overlay 主动发起与 NetBird 对等节点的连接——与更常见的 VPN 到站点方向相反。
+
+## 你将实现的目标
+
+按照本指南操作后，本地网络上的无客户端设备可以通过其 overlay IP 或 NetBird DNS 名称访问 NetBird 对等节点。典型例子：
+
+- 本地监控系统向连接到 NetBird 的收集器推送指标
+- 旧服务器主动向云中的 NetBird 对等节点发起备份
+- 办公室打印机向连接到 NetBird 的管理应用报告状态
+
+```
+无客户端设备 ──► 路由对等节点 ──► NetBird Overlay ──► NetBird 对等节点
+   (no NetBird)         (peer)                              (peer)
+```
+
+<Warning>
+路由对等节点必须为进入 NetBird overlay 的站点流量执行**出站源 NAT**。控制台的**伪装**标志在任何路由上都不覆盖这个方向——你必须在每个平台上手动在路由对等节点（或其上游防火墙）上安装 SNAT 规则。否则，overlay 对等节点会在其访问控制处丢弃流量。
+</Warning>
+
+## 前置条件
+
+- 本地网络上有一台作为路由对等节点的设备。本指南全程假设使用 Linux；在其他平台上步骤相同，但[第 3 步](#step-3-configure-the-outbound-snat)的 SNAT 规则必须通过平台原生 NAT 机制安装。
+- 另一台运行 NetBird 客户端的设备，即无客户端设备需要访问的目标
+- 能够在无客户端设备（或其上游路由器）上添加静态路由，或在路由对等节点上安装端口转发规则——下文涵盖两种选项
+
+## 示例环境
+
+- **本地站点：** `192.168.50.0/24`
+- **路由对等节点（`site-router`）：** 站点 IP `192.168.50.10`，注册时分配的 NetBird IP
+- **无客户端设备：** `192.168.50.20`
+- **目标 NetBird 对等节点（`overlay-peer`）：** 运行 NetBird 客户端；我们通过 TCP 端口 `8080` 访问它
+
+## 第 1 步：创建带组的安装密钥
+
+在路由对等节点上安装 NetBird 之前，创建一个带自动分配组的安装密钥，使对等节点进入正确的位置：
+
+1. 在 NetBird 控制台中进入**设置** → **安装密钥**
+2. 点击**创建安装密钥**
+3. 配置：
+   - 名称：“Site Routing Peer”
+   - 自动分配的组：创建并添加 `site-routing-peers`
+4. 点击**创建**并记下密钥
+
+目标对等节点是普通 NetBird 对等节点；此场景无需在其上做任何特殊配置。如果目标对等节点是服务或设备（而非用户设备），请用相同方式为其创建第二个安装密钥，并加入类似 `overlay-peers` 的组。用户对等节点——笔记本和工作站——则通过 SSO 注册，并通过你现有的组分配获得其组。
+
+## 第 2 步：部署路由对等节点
+
+在路由对等节点上安装 NetBird 并注册：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+sudo netbird up --setup-key YOUR_SITE_SETUP_KEY
+```
+
+确认对等节点出现在控制台中并显示 `site-routing-peers` 组。
+
+## 第 3 步：配置出站 SNAT
+
+路由对等节点必须对站点流量执行 SNAT 到其 NetBird 接口，以便 overlay 对等节点的访问控制看到它认可的 NetBird IP——overlay 对等节点按策略设置的 ipset 只包含来源对等节点的 NetBird IP，因此源地址为被路由 CIDR 的未改写数据包会被丢弃。
+
+此步骤**在每个路由对等节点上都是必需的**，无论操作系统或 WireGuard 模式如何。控制台的**伪装**标志（第 4 步）不会为站点到 VPN 方向安装 SNAT。
+
+### Linux
+
+通过 `iptables-persistent` 安装 SNAT 规则，使其重启后仍有效。这适用于底层使用 `iptables-legacy` 或 `iptables-nft` 的系统：
+
+```bash
+sudo apt-get install -y iptables-persistent
+sudo iptables -t nat -A POSTROUTING -s 192.168.50.0/24 -o wt0 -j MASQUERADE
+sudo netfilter-persistent save
+```
+
+### 其他平台
+
+在非 Linux 路由对等节点上，通过平台原生 NAT 机制安装等效规则。任何在 `wt0` 出站时将站点 CIDR 源地址改写为路由对等节点 NetBird IP（或 `wt0` 接口地址）的出站源 NAT 都足够。
+
+## 第 4 步：创建网络
+
+在 NetBird 控制台中：
+
+1. 进入**网络** → **网络路由** → **网络**，点击**添加网络**
+2. 名称：`site-50-network`
+3. 点击**创建网络**
+
+现在将站点 CIDR 添加为资源：
+
+1. 在新网络中，点击**添加资源**
+2. 配置：
+   - **名称：** `site-50`
+   - **地址：** `192.168.50.0/24`
+   - **类型：** 子网
+   - **组：** 创建并添加 `site-50-cidr`（该组代表站点 CIDR，用于策略中）
+3. 点击**添加资源**
+
+附加路由对等节点：
+
+1. 在网络中，点击**添加路由对等节点**
+2. 选择 `site-router`（或 `site-routing-peers` 组）
+3. **伪装：** 保持默认值。该标志控制**从 NetBird 对等节点出站、经过路由对等节点**的流量（VPN 到站点方向）的 SNAT。它对站点到 VPN 流量没有影响，而那正是本指南配置的方向——使站点到 VPN 正常工作的是[第 3 步](#step-3-configure-the-outbound-snat)的手动 SNAT。
+4. 点击**保存**
+
+## 第 5 步：创建访问策略
+
+路由对等节点需要被允许通过 overlay 访问目标对等节点。由于第 3 步的 SNAT 将源地址改写为路由对等节点的 NetBird IP，策略使用对等节点组：
+
+1. 进入**网络** → **访问控制** → **策略**，点击**添加策略**
+2. 配置：
+   - **名称：** `Site Router to Overlay Peer`
+   - **协议：** `TCP`
+   - **端口：** `8080`（或 `All` 以允许任何端口）
+   - **来源组：** `site-routing-peers`
+   - **目标组：** `overlay-peers`
+3. 点击**添加策略**
+
+## 第 6 步：将站点流量导向路由对等节点
+
+告诉无客户端设备——或站点的上游路由器——将发往你账户 NetBird IP 网段的流量发送到路由对等节点。
+
+### 查找你的账户 NetBird 网段
+
+NetBird 为每个账户从 `100.64.0.0/10` CGNAT 网段中分配一个 `/16` 块（64 个可能块之一，如 `100.64.0.0/16`、`100.121.0.0/16`、`100.127.0.0/16` 等）。该块按账户随机选择且可自定义。站点的静态路由应使用这个 `/16`——而不是整个 `/10`——这样你就不会把无关的 CGNAT 地址通过该路由对等节点路由。
+
+从任何已注册的对等节点读取：
+
+```bash
+$ netbird status | grep "NetBird IP"
+NetBird IP: 100.121.195.4/16
+# → this account's block is 100.121.0.0/16
+```
+
+在下面的示例中，将 `100.121.0.0/16` 替换为你的网段。
+
+### 安装路由
+
+**在使用 netplan 的 Linux 无客户端设备上**（Ubuntu Server 默认）：
+
+```yaml
+# /etc/netplan/99-netbird-route.yaml
+network:
+  version: 2
+  ethernets:
+    eth0:  # the interface holding the device's site IP
+      routes:
+        - to: 100.121.0.0/16
+          via: 192.168.50.10
+```
+
+```bash
+sudo chmod 600 /etc/netplan/99-netbird-route.yaml
+sudo netplan apply
+```
+
+**在使用 NetworkManager 的 Linux 无客户端设备上**（RHEL / Fedora / 桌面发行版）：
+
+```bash
+sudo nmcli connection modify "<connection>" \
+  +ipv4.routes "100.121.0.0/16 192.168.50.10"
+sudo nmcli connection up "<connection>"
+```
+
+**在 Windows 上**（`-p` 标志使路由在重启后保持）：
+
+```powershell
+route -p add 100.121.0.0 mask 255.255.0.0 192.168.50.10
+```
+
+**在分发 DHCP 的站点路由器上**：添加无类静态路由选项（DHCP option 121），将你账户的 `/16` 指向路由对等节点。网络中的所有设备随后会自动学习该路由。
+
+无客户端设备现在可以通过其 NetBird IP 访问目标对等节点：
+
+```bash
+curl http://<TARGET_PEER_NETBIRD_IP>:8080/
+```
+
+要使用 NetBird DNS 名称而非 IP，请参阅下方的[解析 NetBird DNS 名称](#resolving-netbird-dns-names)。
+
+如果你无法在无客户端设备或站点路由器上添加静态路由——或只需要暴露少量特定服务——请参阅[附录：按服务端口转发](#appendix-per-service-port-forwarding)中的基于 DNAT 的替代方案。
+
+## 测试连通性
+
+从无客户端设备：
+
+```bash
+curl -v http://<TARGET_PEER_NETBIRD_IP>:8080/
+```
+
+在目标对等节点上验证请求已到达：
+
+```bash
+sudo ss -tan | grep :8080
+```
+
+curl 关闭后约一分钟内，该连接会显示为 `TIME-WAIT` 条目；其远端地址是**路由对等节点的 NetBird IP**，而非无客户端设备的本地 IP。
+
+## 解析 NetBird DNS 名称
+
+默认情况下，无客户端设备无法解析 `*.netbird.cloud` 主机名——该查找在每个 NetBird 对等节点本地进行。你可以通过在路由对等节点上运行转发解析器，将这些名称发布到站点。
+
+路由对等节点上的最小 `dnsmasq` 配置：
+
+```ini
+# /etc/dnsmasq.d/netbird.conf
+bind-interfaces
+listen-address=192.168.50.10
+interface=eth0
+
+# Forward NetBird-managed names to this peer's local NetBird resolver.
+# The NetBird daemon listens on the peer's NetBird IP, port 53.
+server=/netbird.cloud/<ROUTING_PEER_NETBIRD_IP>
+
+# Everything else to upstream
+server=8.8.8.8
+server=1.1.1.1
+```
+
+然后将无客户端设备的 DNS 指向 `192.168.50.10`（通过 DHCP、`/etc/resolv.conf` 或静态配置），并直接使用 NetBird 主机名：
+
+```bash
+curl http://overlay-peer.netbird.cloud:8080/
+```
+
+<Note>
+NetBird 守护进程将其 DNS 解析器绑定在对等节点自身的 NetBird IP 上，而非 `127.0.0.1`。请将路由对等节点的实际 NetBird IP 替换到 `server=/netbird.cloud/...` 行中——可在路由对等节点上用 `netbird status` 找到它。
+</Note>
+
+## 故障排查
+
+**从无客户端设备连接超时。**
+
+检查静态路由是否就位：
+
+```bash
+ip route get <TARGET_PEER_NETBIRD_IP>
+# Should show "via 192.168.50.10 dev <iface>"
+```
+
+如果你改用附录中的 DNAT 方案，请验证路由对等节点上的转发规则：
+
+```bash
+sudo iptables -t nat -L PREROUTING -n -v
+# Should show your DNAT rule with non-zero packet counters when traffic flows
+```
+
+**路由对等节点收到数据包但它们未到达目标对等节点。**
+
+检查 IP 转发是否已启用，并确认从路由对等节点可直接访问目标对等节点：
+
+```bash
+# On the routing peer
+cat /proc/sys/net/ipv4/ip_forward    # should be 1
+curl http://<TARGET_PEER_NETBIRD_IP>:8080/   # should succeed
+```
+
+如果第二条命令失败，说明访问策略有误——验证策略是否允许 `site-routing-peers` → 目标对等节点组在所需端口上的访问。
+
+**目标对等节点收到数据包但丢弃它们。**
+
+[第 3 步](#step-3-configure-the-outbound-snat)的出站 SNAT 缺失或未生效。在路由对等节点上，从 `wt0` 发出的数据包的源 IP 必须被改写为路由对等节点的 NetBird IP：
+
+```bash
+# Verify packet counters on the MASQUERADE rule installed in Step 3:
+sudo iptables -t nat -L POSTROUTING -n -v
+# Or watch overlay traffic on the way out:
+sudo tcpdump -ni wt0 'src net 192.168.50.0/24'
+# Seeing site IPs here means SNAT is NOT firing; the target peer will drop.
+```
+
+如果第 3 步的规则缺失或其计数器保持为零，请重新安装它（并将其加入持久化层，使其重启后仍有效）：
+
+```bash
+sudo iptables -t nat -A POSTROUTING -s 192.168.50.0/24 -o wt0 -j MASQUERADE
+```
+
+**DNS 解析返回 NXDOMAIN 或超时。**
+
+确认 `/etc/dnsmasq.d/netbird.conf` 中的 `server=/netbird.cloud/...` 行仍匹配路由对等节点当前的 NetBird IP——重新注册对等节点会改变它。从无客户端设备隔离测试：
+
+```bash
+dig @<ROUTING_PEER_SITE_IP> <hostname>.netbird.cloud
+```
+
+超时意味着 `dnsmasq` 在路由对等节点的站点 IP 上不可达（检查配置中的 `listen-address`）。`SERVFAIL` 表示 `dnsmasq` 收到了查询，但转发到 NetBird 解析器失败。`NXDOMAIN` 表示 NetBird 解析器已应答但不知道该主机名——请在对等节点上用 `netbird status` 核实目标对等节点的实际 FQDN。
+
+## 附录：按服务端口转发
+
+如果你无法更改站点的路由——例如无客户端设备的 IP 协议栈固定，且上游路由器不受你控制——仍可通过 DNAT 经路由对等节点暴露单个 NetBird 服务。这完全避开了[第 6 步](#step-6-direct-site-traffic-through-the-routing-peer)的静态路由，但每个服务都必须显式配置。
+
+首先确定路由对等节点面向站点的接口：
+
+```bash
+ip -br addr
+# Pick the interface that holds the routing peer's site IP (e.g. eth0, ens18).
+```
+
+然后在路由对等节点上安装 DNAT 规则：
+
+```bash
+sudo iptables -t nat -A PREROUTING -i <site-iface> -p tcp --dport 18080 \
+  -j DNAT --to-destination <TARGET_PEER_NETBIRD_IP>:8080
+# Persist via iptables-persistent / netfilter-persistent
+```
+
+无客户端设备现在可以通过路由对等节点的本地 IP 和转发的端口访问该服务：
+
+```bash
+curl http://192.168.50.10:18080/
+```
+
+[第 3 步](#step-3-configure-the-outbound-snat)配置的出站 SNAT 同样适用于此流量——目标对等节点仍将路由对等节点的 NetBird IP 视为来源。
+
+每个转发的服务都需要自己的 DNAT 规则。此模式适合少量已知服务；对于通用 overlay 访问，请改用第 6 步的静态路由方案。

@@ -1,0 +1,114 @@
+---
+title: "使用 SentinelOne Singularity™ 限制网络访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 SentinelOne Singularity™ 限制网络访问
+
+[SentinelOne Singularity](https://www.sentinelone.com/platform/) 是一个自主网络安全平台，提供全面的终端保护、检测和响应能力。SentinelOne 代理运行在你的设备（终端）上，收集和分析终端数据以实时检测并响应威胁。代理在终端上的存在及其收集的安全数据可用于强制执行访问策略，并根据终端的"健康"状态限制网络访问。
+
+NetBird 与 SentinelOne 的集成为组织提供了强大的安全控制，仅允许运行 SentinelOne 且由 IT 管理的设备访问网络。此外，该集成利用 SentinelOne 的威胁检测能力，使管理员能够根据每台设备的安全态势进一步限制网络访问。
+
+<YouTube videoId="QVs0RhprVYM" />
+
+SentinelOne 的终端保护提供实时威胁检测和自动响应能力。通过与 SentinelOne Singularity 集成，NetBird 可以确保只有具有主动安全监控和保护的设备才能访问网络。
+
+在本指南中，我们将带你了解将 SentinelOne Singularity 与 NetBird 集成的配置步骤，并使用终端安全状态来控制满足你安全要求的设备的网络访问。
+
+## 前置条件
+
+在开始创建和配置 SentinelOne 集成之前，请确保你具备以下条件：
+- 一个具有创建和管理 API 令牌权限的 SentinelOne 账户。
+  如果你没有所需权限，请向 SentinelOne 管理员申请授予。
+
+## 创建 SentinelOne API 令牌
+
+- 导航到你的 SentinelOne 管理控制台
+- 进入 **Settings**（设置）&raquo; **Users**（用户）&raquo; **Service Users**（服务用户）
+- 点击 **Create Service User**（创建服务用户）
+- 填写表单：
+  - **Name**（名称）：`NetBird Integration`
+  - **Description**（描述）：`API token for NetBird EDR integration`（可选）
+  - **Expiration Date**（过期日期）：设置你希望的过期日期
+- 点击 **Next**（下一步）
+- 选择站点并将 **Scope**（范围）设为 **Viewer**（查看者）
+- 点击 **Create User**（创建用户）
+- 立即复制生成的 API 令牌（它只会显示一次）
+- 从浏览器地址栏记下你的 SentinelOne 控制台 URL（例如 `https://your-tenant.sentinelone.net`）
+
+<Note>
+    请安全地对待 API 令牌并妥善存储。NetBird 集成配置需要控制台 URL 和 API 令牌两者。
+</Note>
+
+## 在 NetBird 中配置 SentinelOne 集成
+
+- 导航到 NetBird 控制台中的[集成 &raquo; EDR](https://app.netbird.io/integrations?tab=edr) 选项卡
+- 点击 **Connect SentinelOne**（连接 SentinelOne）以启动配置向导
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/sentinelone/getting-started.png" alt="SentinelOne 集成入门" className="imagewrapper-big"/>
+</p>
+- 点击 **Get Started**（开始使用）按钮以启动集成流程
+- 输入你的 SentinelOne 控制台 URL（例如 `https://your-tenant.sentinelone.net`）并点击 **Continue**（继续）
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/sentinelone/console-config.png" alt="SentinelOne 控制台配置" className="imagewrapper-big"/>
+</p>
+
+- 输入你在上一步创建的 API 令牌并点击 **Continue**（继续）以验证连接
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/sentinelone/service-user.png" alt="SentinelOne 服务用户配置" className="imagewrapper-big"/>
+</p>
+
+- 选择要应用该集成的**组**并点击 **Connect**（连接）
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/sentinelone/group-config.png" alt="SentinelOne 组配置" className="imagewrapper-big"/>
+</p>
+
+
+<Note>
+    EDR 检查仅应用于所选组中的对等节点，并要求 SentinelOne 代理正在运行。
+    你也可以使用[从身份提供者（IdP）同步](/manage/team/idp-sync)的组。
+</Note>
+
+- 配置设备访问你的网络必须满足的合规条件。这些安全要求确保只有健康、配置正确的设备才能连接。选择与组织安全策略一致的条件：
+  - **Allowed Active Threats**（允许的活动威胁数）：设备上允许的最大活动威胁数。默认设为 `0`，以阻止存在任何活动威胁的设备。
+  - **Disk Encryption**（磁盘加密）：要求设备上启用磁盘加密。
+  - **Firewall**（防火墙）：要求设备防火墙已启用且处于活动状态。
+  - **Block Infected Devices**（阻止受感染设备）：阻止已确认存在活动感染的设备访问网络。
+  - **Network Connectivity**（网络连接）：要求设备与 SentinelOne 服务之间存在活动网络连接。
+  - **Active Status**（活动状态）：要求 SentinelOne 代理处于活动状态并正在报告。代理必须处于运行状态（未禁用、未损坏且无错误）。
+  - **Latest Agent Version**（最新代理版本）：要求 SentinelOne 代理运行最新版本。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/sentinelone/compliance-config.png" alt="edr-集成" className="imagewrapper-big"/>
+</p>
+
+
+- 配置 **SentinelOne 同步窗口**（默认和最小值为 24 小时）。此设置决定了 NetBird 根据设备在 SentinelOne 中的近期活动来考虑哪些设备可获得网络访问权限。只有在该时间窗口内处于活跃状态并向 SentinelOne 报告的设备才会被同步。这些设备随后还必须满足所配置的合规条件才能获得网络访问权限。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/sentinelone/sync-config.png" alt="edr-集成" className="imagewrapper-big"/>
+</p>
+
+- 可选。开启**宽限期**，以便在设备长时间离线后重新上线时，保持对等节点连接一段时间，让设备重新向 SentinelOne 签到。参见[针对近期未签到设备的宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)。
+
+- 点击 **Connect**（连接）以完成集成设置
+
+- 只有安装了 SentinelOne 代理且满足所有配置合规条件的对等节点才会被授予网络访问权限。
+  未安装 SentinelOne 代理或不满足合规要求的对等节点将在对等节点列表中显示 `Approval required`（需要批准）标记，并且在安装代理并满足所有指定安全要求之前无法访问网络。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
+</p>
+
+
+<Note>
+    NetBird 使用设备的序列号将 SentinelOne 代理与对等节点匹配。你必须确保每台设备都有唯一的序列号。
+</Note>
+
+## 管理例外
+
+如果你需要向未通过 SentinelOne 合规检查的对等节点授予网络访问权限，可以为该对等节点绕过合规检查。详情参见[为不合规的对等节点绕过合规检查](/manage/access-control/endpoint-detection-and-response/bypass-compliance)。
+

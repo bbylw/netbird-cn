@@ -1,0 +1,117 @@
+---
+title: "路由对等节点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 路由对等节点
+
+Operator 通过组合两种资源将 Kubernetes 服务暴露给你的 NetBird 网络：`NetworkRouter` 和 `NetworkResource`。
+
+## NetworkRouter
+
+`NetworkRouter` 会在 NetBird 中创建一个网络，并在集群中部署路由对等节点 Pod。这些 Pod 被配置为网络的路由对等节点，处理 NetBird 客户端与集群中运行的服务之间的流量。
+
+创建 `NetworkRouter` 之前，你必须先在 [NetBird 控制台](/manage/dns/custom-zones)中创建一个自定义 DNS 区域。DNS 区域必须存在，Operator 才能注册它。
+
+```yaml
+apiVersion: netbird.io/v1alpha1
+kind: NetworkRouter
+metadata:
+  name: prod
+  namespace: netbird
+spec:
+  dnsZoneRef:
+    name: prod.company.internal
+```
+
+## NetworkResource
+
+`NetworkResource` 通过在路由器网络中创建匹配的资源，在 NetBird 中暴露一个 Kubernetes 服务。服务的集群 IP 将用作资源 IP。还会使用服务的名称和命名空间在路由器区域中创建一条记录。以下示例创建一个 nginx 部署，并以 `nginx.default.prod.company.internal` 记录暴露该服务。
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx
+  namespace: default
+  labels:
+    app: nginx
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - image: nginx
+        imagePullPolicy: Always
+        name: nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx
+  namespace: default
+  labels:
+    app: nginx
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  selector:
+    app: nginx
+---
+apiVersion: netbird.io/v1alpha1
+kind: NetworkResource
+metadata:
+  name: nginx
+  namespace: default
+spec:
+  networkRouterRef:
+    name: prod
+    namespace: netbird
+  serviceRef:
+    name: nginx
+  groups:
+    - name: All
+```
+
+现在，`All` NetBird 组的成员可以通过 NetBird 网络访问 `nginx.default.prod.company.internal` 上的 nginx 服务。
+
+## NetworkEgress
+
+网络路由器还可用于出站流量，以访问 NetBird 网络中的其他对等节点。网络出口资源定义目标并将其链接到网络路由器。目标可以是 FQDN 主机名或 IP 地址。通常首选使用主机名，尤其是当目标资源托管在另一个 Kubernetes 集群中时。通过网络路由器的出口流量通过为每个网络出口资源分配一个随机目标端口来工作。这样，目标地址和端口可以在进入隧道之前被重写。原生 Kubernetes 服务用于将流量导向网络路由器，这意味着外部对等节点可以使用常规服务发现。
+
+在将要使用网络出口资源的命名空间中创建它。Operator 将为该出口资源创建一个同名的伴随服务。在本示例中，目标是网络资源示例中的 nginx 部署。
+
+```yaml
+apiVersion: netbird.io/v1alpha1
+kind: NetworkEgress
+metadata:
+  name: nginx
+  namespace: default
+spec:
+  networkRouterRef:
+    name: prod
+    namespace: netbird
+  target:
+    fqdn:
+      hostname: nginx.default.prod.company.internal
+  ports:
+    - name: http
+      port: 80
+```
+
+一旦网络出口资源完成协调，对 `nginx.default.svc.cluster.local.` 的 HTTP 请求应能到达外部资源。

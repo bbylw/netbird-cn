@@ -1,0 +1,460 @@
+---
+title: "自托管 NetBird 的 ADFS SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 ADFS SSO
+
+[Active Directory Federation Services (AD FS)](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/ad-fs-overview) 是 Microsoft 的本地联合身份验证和 SSO 服务。当它与 DMZ 中的 Web Application Proxy (WAP) 配合使用时，会暴露一个符合标准的 OIDC 端点，NetBird 可通过其 Microsoft AD FS 连接器使用该端点，而无需将 ADFS 服务器直接暴露到互联网。
+
+本指南仅涵盖特定于 NetBird 集成的 ADFS 和 NetBird 配置。基础架构（Active Directory、ADFS 场本身和 WAP 角色）假定已按 Microsoft 文档设置好。
+
+NetBird 作为 OIDC 依赖方添加到 ADFS，并在 NetBird 管理 Dashboard 中与其他身份提供者和本地用户一起配置。你无需替换嵌入式 IdP。
+
+## 先决条件
+
+本指南假定以下条件已经就位。在继续之前，请按此顺序先设置它们。
+
+### Active Directory 域服务
+
+一个正常运行的 Active Directory 域，带有域控制器，以及将通过 NetBird 进行身份验证的用户账户。请参阅[安装 Active Directory 域服务](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/deploy/install-active-directory-domain-services--level-100-)。
+
+每个将通过 NetBird 进行身份验证的用户都必须填充以下属性：
+
+| AD 属性 | NetBird 中的用途 |
+| --- | --- |
+| `userPrincipalName` | 用户标识符 |
+| `mail` | 电子邮件地址 |
+| `displayName` | Dashboard 中的显示名称 |
+| `givenName` | 名字 |
+| `sn` | 姓氏 |
+
+在继续之前，请使用 `Set-ADUser` 填充任何缺失的属性。如果 `displayName`、`givenName` 或 `sn` 为空，NetBird 会回退为显示 UPN。
+
+如果你计划在 NetBird 中使用基于组的访问策略，应存在具有共享命名前缀的 AD 安全组（例如 `NetBird-Users`、`NetBird-Admins`）。请参阅下面的 [JWT 组同步](#23-jwt-group-sync)。
+
+### ADFS 服务器
+
+一台专用的、已加入域的成员服务器（不是域控制器），安装了 ADFS 角色并配置了联合场。请参阅[部署联合服务器场](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/deployment/deploying-a-federation-server-farm)。
+
+<Note>
+**需要 RSA 密钥的 TLS 证书。** ADFS 不接受 ECDSA 证书用于 Service Communications 角色。`Install-AdfsFarm` 会以误导性的 `ID8025` 错误拒绝它们。许多 ACME 客户端（Let's Encrypt、certbot、acme.sh）现在默认使用 ECDSA。请在签发时强制使用 RSA（例如 `certbot --key-type rsa --rsa-key-size 2048`）。
+</Note>
+
+### Web Application Proxy
+
+一台位于 DMZ 中的独立 Windows Server（建议不加入域），安装了 Web Application Proxy 角色，并与 ADFS 建立了代理信任。请参阅[Windows Server 中的 Web Application Proxy](https://learn.microsoft.com/en-us/windows-server/remote/remote-access/web-application-proxy/web-app-proxy-windows-server)。
+
+ADFS 服务器上使用的同一 TLS 证书必须以相同的指纹安装在 WAP 服务器上。
+
+### DNS
+
+* `<ADFS_FQDN>` 的公共 DNS 指向 WAP 的公共 IP。
+* `<ADFS_FQDN>` 的内部 DNS 指向 ADFS 服务器的内部 IP。
+* `<NETBIRD_FQDN>` 的公共 DNS 指向 NetBird 管理主机的公共 IP。
+
+### NetBird 自托管
+
+一个已部署的 NetBird 自托管实例，启用了嵌入式 IdP 且 Dashboard 可访问。请参阅[自托管快速入门指南](/selfhosted/selfhosted-quickstart)。
+
+## 架构
+
+```
+   +------------------------------------------------+
+   |                      DMZ                       |       Inbound (Internet -> DMZ):
+   |                                                |         TCP 443      -> WAP
+   |  +------------------+    +------------------+  |         TCP 80, 443  -> NetBird Mgmt
+   |  | Web Application  | <--| NetBird Mgmt     |  |         UDP 3478     -> NetBird Mgmt
+   |  | Proxy (WAP)      |    | + Dex IdP        |  |
+   |  +------------------+    +------------------+  |       +---------------+
+   |          OIDC back-channel (intra-DMZ):        | <---- |               |
+   |          Dex -> WAP -> ADFS                    |       |   INTERNET    |
+   |          (discovery, token exchange, JWKS)     |       |               |
+   +-------------------+----------------------------+       +-------+-------+
+                       |                                            ^
+                [   Firewall   ]                                    |
+                TCP 443 (WAP -> ADFS only)                          |  Egress (Restricted -> Internet):
+                       |                                            |    TCP 443    -> NetBird Mgmt
+                       v                                            |    UDP 3478   -> NetBird Mgmt
+   +--------------------------------------+                         |    (to public FQDN; re-enters
+   |             Corporate LAN            |                         |     via the inbound rules above)
+   |                                      |                         |
+   |  +--------------+  +--------------+  |              +----------+-------------+
+   |  | ADFS Server  |  | Domain       |  |              |   Restricted Network   |
+   |  | (member)     |  | Controller   |  |              |                        |
+   |  |              |  | (AD DS)      |  |              |  +------------------+  |
+   |  +--------------+  +--------------+  |              |  | NetBird peers    |  |
+   +--------------------------------------+              |  | (no inbound      |  |
+                                                         |  |  ports)          |  |
+                                                         |  +------------------+  |
+                                                         +------------------------+
+```
+
+外部身份验证请求在 DMZ 中的 WAP 处终止，并被代理到公司 LAN 上的 ADFS。NetBird 管理服务器运行嵌入式 IdP (Dex)，它作为 ADFS 的 OIDC 流程中介：用户的浏览器通过 Dex 重定向到 ADFS 进行登录，Dex 在后端与 ADFS 执行服务器到服务器的令牌交换。ADFS 服务器永远无法从互联网直接访问。受限网段中的 NetBird 对等节点只与 NetBird 管理和中继服务建立出站连接；对等节点网络上不会打开任何入站端口。这遵循 [Microsoft 推荐的 ADFS 部署拓扑](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/deployment/best-practices-securing-ad-fs)和 NetBird 的默认对等节点模型。
+
+如果 DMZ 被攻破，可以从 ADFS 吊销 WAP 的代理信任，立即切断所有外部身份验证：
+
+```powershell
+Set-AdfsProperties -ProxyTrustTokenLifetime 0
+Restart-Service adfssrv
+```
+
+## 第 1 步：为 NetBird 配置 ADFS
+
+以域管理员身份在 ADFS 服务器上的提升权限 PowerShell 会话中运行所有命令。
+
+在此步骤中，你将在 ADFS 中创建一个机密 OIDC 客户端应用程序和配套的声明规则。重定向 URI 是固定的（`https://<NETBIRD_FQDN>/oauth2/callback`）并在此时注册；[第 2 步](#step-2-configure-netbird)只是确认它与 Dashboard 期望的值一致。
+
+### 1.1 创建应用程序组
+
+```powershell
+New-AdfsApplicationGroup -Name "NetBird" -ApplicationGroupIdentifier "NetBird"
+```
+
+### 1.2 添加服务器应用程序（机密客户端）
+
+NetBird 的嵌入式 IdP (Dex) 充当机密 OIDC 客户端，使用客户端密钥与 ADFS 进行服务器到服务器的授权码交换。请使用**服务器应用程序（Server Application）**，而非本机应用程序（Native Application）。
+
+```powershell
+$clientId = [guid]::NewGuid().ToString()
+
+$serverApp = Add-AdfsServerApplication `
+  -Name "NetBird - Server App" `
+  -ApplicationGroupIdentifier "NetBird" `
+  -Identifier $clientId `
+  -RedirectUri @("https://<NETBIRD_FQDN>/oauth2/callback") `
+  -GenerateClientSecret
+
+Write-Host "Client ID:     $clientId"
+Write-Host "Client Secret: $($serverApp.ClientSecret)"
+```
+
+记录**客户端 ID（Client ID）**和**客户端密钥（Client Secret）**。你将在第 2 步将它们粘贴到 NetBird Dashboard 中。
+
+*（可选）* 要让注销后重定向回 NetBird，请将 NetBird 的注销回调注册为额外的重定向 URI——在上面的 `-RedirectUri` 数组中包含 `"https://<NETBIRD_FQDN>/oauth2/logout/callback"`。ADFS 会根据已注册的重定向 URI 验证 `post_logout_redirect_uri`。
+
+### 1.3 添加 Web API
+
+Web API 资源与服务器应用程序共享相同的标识符，以便第 1.4 步中的权限授予将它们绑定在一起。
+
+```powershell
+Add-AdfsWebApiApplication `
+  -Name "NetBird - Web API" `
+  -ApplicationGroupIdentifier "NetBird" `
+  -Identifier $clientId `
+  -AccessControlPolicyName "Permit everyone"
+```
+
+### 1.4 授予 OIDC 权限
+
+```powershell
+Grant-AdfsApplicationPermission `
+  -ClientRoleIdentifier $clientId `
+  -ServerRoleIdentifier $clientId `
+  -ScopeNames "openid","profile","email","allatclaims"
+```
+
+前三个 scope 是标准 OIDC scope 集。第四个 `allatclaims` 是 ADFS 特有的：它是将签发转换规则（第 1.6 步）发出的声明除访问令牌外也提升到 **id_token** 的机制。原版 ADFS 在 id_token 中只发出 `sub`、`upn`、`unique_name` 和 `sid`；只有当客户端请求 `allatclaims` 时，`name`、`email` 和 `groups` 才会出现在那里。NetBird 的"Microsoft AD FS"身份提供者类型会自动在请求中添加 `allatclaims`（请参阅第 2.1 步）。
+
+### 1.5 注册 `groups` 和 `name` 声明描述
+
+只有当短名称声明（如 `groups` 和 `name`）在全局声明描述注册表中注册后，ADFS 才会在 OIDC 令牌中发出它们。`email`、`given_name`、`family_name` 和 `upn` 类型是预注册的；`groups` 和 `name` 不是。（内置的 `Name` 描述映射到 ShortName `unique_name`，Dex 不会将其读取为 `name`。）没有这一步，1.6 中的声明规则会成功运行，但这两个声明会从 JWT 中被剥离。
+
+```powershell
+Add-AdfsClaimDescription -Name 'Groups' -ClaimType 'groups' -ShortName 'groups' `
+  -IsAccepted $true -IsOffered $true -IsRequired $false `
+  -Notes 'NetBird group memberships filtered by claim rule'
+
+Add-AdfsClaimDescription -Name 'OIDC Name' -ClaimType 'name' -ShortName 'name' `
+  -IsAccepted $true -IsOffered $true -IsRequired $false `
+  -Notes 'NetBird display name claim emitted by Web API issuance rule'
+
+Restart-Service adfssrv -Force
+```
+
+### 1.6 配置声明转换规则
+
+NetBird 的 Microsoft AD FS 连接器期望 ID 令牌中包含以下声明：`sub`（由 ADFS 自动提供）、`email`、`name`，以及用于 JWT 组同步的可选 `groups`。在单次调用中应用所有规则，以便它们一起注册。
+
+```powershell
+# Rule 1: Send user attributes (email, first name, last name)
+$ldapRule = @"
+@RuleTemplate = "LdapClaims"
+@RuleName = "Send LDAP Attributes"
+c:[Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/windowsaccountname",
+   Issuer == "AD AUTHORITY"]
+=> issue(store = "Active Directory",
+   types = ("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+            "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname",
+            "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname"),
+   query = ";mail,givenName,sn;{0}",
+   param = c.Value);
+"@
+
+# Rule 2: Send display name using the short claim type "name"
+$nameRule = @"
+@RuleName = "Send Display Name"
+c:[Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/windowsaccountname",
+   Issuer == "AD AUTHORITY"]
+=> issue(store = "Active Directory",
+   types = ("name"),
+   query = ";displayName;{0}",
+   param = c.Value);
+"@
+
+# Rule 3: Query group membership via tokenGroups (CN-only short names),
+# then filter to groups whose name starts with "NetBird-".
+# Adjust the regex to match your naming convention, or remove the filter
+# stage entirely to emit all of the user's groups.
+$groupRule = @"
+@RuleName = "Send Group Membership"
+c1:[Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/windowsaccountname",
+   Issuer == "AD AUTHORITY"]
+=> add(store = "Active Directory",
+   types = ("http://temp/groups"),
+   query = ";tokenGroups;{0}",
+   param = c1.Value);
+
+c2:[Type == "http://temp/groups", Value =~ "(?i)^NetBird-"]
+=> issue(Type = "groups", Value = c2.Value);
+"@
+
+Set-AdfsWebApiApplication `
+  -TargetName "NetBird - Web API" `
+  -IssuanceTransformRules ($ldapRule + $nameRule + $groupRule)
+```
+
+<Note>
+**自定义组过滤器。** 规则 3 第二个子句中的 `(?i)^NetBird-` 正则（`c2:[Type == "http://temp/groups", Value =~ "..."]`）是唯一需要更改以匹配不同 AD 命名约定的行。常见变体：
+
+*不同的前缀*——将 `NetBird-` 替换为你 AD 已在使用的任何前缀（`VPN-`、`SEC-`、`App-`）：
+
+```
+c2:[Type == "http://temp/groups", Value =~ "(?i)^VPN-"]
+=> issue(Type = "groups", Value = c2.Value);
+```
+
+*使用后缀而非前缀*——对于在组织中将应用名称附加在末尾的情况（`Engineering-NetBird`、`Finance-NetBird`）：
+
+```
+c2:[Type == "http://temp/groups", Value =~ "(?i)-NetBird`$"]
+=> issue(Type = "groups", Value = c2.Value);
+```
+
+在 PowerShell here-string 中，`$` 字符串结尾锚点必须用反引号转义（`` `$ ``），否则 PowerShell 会尝试将它作为变量插值，规则会存储一个损坏的正则。
+
+*多个前缀*——使用备选（alternation），在将 NetBird 与旧 ZTNA 命名一起运行时很有用：
+
+```
+c2:[Type == "http://temp/groups", Value =~ "(?i)^(NetBird|ZTNA)-"]
+=> issue(Type = "groups", Value = c2.Value);
+```
+
+*发送所有组（无过滤器）*——将规则 3 折叠为直接从 `tokenGroups` 发出的单阶段规则：
+
+```
+c1:[Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/windowsaccountname",
+   Issuer == "AD AUTHORITY"]
+=> issue(store = "Active Directory",
+   types = ("groups"),
+   query = ";tokenGroups;{0}",
+   param = c1.Value);
+```
+
+这会发出用户所属的每个组。在较大的租户中，生成的 JWT 可能超过反向代理默认请求头大小限制，因此除非你已针对此调整了部署规模，否则请优先使用过滤器。
+</Note>
+
+关于规则 2 的说明：它通过短声明类型 `"name"`（在第 1.5 步注册）发出。标准 ADFS 从 `windowsaccountname` 自动发出 `unique_name` 而非 `name`，因此没有需要防范的双值数组冲突。只有当你扩展规则 1 使其也发出 `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name` 时才会出现冲突，那会向单个 `name` 声明中放入两个值。
+
+## 第 2 步：配置 NetBird
+
+### 2.1 将 ADFS 添加为身份提供者
+
+1. 登录到你的 NetBird Dashboard。
+2. 导航到 **Settings**（设置）> **Identity Providers**（身份提供者）。
+3. 点击 **Add Identity Provider**（添加身份提供者）。
+4. 填写以下字段：
+
+| 字段 | 值 |
+| --- | --- |
+| 提供者类型 | Microsoft AD FS |
+| 名称 | `ADFS`（或你希望在登录按钮上显示的任何标签） |
+| Issuer URL | `https://<ADFS_FQDN>/adfs` |
+| Client ID | 第 1.2 步中的客户端 ID |
+| Client Secret | 第 1.2 步中的客户端密钥 |
+
+5. **Redirect / Callback URL** 字段预填充为 `https://<NETBIRD_FQDN>/oauth2/callback`。请目视确认它与你在第 1.2 步在 ADFS 服务器应用程序上注册的重定向 URI 一致。它们应当完全相同。
+6. 点击 **Save**（保存）。
+
+### 2.2 测试连接
+
+1. 退出 NetBird Dashboard。
+2. 在登录页面上，你现在应该看到一个标有第 2.1 步中所选名称的按钮。
+3. 点击它。浏览器应（通过 WAP）重定向到 ADFS，提示输入 AD 凭据，完成在 ADFS 层配置的任何 MFA（请参阅下面的 [Duo 附录](#appendix-duo-adfs-mfa-adapter)），然后重定向回 NetBird。
+4. 确认你进入 Dashboard 时显示名称和电子邮件已填充。
+
+### 2.3 JWT 组同步
+
+要将 AD 组成员身份同步到 NetBird 以用于访问控制策略：
+
+1. 在 NetBird Dashboard 中，导航到 **Settings** > **Groups**。
+2. 启用 **JWT group sync**。
+3. 将 **JWT claim** 名称设置为 `groups`。
+4. 可选地配置 **JWT allow groups** 以限制对特定组名的访问。
+
+启用后，退出并重新登录。组成员身份在身份验证时从令牌读取，因此更改直到下次登录才会生效。
+
+---
+
+## 故障排查
+
+### 登录后出现"Invalid redirect URI"错误
+
+ADFS 服务器应用程序上注册的重定向 URI 与 Dex 发送的不完全一致。确认在服务器应用程序上注册的值恰好是 `https://<NETBIRD_FQDN>/oauth2/callback`：协议相同，没有尾部斜杠，没有路径后缀。可用以下命令验证：
+
+```powershell
+Get-AdfsServerApplication -Name "NetBird - Server App" | Select-Object -ExpandProperty RedirectUri
+```
+
+如果仍不匹配，请使用上面的字面 URL 重新运行第 1.2 步中的 `Add-AdfsServerApplication` 块。
+
+### 登录在令牌交换时返回 400 错误
+
+ADFS 应用程序被配置为本机应用程序（公共客户端）而非服务器应用程序（机密客户端），因此当 Dex 发送客户端密钥时 ADFS 拒绝令牌请求。请按第 1.2 步使用 `Add-AdfsServerApplication -GenerateClientSecret` 重新创建应用程序，并重新运行 Dashboard 配置。
+
+### 令牌验证失败，提示"issuer mismatch"
+
+NetBird Dashboard 中配置的 issuer URL 必须与 ADFS 签发的令牌中的 `iss` 声明完全匹配。ADFS 的 issuer 通常是 `https://<ADFS_FQDN>/adfs`（无尾部斜杠）。可通过检查 `https://<ADFS_FQDN>/adfs/.well-known/openid-configuration` 返回的 JSON 来确认。
+
+### 用户出现时没有名称或电子邮件
+
+验证 AD 用户对象是否已填充 `displayName`、`givenName`、`sn` 和 `mail`。然后通过在 [jwt.io](https://jwt.io) 解码 ID 令牌，验证 `email` 和 `name` 声明是否到达令牌。如果声明缺失，说明第 1.6 步中的声明转换规则未正确注册；请重新运行 `Set-AdfsWebApiApplication` 块。
+
+### 显示名称显示为 UPN 而非用户全名
+
+第 1.6 步中的规则 2 从 Active Directory 读取 `displayName`。如果该属性在 AD 用户对象上为空，规则 2 不会发出任何内容，没有 `name` 声明到达令牌，NetBird 会按[先决条件](#active-directory-domain-services)中的说明回退为显示 UPN。请确认 `displayName` 已填充：
+
+```powershell
+Get-ADUser -Identity <samAccountName> -Properties displayName |
+  Select-Object samAccountName, displayName
+```
+
+如果为空，请使用 `Set-ADUser -Identity <samAccountName> -DisplayName "<Full Name>"` 设置它，并让用户退出后重新登录。
+
+### 登录失败，提示 `error=server_error&error_description=MSIS9604`
+
+ADFS 无法访问 AD 全局编录（Global Catalog）。确认从 ADFS 服务器到域控制器的 TCP 3268 已开放。`Send Group Membership` 规则通过全局编录查找解析用户的 `tokenGroups`。
+
+### 组同步显示某个用户的组数为零
+
+要么是 `groups` 声明描述从未注册（重新运行第 1.5 步中的 `groups` 注册），要么该用户不属于任何匹配规则 3 中过滤正则的组。
+
+### NetBird 管理容器在启动时无法访问 ADFS
+
+如果 NetBird 和 WAP 共享一个 VPC，NetBird 主机对 `<ADFS_FQDN>` 的请求可能会超时，因为大多数云 VPC 不会将流量发回其自身的公共 IP（hairpin）。请在 NetBird 主机上添加一条 `/etc/hosts` 条目，将 `<ADFS_FQDN>` 映射到 WAP 的内部 IP，或在 VPC 中配置拆分水平 DNS（split-horizon DNS）。
+
+---
+
+## 相关资源
+
+* [部署联合服务器场](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/deployment/deploying-a-federation-server-farm)
+* [Windows Server 中的 Web Application Proxy](https://learn.microsoft.com/en-us/windows-server/remote/remote-access/web-application-proxy/web-app-proxy-windows-server)
+* [保护 AD FS 的最佳实践](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/deployment/best-practices-securing-ad-fs)
+
+---
+
+## 附录：Duo ADFS MFA 适配器
+
+在 ADFS 层添加 Cisco Duo 作为第二因素意味着每次 NetBird 登录（Dashboard 和 CLI）都会自动受到 MFA 保护，无需任何 NetBird 侧配置。由于 Duo 在 ADFS 身份验证步骤强制执行，它与 NetBird 如何中介 OIDC 流程无关。本附录仅涵盖 Duo 适配器设置中往往与 ADFS + NetBird 部署交互的部分。有关通用 Duo 租户配置，请参阅 Duo 的文档。
+
+### Duo Authentication Proxy 不是同一回事
+
+如果你的组织已将 [Duo Authentication Proxy](https://duo.com/docs/authproxy-overview) 用于基于 RADIUS 或 LDAP 的 MFA（例如与 VPN 一起），请注意 **Duo ADFS MFA 适配器**是一个独立的产品。两者在同一个 Duo 租户下共存。已注册 Duo 的用户无需重新注册。Auth Proxy 不支持 OIDC，不能单独作为 NetBird 的身份提供者。
+
+### 先决条件
+
+* 一个 Duo 租户（Essentials、Advantage 或 Premier），在 Duo 管理面板中保护了一个 [Microsoft ADFS 应用程序](https://duo.com/docs/adfs)。记录客户端 ID（以 `DI` 开头）、客户端密钥和 API 主机名（`api-xxxxxxxx.duosecurity.com`）。
+* 从 ADFS 服务器到 `*.duosecurity.com` 的出站 TCP 443。
+* 每个将通过 ADFS 进行身份验证的用户都必须在 Duo 中预先注册，用户名与 AD 的 `samAccountName` 匹配（或 `CORP\samAccountName`，取决于适配器的 `UseUpnUsername` 设置），并且具有已注册的设备或绕过码。未知用户会被引导到 Duo 的自助注册门户，并在不返回令牌的情况下退出 OIDC 流程，在运维人员看来就像是静默失败。
+
+### 安装适配器
+
+从 `https://dl.duosecurity.com/duo-adfs3-latest.msi` 下载最新的 Duo ADFS 适配器并在 ADFS 服务器上运行。在提示时提供客户端 ID、客户端密钥和 API 主机名。
+
+Windows Server 2025 需要适配器 v2.3.0 或更高版本。
+
+对于静默安装，请同时传递 v2.4+ 的属性名和旧版属性名：
+
+```cmd
+msiexec /i duo-adfs3-latest.msi /qn /L*v duo_msi.log ^
+  DUO_CLIENT_ID=<ikey> DUO_CLIENT_SECRET=<skey> ^
+  DUO_API_HOSTNAME=<api-hostname> DUO_FAIL_OPEN=false ^
+  IKEY=<ikey> SKEY=<skey> HOST=<api-hostname> FAILOPEN=0
+```
+
+安装后，验证注册表值已填充：
+
+```powershell
+Get-ItemProperty 'HKLM:\Software\Duo Security\DuoAdfs' |
+  Select Client_Id, Host, FailOpen, DuoVersion
+```
+
+如果 `Host` 为空，说明静默安装部分失败。请手动设置它并重新运行 Duo 的注册脚本：
+
+```powershell
+Set-ItemProperty 'HKLM:\Software\Duo Security\DuoAdfs' -Name Host -Value '<api-hostname>'
+& 'C:\Program Files\Duo Security\DuoAdfs\RegisterAdfsPshell.ps1' -productVersion '2.4.1.0'
+```
+
+### 在高安全环境中采用失败即关闭（Fail Closed）
+
+在 SCADA 及类似的高安全环境中，将 **Bypass Duo authentication when offline**（离线时绕过 Duo 身份验证）设置为**未勾选**（失败即关闭）。如果 ADFS 无法访问 Duo 的云，身份验证应当失败而不是绕过 MFA。未经授权访问受限网段的风险超过了 Duo 中断期间临时锁定的不便。
+
+### 在 ADFS 身份验证方法中启用 Duo
+
+```powershell
+$current = (Get-AdfsGlobalAuthenticationPolicy).AdditionalAuthenticationProvider
+Set-AdfsGlobalAuthenticationPolicy -AdditionalAuthenticationProvider ($current + 'DuoAdfsAdapter')
+```
+
+该提供程序的 PowerShell `Name` 是 `DuoAdfsAdapter`（无空格），即使 GUI 标签显示为"Duo Authentication for AD FS"。在 `Set-AdfsGlobalAuthenticationPolicy` 中使用 GUI 标签会返回 `PS0208: Authentication provider name '...' does not correspond to a valid authentication provider`。
+
+### MFA 策略
+
+要对所有登录（内网和外网）要求 MFA：
+
+```powershell
+Set-AdfsAdditionalAuthenticationRule `
+  -AdditionalAuthenticationRules '=> issue(Type = "http://schemas.microsoft.com/ws/2008/06/identity/claims/authenticationmethod", Value = "http://schemas.microsoft.com/claims/multipleauthn");'
+```
+
+要仅对外部访问（通过 WAP）要求 MFA，而直接的内网会话不受质询：
+
+```powershell
+Set-AdfsAdditionalAuthenticationRule `
+  -AdditionalAuthenticationRules 'c:[Type == "http://schemas.microsoft.com/2012/01/requestcontext/claims/x-ms-proxy"] => issue(Type = "http://schemas.microsoft.com/ws/2008/06/identity/claims/authenticationmethod", Value = "http://schemas.microsoft.com/claims/multipleauthn");'
+```
+
+有关更细粒度的策略（特定组、特定依赖方），请参阅 [Microsoft AD FS MFA 文档](https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/operations/configure-additional-authentication-methods-for-ad-fs)和 [Duo AD FS 高级配置指南](https://duo.com/docs/adfs)。
+
+### 测试 MFA 流程
+
+临时启用 IdP 发起的登录页面以进行测试：
+
+```powershell
+Set-AdfsProperties -EnableIdPInitiatedSignOnPage $true
+```
+
+从外部机器浏览到 `https://<ADFS_FQDN>/adfs/ls/idpinitiatedsignon`。使用 AD 账户登录，确认 Duo 提示出现并完成。
+
+完成后再次禁用该页面。IdP 发起的登录端点在生产中是已知的网络钓鱼和凭据收集面：
+
+```powershell
+Set-AdfsProperties -EnableIdPInitiatedSignOnPage $false
+```
+
+### 故障排查：Duo
+
+* **"Access denied: Your Duo account doesn't have access to this application"：** 在 Duo 管理面板中打开 Microsoft ADFS 应用程序，将用户访问设置为"Enable for all users"或添加相关的 Duo 组。
+* **用户登录后回到依赖方但没有令牌：** 该用户未在 Duo 中预先注册，被发送到 `/v4/enroll`，在未完成 MFA 的情况下退出了 OIDC 流程。请在 Duo 管理面板 > Users 中预先创建用户，用户名与 AD 的 `samAccountName` 匹配。
+* **适配器无法联系 Duo：** 确认从 ADFS 到 `*.duosecurity.com` 的出站 TCP 443 已开放。

@@ -1,0 +1,140 @@
+---
+title: "管理服务指标"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = 'NetBird 管理服务记录的指标。'
+
+# 管理服务指标
+
+管理服务暴露的 Prometheus 指标描述了 HTTP API、gRPC API、身份提供者集成、存储/数据库、对等节点更新通道、账户管理器以及临时对等节点清理。所有指标名称都以 `management_` 为前缀。
+
+## 端点
+
+| 设置 | 默认值 |
+| --- | --- |
+| 地址 | `0.0.0.0` |
+| 端口 | `9090` |
+| 路径 | `/metrics` |
+| 标志 | `--metrics-port` |
+
+```bash
+netbird-mgmt --metrics-port 9090
+```
+
+在组合式容器中，指标端口通过 `config.yaml` 中的 `server.metricsPort` 设置，并与信令服务和中继服务共享。请参阅[组合式部署](/selfhosted/observability/combined)。
+
+<Note>
+下面的指标表显示的是实际传输中的 Prometheus 名称。计数器名称以 `_total` 结尾；直方图会展开为 `<name>_bucket` / `<name>_sum` / `<name>_count`。当工具注册时带有单位时，该单位会附加到直方图基本名称上（`_milliseconds`、`_microseconds`）。有关完整的转换规则，请参阅[命名约定](/selfhosted/observability#naming-conventions)。
+</Note>
+
+## HTTP API
+
+控制台 / 公共 API HTTP 服务器的流量和延迟。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `management_http_request_counter_total` | Counter | 收到的请求，按端点和方法来标记。 |
+| `management_http_response_counter_total` | Counter | 返回的响应，按端点和状态来标记。 |
+| `management_http_request_duration_ms_milliseconds` | Histogram | 每个端点的请求耗时。 |
+| `management_http_request_duration_ms_total_milliseconds` | Histogram | 所有端点的聚合请求耗时。 |
+
+<Note>
+该服务还记录聚合计数器 `management.http.request.counter.total`、`management.http.response.counter.total` 和 `management.http.response.code.total`。由于 Prometheus 导出器不会为已经以 `_total` 结尾的计数器名称再次添加后缀，这些聚合计数器与按端点的计数器使用相同的 `management_http_request_counter_total` / `management_http_response_counter_total` 名称 —— 只能通过它们（缺失的）端点标签来区分。
+</Note>
+
+## gRPC API
+
+对等节点使用的管理服务 gRPC 服务（`Sync`、`Login`、`GetServerKey`）。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `management_grpc_sync_request_counter_total` | Counter | 收到的 `Sync` 请求。 |
+| `management_grpc_sync_request_blocked_counter_total` | Counter | 被速率限制拒绝的 `Sync` 请求。 |
+| `management_grpc_login_request_counter_total` | Counter | 收到的 `Login` 请求。 |
+| `management_grpc_login_request_blocked_counter_total` | Counter | 被速率限制拒绝的 `Login` 请求。 |
+| `management_grpc_login_request_high_latency_counter_total` | Counter | 超过高延迟阈值的 `Login` 请求。 |
+| `management_grpc_key_request_counter_total` | Counter | 收到的 `GetServerKey` 请求。 |
+| `management_grpc_connected_streams` | Gauge | 当前打开的 `Sync` 流。 |
+| `management_grpc_sync_request_duration_ms_milliseconds` | Histogram | `Sync` 请求耗时。 |
+| `management_grpc_login_request_duration_ms_milliseconds` | Histogram | `Login` 请求耗时。 |
+| `management_grpc_sync_request_duration_p95_by_account_ms_milliseconds` | Histogram | 按账户划分的 `Sync` 请求耗时的 p95。 |
+| `management_grpc_login_request_duration_p95_by_account_ms_milliseconds` | Histogram | 按账户划分的 `Login` 请求耗时的 p95。 |
+
+## 身份提供者（IdP）
+
+对配置的 IdP（Auth0、Okta、Entra ID、Keycloak 等）发起的调用。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `management_idp_authenticate_request_counter_total` | Counter | 向 IdP 发起的身份验证请求。 |
+| `management_idp_get_account_counter_total` | Counter | `GetAccount` 查找。 |
+| `management_idp_get_accounts_counter_total` | Counter | `GetAllAccounts` 查找。 |
+| `management_idp_get_user_by_id_counter_total` | Counter | `GetUserByID` 查找。 |
+| `management_idp_get_user_by_email_counter_total` | Counter | `GetUserByEmail` 查找。 |
+| `management_idp_create_user_counter_total` | Counter | 在 IdP 中创建的用户。 |
+| `management_idp_delete_user_counter_total` | Counter | 在 IdP 中删除的用户。 |
+| `management_idp_update_user_meta_counter_total` | Counter | 用户元数据更新。 |
+| `management_idp_request_error_counter_total` | Counter | 失败的 IdP HTTP 调用。 |
+| `management_idp_request_status_error_counter_total` | Counter | 返回非 2xx 状态的 IdP 调用。 |
+
+## 存储（数据库）
+
+管理服务存储（SQLite 或 PostgreSQL）的延迟和争用情况。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `management_store_global_lock_acquisition_duration_micro_microseconds` | Histogram | 全局锁获取时间。 |
+| `management_store_global_lock_acquisition_duration_ms_milliseconds` | Histogram | 全局锁获取时间。 |
+| `management_store_persistence_duration_micro_microseconds` | Histogram | 持久化操作耗时。 |
+| `management_store_persistence_duration_ms_milliseconds` | Histogram | 持久化操作耗时。 |
+| `management_store_transaction_duration_ms_milliseconds` | Histogram | 存储事务耗时。 |
+
+## 更新通道
+
+向已连接对等节点推送网络映射更新的扇出路径。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `management_updatechannel_create_duration_micro_microseconds` | Histogram | 通道创建耗时。 |
+| `management_updatechannel_close_one_duration_micro_microseconds` | Histogram | 关闭单个通道的耗时。 |
+| `management_updatechannel_close_multiple_duration_micro_microseconds` | Histogram | 关闭多个通道的耗时。 |
+| `management_updatechannel_close_multiple_channels` | Histogram | 每次关闭多个调用所关闭的通道数。 |
+| `management_updatechannel_send_duration_micro_microseconds` | Histogram | 在通道上发送更新所需的时间。 |
+| `management_updatechannel_get_all_duration_micro_microseconds` | Histogram | 枚举所有对等节点通道所需的时间。 |
+| `management_updatechannel_get_all_peers` | Histogram | 枚举返回的对等节点数量。 |
+| `management_updatechannel_haschannel_duration_micro_microseconds` | Histogram | `HasChannel` 查找耗时。 |
+| `management_updatechannel_calc_posturechecks_duration_micro_microseconds` | Histogram | 姿态检查计算耗时。 |
+| `management_updatechannel_calc_networkmap_duration_ms_milliseconds` | Histogram | 每个对等节点的网络映射计算耗时。 |
+| `management_updatechannel_merge_networkmap_duration_micro_microseconds` | Histogram | 网络映射合并耗时。 |
+| `management_updatechannel_tosyncresponse_duration_micro_microseconds` | Histogram | 将网络映射转换为 `SyncResponse` 所需的时间。 |
+
+## 账户管理器
+
+账户范围内的操作：对等节点状态更新、元数据、网络映射计算。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `management_account_update_account_peers_duration_ms_milliseconds` | Histogram | 账户范围内对等节点更新扇出的耗时。 |
+| `management_account_update_account_peers_counter_total` | Counter | 触发的账户范围内对等节点更新。 |
+| `management_network_map_counter_total` | Counter | 执行的网络映射计算。 |
+| `management_account_get_peer_network_map_duration_ms_milliseconds` | Histogram | 每个对等节点的 `GetPeerNetworkMap` 耗时。 |
+| `management_account_network_map_object_count` | Histogram | 计算出的网络映射中的对象数量。 |
+| `management_account_peer_meta_update_counter_total` | Counter | 对等节点元数据更新。 |
+| `management_account_peer_status_update_counter_total` | Counter | 对等节点状态更新。 |
+| `management_account_peer_status_update_duration_ms_milliseconds` | Histogram | 对等节点状态更新耗时。 |
+
+## 临时对等节点
+
+对临时对等节点（通过临时安装密钥注册的对等节点）的后台清理。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `management_ephemeral_peers_pending` | Gauge | 等待清理的临时对等节点。 |
+| `management_ephemeral_cleanup_runs_counter_total` | Counter | 已执行的清理次数。 |
+| `management_ephemeral_peers_cleaned_counter_total` | Counter | 被清理移除的临时对等节点。 |
+| `management_ephemeral_cleanup_errors_counter_total` | Counter | 清理过程中遇到的错误。 |
+
+## Grafana 仪表板
+
+现成的管理服务仪表板可在[仪表板](/selfhosted/observability/dashboards)下找到。

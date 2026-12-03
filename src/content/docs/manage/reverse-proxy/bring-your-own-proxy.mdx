@@ -1,0 +1,412 @@
+---
+title: "自带代理"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '在你自己的基础设施上运行 NetBird 反向代理，仅限单个 NetBird 账户使用，并完全控制流量、地理位置和 TLS。'
+
+# 自带代理
+
+自带代理（BYOP）让 NetBird 账户可以在**自己的**基础设施上运行**自己的**反向代理。该代理像其他代理一样连接到 NetBird 管理服务，但绑定到单个账户：只有该账户的服务通过它路由，同一管理实例上的其他账户都无法用相同的域名注册代理。
+
+当你需要以下条件时，请选择此方案：
+
+- **完全控制流量** — 代理流量终止于你自己运营的基础设施上，而不是平台上管理的共享代理集群。
+- **特定的地理位置** — 选择你需要的区域和提供商（监管、延迟、数据驻留）。
+- **你自己的 TLS / 域名** — 代理为你拥有的域名下的各个服务主机名签发 Let's Encrypt 证书。
+
+在控制台中，BYOP 代理位于 **网络** > **反向代理** > **集群** 下，显示为**账户集群**。完整区别请参阅[共享集群和账户集群](#shared-and-account-clusters)。
+
+<Note>
+    **可用性：** BYOP 目前处于 **beta** 阶段，遵循[反向代理](/manage/reverse-proxy)功能生命周期。它适用于任何管理实例启用了账户级代理令牌的 NetBird 部署——包括 NetBird 云版和已部署该功能的自托管 NetBird。
+</Note>
+
+<Note>
+    **与管理范围内自托管代理不同。** 如果你运行自己的 NetBird **管理**服务器，并希望单个代理服务于其上的所有账户，请改用[自托管代理设置](/manage/reverse-proxy#self-hosted-proxy-setup)——该代理使用管理范围令牌配置，没有按账户隔离。BYOP 是相反的模型：每个 BYOP 代理从 gRPC 层开始就是账户级的，并使用账户级令牌注册。两种模型可以在同一管理实例上共存。
+</Note>
+
+## 共享集群和账户集群
+
+**集群**是一组一个或多个代理实例，服务于同一个顶级域名（`NB_PROXY_DOMAIN`）。每个服务只注册到一个集群，发往 `subdomain.cluster-apex` 的流量会路由到该集群中任何健康的代理。
+
+NetBird 识别两种集群类型，通过 `/api/reverse-proxies/clusters` 响应中的 `type` 字段以及控制台中集群名称旁的图标来区分：
+
+| | **共享集群**（`type: "shared"`） | **账户集群**（`type: "account"`） |
+|---|---|---|
+| **谁运行它** | NetBird（云版）或自托管管理实例的运营者 | 账户本身（BYOP） |
+| **谁可以使用它** | 管理实例上的所有账户 | 仅注册它的账户 |
+| **顶级域名** | 由平台提供（例如 `eu.proxy.netbird.io`）；子域名按服务生成 | 由账户提供（例如 `proxy.company.com`）；账户拥有 DNS |
+| **TLS** | 由平台管理 | 由你运行的代理签发（默认 ACME，或使用你自己的证书） |
+| **注册令牌** | 管理范围代理令牌 | 账户级代理令牌（每个账户一个） |
+| **地理位置** | 平台运行代理的任何地方 | 你选择运行容器的任何地方 |
+| **在实例中保留** | 是——任何账户集群都不能用相同的顶级域名注册 | 是——注册后，其他账户和共享代理都无法使用该顶级域名 |
+| **对其他账户可见** | 是，作为其服务创建流程中的可用集群 | 否——仅拥有它的账户可见 |
+| **从控制台删除** | 不允许 | 允许（仅账户所有者） |
+
+两种集群类型都会一起显示在 **集群** 页面上。集群名称旁的 **类型** 徽章将每行标记为 **共享** 或 **账户**，**状态** 列显示集群中是否至少有一个代理在过去两分钟内发送过心跳，**功能** 列列出连接的代理报告的能力：
+
+| 功能徽章 | 含义 |
+|---------------|---------|
+| **自定义端口** | 集群可为 L4 服务绑定任意 TCP/UDP 监听端口。 |
+| **需要子域名** | 该集群上的服务必须使用子域名——裸集群顶级域名不可寻址。 |
+| **CrowdSec** | 集群在所有活动代理上配置了 CrowdSec IP 信誉。 |
+| **私有** | 集群可以发布仅能从你 NetBird 网络中的对等节点访问的服务。启用[仅 NetBird 访问](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)和服务上的 **代理集群** 目标类型所必需。对于下面的 Docker 部署，用 `NB_PROXY_PRIVATE=true` 启用它。 |
+
+创建服务时，你可以从任何可访问的集群中选择基础域：共享集群始终可用；账户集群仅对拥有它们的账户显示。在数据平面上两者没有功能差异——无论哪种集群，请求到达后服务行为一致。选择是运维层面的：共享集群零配置，账户集群让你控制位置、TLS 和数据路径。
+
+<Note>
+    本页其余部分介绍如何设置**账户集群**。如果你想使用共享集群，则无需任何设置——在[网络 > 反向代理 > 服务 > 添加服务](/manage/reverse-proxy)中选择平台提供的域名即可。
+</Note>
+
+## 工作原理
+
+BYOP 代理与其他地方使用的 `netbirdio/reverse-proxy` Docker 镜像是同一个实例，但通过**账户级代理访问令牌**向管理服务注册。该令牌携带你的账户 ID；管理服务在代理发起的每一次 gRPC 调用上都会强制执行它：
+
+- 只有你账户的服务会被推送给该代理。
+- 集群地址（你的 `NB_PROXY_DOMAIN`）在整个管理实例中保留：其他账户，以及同一管理实例上的管理范围自托管代理，都不能在同一域名上注册代理。
+- 撤销令牌会在大约一个心跳间隔（约 60 秒）内断开所有用该令牌注册的代理。
+- 从控制台删除自托管代理会移除其数据库记录，并使其从 API 和控制台中隐藏。仍在运行的代理进程会保持其现有的 gRPC 流，直到被停止或令牌被撤销，但它不再出现在集群列表中。
+
+注册后，你的 BYOP 代理会：
+
+1. 接收服务映射流（仅针对以你的集群域为目标的服务）。
+2. 为其服务的每个域名配置 Let's Encrypt 证书（或使用你挂载的静态 / 通配符证书）。
+3. 以内置 WireGuard 对等节点的形式加入你的 NetBird mesh（每个账户一个——在 BYOP 中就是你的账户），并通过隧道将流量转发到后端对等节点或网络资源。
+
+你可以**使用相同的令牌和相同的 `NB_PROXY_DOMAIN` 运行多个 BYOP 代理实例**以组成 HA 集群——前面使用 DNS 轮询或你自己的负载均衡器，管理服务会将服务路由到集群中所有连接的代理。
+
+## 前置条件
+
+开始之前，请确保你具备：
+
+- 一个 NetBird 账户，在支持 BYOP 的管理实例上具有 **网络管理员**（或更高）访问权限——创建代理令牌和管理账户集群需要 **服务** 权限。
+- 一台**具有公网 IP 的服务器**，能够在 **443 端口**接受入站 TCP 流量（客户端在此连接，Let's Encrypt 默认的 `tls-alpn-01` 验证也在此进行）。只有在将 ACME 验证切换到 `http-01` 时才需要 **80** 端口。对于 HA，域名后面的每个副本都要满足此条件。
+- 该服务器上已安装并运行 **Docker**。
+- 一个**你控制的域名**，可以指向该服务器。你需要为 `proxy-domain` 配置 `A` 记录，并配置从 `*.proxy-domain` 到 `proxy-domain` 的通配符 `CNAME`。
+
+<Warning>
+    对于默认的 `tls-alpn-01` 验证，**443 端口必须能从公网访问**。Let's Encrypt 通过 443 端口使用特殊的 ALPN 协议进行验证。如果你的环境无法向 Let's Encrypt 的验证服务器暴露 443 端口，请切换到 `http-01`（见下文的[TLS 配置](#tls-configuration)——该模式改为需要 80 端口），或提供你自己的证书。要在**完全没有公网入站端口**的情况下运行，请通过 DNS-01 签发证书并以静态方式提供——请参阅[无公网入站端口的私有代理](/use-cases/security/private-no-inbound)。
+</Warning>
+
+## 设置演练
+
+NetBird 控制台提供一个三步向导，生成代理令牌、显示要添加的 DNS 记录，并输出一条可直接运行的 `docker run` 命令。你也可以通过 API 完成相同流程——请参阅[通过 API 设置 BYOP 代理](#set-up-a-byop-proxy-from-the-api)。
+
+### 步骤 1：打开集群并启动向导
+
+在 NetBird 控制台中导航到 **网络** > **反向代理** > **集群**。表格会列出你账户可访问的所有集群——包括平台共享集群和任何你已设置的账户集群。
+
+点击 **设置自托管集群** 以打开向导。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-empty.png" alt="控制台中的集群页面，带有设置自托管集群按钮" className="imagewrapper-big"/>
+</p>
+
+### 步骤 2：选择你的域名
+
+在 **域名** 标签页中，输入该代理集群将被访问的域名，例如 `proxy.company.com`。这将成为代理的 `NB_PROXY_DOMAIN`，以及其上托管的每个公共服务 URL 的后缀（`{subdomain}.proxy.company.com`）。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-domain.png" alt="集群设置弹窗，显示域名标签页及要求提示" className="imagewrapper-big"/>
+</p>
+
+向导会提醒你主机要求——公网 IP、Docker、80 和 443 端口空闲。点击 **继续** 进入 DNS 步骤。
+
+### 步骤 3：配置 DNS 记录
+
+在 **DNS 记录** 标签页中，向你的 DNS 提供商配置以下记录：
+
+| 类型 | 名称 | 内容 |
+|------|------|---------|
+| A | `proxy.company.com` | 你机器的公网 IP |
+| CNAME | `*.proxy.company.com` | `proxy.company.com` |
+
+通配符 CNAME 会将每个服务主机名（`{subdomain}.proxy.company.com`）指向集群主机名。对于 HA 集群，为 `proxy.company.com` 的每个副本 IP 配置一条 `A` 记录（轮询），或将其指向负载均衡器的 IP 或浮动 IP。保持通配符 CNAME 指向 `proxy.company.com`。
+
+<Note>
+    使用默认的 `tls-alpn-01` 验证时，请将负载均衡器配置为在 443 端口进行 TCP 透传，以便原始的 TLS 握手（包括 SNI 和 `acme-tls/1` ALPN 协议）到达 NetBird 代理。在负载均衡器上终止 TLS 会阻止代理响应该验证。对于其他证书模式，请参阅[TLS 配置](#tls-configuration)。
+</Note>
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-dns.png" alt="集群设置弹窗，显示 DNS 记录标签页" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    DNS 更改在传播后生效。要让 Let's Encrypt 签发证书，两条记录都必须解析到代理的可达 IP。
+</Note>
+
+点击 **继续** 进入安装步骤。
+
+### 步骤 4：运行代理
+
+切换到 **运行代理** 标签页会自动生成一次性、账户级的代理令牌，并将其嵌入一条可直接运行的 `docker run` 命令中：
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-setup-modal-install.png" alt="集群设置弹窗，显示运行代理标签页及生成的 docker run 命令" className="imagewrapper-big"/>
+</p>
+
+```shell
+docker run -d \
+ -v proxy_certs:/certs \
+ -e NB_PROXY_CERTIFICATE_DIRECTORY=/certs \
+ -e NB_PROXY_ALLOW_INSECURE=true \
+ -e NB_PROXY_MANAGEMENT_ADDRESS=https://api.netbird.io \
+ -e NB_PROXY_ACME_CERTIFICATES=true \
+ -e NB_PROXY_DOMAIN=proxy.company.com \
+ -e NB_PROXY_LOG_LEVEL=info \
+ -e NB_PROXY_TOKEN=nbx_... \
+ -e NB_PROXY_PRIVATE=true \
+ -e NB_PROXY_ADDRESS=:443 \
+ -p 80:80 -p 443:443 \
+ netbirdio/reverse-proxy:latest
+```
+
+向导会根据控制台配置的管理端点替换 `NB_PROXY_MANAGEMENT_ADDRESS`——云版为 `https://api.netbird.io`，自托管部署为你自己的管理 URL。上面的示例显示的是云版值；如果你使用自托管，在那里会看到你的 URL。
+
+<Warning>
+    明文代理令牌**只显示一次**——即生成之时。在关闭弹窗之前，请复制整个 `docker run` 代码块并存放在安全的地方。如果丢失，请撤销令牌并生成一个新令牌（请参阅[管理令牌](#manage-tokens)）。
+</Warning>
+
+<Note>
+    `NB_PROXY_ALLOW_INSECURE=true` 允许代理的 gRPC 客户端在无 TLS 的情况下拨号管理服务。当 `NB_PROXY_MANAGEMENT_ADDRESS` 是 `https://` URL 时，gRPC 拨号无论如何都会使用 TLS，因此该标志此时不起作用——在向导命令中保持原样即可。该标志仅当你将 `NB_PROXY_MANAGEMENT_ADDRESS` 指向 `http://` 端点时才有意义（例如本地测试）；请勿在生产环境中这样运行。
+</Note>
+
+<Note>
+    `-p 80:80` 映射仅在切换到 `http-01` ACME 验证时需要（见[TLS 配置](#tls-configuration)）。使用默认的 `tls-alpn-01` 验证时，你可以去掉它，只发布 `-p 443:443`。
+</Note>
+
+<Note>
+    保持 `NB_PROXY_ADDRESS=:443`。`netbirdio/reverse-proxy` 镜像默认监听 `8443` 端口，因此没有此变量时，发布的 `443` 端口上没有任何服务响应。证书存放在命名卷中，因为代理以非特权用户（uid `1000`）运行。如果你改为绑定挂载主机目录，请先让该用户对其可写（`sudo chown 1000:1000 /var/lib/certs`）；否则代理无法写入，并记录 `permission denied`。
+</Note>
+
+在你的服务器上运行该命令。容器会：
+
+1. 通过 gRPC 连接到 NetBird 管理服务（云版为 `https://api.netbird.io`，或你自托管部署的管理 URL）并使用令牌认证。向导会根据控制台配置的管理端点自动填入此地址。
+2. 将自身注册为账户中 `proxy.company.com` 集群的一个代理。
+3. 开始为该集群下的每个服务主机名请求 Let's Encrypt 证书。
+
+点击 **完成设置** 关闭向导。
+
+### 步骤 5：验证代理已连接
+
+回到 **集群** 页面，代理注册后新的账户集群会出现，并带有已连接代理数量和一个 **在线** 徽章。连接数非零意味着至少有一个副本存活并正在与管理服务交换映射。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-self-hosted-proxies-connected.png" alt="集群页面显示一个已连接且有一个代理的账户集群" className="imagewrapper-big"/>
+</p>
+
+健康探针默认绑定在代理容器内部的 `localhost:8080`。要从 Docker 主机访问它，请运行一个临时 curl 容器，[共享代理容器的网络栈](https://docs.docker.com/engine/network/#container-networks)。将 `<proxy-container>` 替换为 `docker ps` 中代理的名称或 ID：
+
+```shell
+docker run --rm --network "container:<proxy-container>" \
+  curlimages/curl:latest --fail --silent --show-error \
+  http://127.0.0.1:8080/healthz
+```
+
+健康的输出会报告 `management_connected: true` 和 `initial_sync_complete: true`。此命令无需发布健康端口或在代理镜像中安装 curl。
+
+要改用主机的 curl，请在创建代理容器时添加 `-e NB_PROXY_HEALTH_ADDRESS=:8080 -p 127.0.0.1:8080:8080`。然后在 Docker 主机上运行 `curl --fail --silent --show-error http://127.0.0.1:8080/healthz`。这只会将探针发布到主机的回环地址。
+
+## 将代理用于服务
+
+集群连接后，你的 BYOP 域名会在服务创建流程中作为域名选择器里的普通 **集群** 选项出现。
+
+1. 前往 **网络** > **反向代理** > **服务** > **添加服务**。
+2. 选择一个子域名，并挑选你的 BYOP 域名（`proxy.company.com`）作为基础域。
+3. 像配置任何其他反向代理服务一样配置目标、认证和访问限制。有关服务模式、目标和认证的详情，请参阅[反向代理概览](/manage/reverse-proxy)。
+
+发往 `subdomain.proxy.company.com` 的流量现在会由你的 BYOP 代理接收，在本地使用 Let's Encrypt 证书终止 TLS，并通过 WireGuard 转发到目标对等节点或网络资源。
+
+## 暴露 TCP 和 UDP 服务
+
+HTTP 服务以及 443 端口上的 TLS 服务共享代理的主端口，因此上面的命令对它们来说已经足够。其他每个监听端口则不同。当你在非 `443` 端口上创建 TCP、UDP 或 TLS 服务时，代理会在其容器内部在该端口打开监听器，而在 Docker 发布该端口之前，客户端无法访问它：到它的 TCP 连接会被拒绝。
+
+对于每一个这样的监听端口：
+
+1. 在服务器前面的防火墙或安全组中放行该端口。
+2. 在容器上发布它：TCP 使用 `-p 5432:5432`，UDP 使用 `-p 5353:5353/udp`。
+
+Docker 在创建容器时就固定了其发布端口，因此发布另一个端口意味着重新创建容器（`docker rm -f` 后重新 `docker run`，或在编辑 `ports:` 后执行 `docker compose up -d`）。重新创建会短暂中断代理上的所有服务，而不仅是新服务。以这种方式发布端口是默认做法，它让 Docker 成为代理之前的第二道过滤。如果你经常添加 L4 服务，有两种方式可以避免每次都重新创建。
+
+**预先发布一个端口范围。** 例如，添加 `-p 20000-20099:20000-20099 -p 20000-20099:20000-20099/udp`，并在该范围内选择监听端口。范围会消耗内存：使用 Docker 默认的用户态代理时，Docker 会为每个发布的端口和协议启动辅助进程，一个同时用于 TCP 和 UDP 的 100 端口范围大约占用 500 MB。请让范围尽可能小。像 UFW 这样的主机防火墙不会过滤 Docker 发布的端口（[Docker 和 ufw](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw)），因此请用服务器前面的防火墙或安全组，或用 Docker 的 `DOCKER-USER` 链中的规则来限制该范围，并只打开你实际使用的端口。
+
+**让代理运行在主机网络上。** 这适用于专门运行代理的服务器，因为它需要一个主机级设置（见下文），并且防火墙成为唯一的过滤手段。这样代理会在服务器本身绑定每个监听端口，因此新的 TCP 或 UDP 服务在创建后立即可达，无需更改容器，也不会中断其他服务。防火墙成为决定哪些端口可达的唯一因素，因此请保持默认关闭，并在添加服务时逐个打开监听端口。
+
+镜像以非特权用户运行，而在主机网络上，非特权进程无法绑定 `1024` 以下的端口。此时 `NB_PROXY_ADDRESS=:443` 会失败并报 `bind: permission denied`，而 `--cap-add NET_BIND_SERVICE` 也不会改变这一点。启动代理之前，请将主机的非特权端口下限降低到你所需的最低端口：
+
+```shell
+sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee /etc/sysctl.d/90-netbird-proxy.conf
+```
+
+此设置适用于服务器上的所有进程，因此请为代理分配专用主机。然后使用向导的命令启动它，将 `-p` 标志替换为 `--network host`：
+
+```shell
+docker run -d \
+ --network host \
+ -v proxy_certs:/certs \
+ -e NB_PROXY_CERTIFICATE_DIRECTORY=/certs \
+ -e NB_PROXY_ALLOW_INSECURE=true \
+ -e NB_PROXY_MANAGEMENT_ADDRESS=https://api.netbird.io \
+ -e NB_PROXY_ACME_CERTIFICATES=true \
+ -e NB_PROXY_DOMAIN=proxy.company.com \
+ -e NB_PROXY_LOG_LEVEL=info \
+ -e NB_PROXY_TOKEN=nbx_... \
+ -e NB_PROXY_PRIVATE=true \
+ -e NB_PROXY_ADDRESS=:443 \
+ netbirdio/reverse-proxy:latest
+```
+
+低于该下限的端口上的 L4 服务仍无法绑定：其状态变为 `error`，代理会针对该端口记录 `bind: permission denied`。
+
+<Warning>
+    不要为了绕过端口限制而以 root 身份运行容器（`--user 0:0`）。以 root 运行时，代理内置的 NetBird 客户端不会连接到管理服务，HTTP 服务会返回 `504`。
+</Warning>
+
+## 私有服务（仅 NetBird 访问）
+
+当 BYOP 集群的代理以 NetBird 对等节点内置运行（`netbird proxy` 模式——`netbirdio/reverse-proxy` 镜像的默认模式），并使用标志 `--private` 或环境变量 `NB_PROXY_PRIVATE=true` 启动时，会报告 `Private` 能力。设置该能力后，集群在任何选择它的地方都会解锁两个新选项：
+
+- 服务 **认证** 标签页上的 **仅 NetBird 访问** — 将服务变成*私有服务*，只有你 NetBird 网络中的对等节点才能访问。完整行为、身份请求头语义和访问组规则请参阅[仅 NetBird 访问](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)。
+- 目标选择器中的 **代理集群** — 将服务指向内置代理可从自身主机栈直接解析的主机名或 IP（无需 WireGuard），并锁定 **直接上游**。适用于上游与 BYOP 代理同址部署，且你不需要（或不希望）通过 mesh 路由它的情况。保存此目标要求所选集群中所有活动代理都报告 `Private` 能力。
+
+使用 **代理集群** 目标（或在服务器/资源目标上启用 **直接上游**）时，服务仍然只能通过 NetBird 隧道访问，并且仍由组成员身份把关，但代理通过主机网络栈直接到达上游——代理与后端之间不需要 WireGuard 对等节点：
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/byop/netbird-only-direct-upstream-diagram.png" alt="使用直接上游的仅 NetBird 服务示意图：设备通过隧道连接到代理集群，管理服务检查组成员身份，代理通过主机网络栈直接到达后端服务而无需 WireGuard 对等节点" className="imagewrapper-big"/>
+</p>
+
+NetBird 云版的共享集群目前不宣告 `Private`。运行你自己的 BYOP 集群是为云版账户启用私有服务的受支持方式。对于自托管，同样如此——代理必须在设置了该标志的情况下运行。
+
+当所选基础域*不*宣告 `Private` 能力时：
+
+- 认证标签页上的 **仅 NetBird 访问** 行呈灰色，并带有说明要求的提示。
+- 目标选择器中隐藏 **代理集群** 选项。
+- 服务设置中 **直接上游** 被锁定为关闭。
+
+集群行功能列中的 **私有** 徽章表示至少有一个活动代理报告支持私有模式。它并不确认每个副本都支持；请参阅下文的[高可用性](#high-availability)。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/byop/byop-clusters-private-feature.png" alt="集群页面行，在功能列显示私有功能徽章" className="imagewrapper-big"/>
+</p>
+
+## 高可用性
+
+使用**相同的** `NB_PROXY_TOKEN` 和**相同的** `NB_PROXY_DOMAIN` 运行多个代理副本，即可在你的账户内组成 HA 集群。每个副本：
+
+- 将自身注册到管理服务，作为同一集群的一部分。
+- 接收集群的完整服务映射集。
+- 维护自身到后端对等节点的 WireGuard 隧道。
+
+对于使用 **代理集群** 目标或 **直接上游** 的 HA 集群，请在每个副本上设置 `NB_PROXY_PRIVATE=true`，包括之后添加的副本。除非所有活动代理都报告 `Private` 能力，否则管理服务会拒绝创建或更新带这些目标的服务，即使集群已经显示 **私有** 徽章也是如此。
+
+对于 DNS，将集群主机名的 `A` 记录指向各副本 IP（轮询）或指向负载均衡器 / 浮动 IP。保持通配符 CNAME 指向该主机名。使用默认的 `tls-alpn-01` 验证时，负载均衡器必须在 443 端口透传 TLS，包括 `acme-tls/1` 流量。有关证书协调，请参阅[跨副本共享证书](#sharing-certificates-across-replicas)。
+
+有关更广泛的运维指南——令牌轮换、证书锁方法、监控——请参阅[运行多个代理实例](/selfhosted/maintenance/scaling/multiple-proxy-instances)。相同的运维模式适用，区别在于 BYOP 集群范围是你的账户，而不是整个管理实例。
+
+## TLS 配置
+
+向导生成的 Docker 命令默认使用 **ACME（Let's Encrypt）及 `tls-alpn-01` 验证**。该模式为各个服务主机名签发证书，只需开放 443 端口，无需额外的 HTTP 监听器。通配符 DNS 记录将服务名称路由到代理；它不会让代理请求通配符证书。
+
+同一镜像也支持其他模式。要切换验证类型、提供你自己的证书或使用通配符证书，请设置相应的环境变量。[TLS 证书配置](/manage/reverse-proxy#tls-certificate-configuration)中记录的变量同样适用于 BYOP——只有管理端点和账户级令牌使 BYOP 不同于管理范围的自托管代理。
+
+最常见的调整：
+
+| 目标 | 变量 / 值 |
+|------|------------------|
+| 使用 Let's Encrypt 但改用 80 端口而非 443 端口 | `NB_PROXY_ACME_CHALLENGE_TYPE=http-01` |
+| 提供你自己的证书和密钥 | 取消设置 `NB_PROXY_ACME_CERTIFICATES`，将证书 + 密钥挂载到 `NB_PROXY_CERTIFICATE_DIRECTORY`（默认：`tls.crt`、`tls.key`） |
+| 为 `*.proxy.company.com` 使用通配符证书 | `NB_PROXY_WILDCARD_CERT_DIR=/certs/wildcard` |
+| 在没有任何公网入站端口的情况下运行（通过 DNS-01 签发证书） | 见[无公网入站端口的私有代理](/use-cases/security/private-no-inbound) |
+
+### 跨副本共享证书
+
+当多个副本使用 ACME 时，请在它们之间共享 `NB_PROXY_CERTIFICATE_DIRECTORY`（例如网络卷），以免每个副本重复签发同一证书而触及 Let's Encrypt 速率限制。代理使用跨副本锁来协调签发——`NB_PROXY_CERT_LOCK_METHOD` 默认为 `auto`，会检测合适的后端；如果自动检测选错了，对于共享文件系统请显式设置为 `flock`，对于 Kubernetes 部署请设置为 `k8s-lease`。
+
+## 通过 API 设置 BYOP 代理
+
+如果你更喜欢用 API 而非向导，可以创建代理令牌、配置 DNS、启动代理并检查集群注册：
+
+**1. 创建账户级代理令牌。** 对于 NetBird Cloud，将 `<MANAGEMENT_URL>` 替换为 `https://api.netbird.io`，或替换为自托管部署的管理 URL。保存响应中的 `plain_token`——它只显示这一次。
+
+```shell
+curl -X POST <MANAGEMENT_URL>/api/reverse-proxies/proxy-tokens \
+  -H "Authorization: Token <PAT>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "byop-eu-west",
+    "expires_in": 0
+  }'
+```
+
+`expires_in` 以秒为单位；`0` 表示永不过期。请取一个有意义的名称——它会出现在令牌列表中，并在撤销时提供帮助。
+
+**2. 为你的域名配置 `A` 和通配符 `CNAME` 记录**（见上文的[步骤 3](#step-3-configure-dns-records)）。
+
+**3. 使用步骤 1 中的令牌运行代理**：
+
+```shell
+docker run -d \
+ -v proxy_certs:/certs \
+ -e NB_PROXY_CERTIFICATE_DIRECTORY=/certs \
+ -e NB_PROXY_MANAGEMENT_ADDRESS=<MANAGEMENT_URL> \
+ -e NB_PROXY_ACME_CERTIFICATES=true \
+ -e NB_PROXY_DOMAIN=proxy.company.com \
+ -e NB_PROXY_TOKEN=<plain_token_from_step_1> \
+ -e NB_PROXY_PRIVATE=true \
+ -e NB_PROXY_ADDRESS=:443 \
+ -p 80:80 -p 443:443 \
+ netbirdio/reverse-proxy:latest
+```
+
+`NB_PROXY_PRIVATE=true` 启用仅 NetBird 服务，与向导的命令一致。没有它，Docker 代理默认禁用私有服务支持。
+
+**4. 验证**：使用 `GET /api/reverse-proxies/clusters`（BYOP 集群返回 `"type": "account"`；平台管理的集群返回 `"type": "shared"`），或检查控制台中的 **集群** 页面。
+
+## 管理代理和令牌
+
+### 管理集群
+
+**集群** 页面列出你账户可访问的每个集群、其 **在线** 状态、当前连接的代理数量，以及其代理报告的功能标志（自定义端口、需要子域名、CrowdSec、私有）。相同数据可通过 `GET /api/reverse-proxies/clusters` 获取——每个条目都带有 `type` 字段（你拥有的 BYOP 集群为 `"account"`，平台管理的集群为 `"shared"`）。**删除** 操作仅对账户集群可用。在该页面上你可以：
+
+- **刷新** 以获取最新状态。
+- **删除** 账户集群——这会移除集群的数据库记录，并使其在 API 和控制台中隐藏。同样暴露为 `DELETE /api/reverse-proxies/clusters/{clusterAddress}`。请注意，任何仍使用该集群令牌运行的代理进程都会保持其 gRPC 流，直到你停止它或撤销令牌。要完全拆除一个账户集群，请删除它*并*停止代理容器或撤销其令牌。
+
+### 管理令牌
+
+代理令牌与代理注册相互独立：一个令牌可以注册多个代理（HA），撤销令牌会断开所有代理。你可以通过 API 列出、创建和撤销令牌（对于 NetBird Cloud，将 `<MANAGEMENT_URL>` 替换为 `https://api.netbird.io`，或替换为自托管部署的管理 URL）：
+
+```shell
+# List tokens
+curl <MANAGEMENT_URL>/api/reverse-proxies/proxy-tokens \
+  -H "Authorization: Token <PAT>"
+
+# Revoke a token
+curl -X DELETE <MANAGEMENT_URL>/api/reverse-proxies/proxy-tokens/<tokenId> \
+  -H "Authorization: Token <PAT>"
+```
+
+在撤销后大约一个心跳间隔（60 秒）内，每个用该令牌注册的代理都会失去其 gRPC 流，其服务停止提供。使用新令牌重启代理即可恢复。
+
+## 故障排除
+
+| 症状 | 可能原因 | 修复 |
+|---------|--------------|-----|
+| 代理日志在启动后立即显示 `Unauthenticated` | `NB_PROXY_TOKEN` 错误或缺失，或令牌已被撤销 | 在控制台或 API 中生成新令牌，并用新值重启 |
+| 代理日志显示 `cluster address ... is already in use` | 其他账户，或同一管理上的管理范围自托管代理，已拥有该集群域名 | 选择一个此管理实例上没有其他账户或管理范围代理在使用的域名——集群域名在整个管理实例中保留 |
+| 服务卡在 `certificate_pending` | ACME 验证无法完成：端口被阻止、DNS 未传播，或对验证流量做了地域封锁 | 验证集群主机名的 `A` 记录和通配符 `CNAME`。对于 `tls-alpn-01`，允许 443 端口上的验证流量并启用 TLS 透传；对于 `http-01`，允许 80 端口。请参阅[TLS-ALPN-01 要求](/manage/reverse-proxy#tls-alpn-01-requirements) |
+| 服务停留在 `tunnel_not_created` | 代理能访问管理服务，但无法通过 WireGuard 到达目标对等节点 | 确认目标对等节点在线（`netbird status`），且策略允许来自代理内置对等节点的连接。代理在首次收到服务映射时为每个账户创建一个内置对等节点 |
+| 代理在启动约一分钟后断开 | 令牌被撤销或过期（心跳每分钟检查令牌有效性，失败时拆除 gRPC 流） | 生成新令牌，重启代理 |
+| `Setup Self-Hosted Cluster` 按钮呈灰色 | 账户用户缺少 `services:create` 权限 | 请网络管理员（或更高角色）设置集群或授予该角色 |
+
+如需更深入的调试，请将日志级别提高到 `debug` 或 `trace`（`NB_PROXY_LOG_LEVEL=debug`），并查阅代理的 `/healthz` 端点。
+
+## 相关页面
+
+- [反向代理概览](/manage/reverse-proxy) — 服务模式、目标、认证和访问限制。
+- [自定义域名](/manage/reverse-proxy/custom-domains) — 在任何集群（包括 BYOP）之上为单个服务使用你自己的顶级域/子域。
+- [认证](/manage/reverse-proxy/authentication) — SSO、密码、PIN、请求头和访问限制。
+- [访问日志](/manage/reverse-proxy/access-logs) — 审计通过你代理的流量。
+- [运行多个代理实例](/selfhosted/maintenance/scaling/multiple-proxy-instances) — HA 代理集群的运维模式。
+- [OpenShift 上的反向代理](/manage/reverse-proxy/openshift) — 在 `restricted-v2` SCC 下使用 TCP LoadBalancer 或 TLS 透传 Route 在 OpenShift 上部署代理。

@@ -1,0 +1,67 @@
+---
+title: "对等节点会话过期"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 对等节点会话过期
+
+为确保高水平的安全性，NetBird 提供了对等节点会话过期功能（在控制台中显示为 **Peer Session Expiration**），要求用户定期重新验证其设备。
+每个新账户都默认启用此功能，过期期限默认设置为 24 小时。你可以在 Web UI https://app.netbird.io/settings 的账户设置中禁用此功能并配置过期期限。
+
+<Note>
+    此功能仅应用于通过[交互式 SSO 登录功能](/get-started/install#running-net-bird-with-sso-login)添加的对等节点。使用安装密钥添加的对等节点不受影响。
+</Note>
+
+过期的对等节点将在对等节点视图中显示为 `Login required`（需要登录）状态。
+
+<p>
+    <img src="/docs-static/img/manage/team/peer-needs-login.png" alt="peer-needs-login.png" className="imagewrapper-big"/>
+</p>
+
+## 配置并禁用过期
+过期期限可以设置为一小时到 180 天之间的任意值。
+在控制台中，前往 **Settings → Authentication**（设置 → 身份验证），打开 `Peer Session Expiration` 开关，并在下方的 `Session Expiration` 字段中设置所需的期限（以小时或天为单位）。
+你也可以在同一部分为整个账户禁用过期功能。
+
+<p>
+    <img src="/docs-static/img/manage/team/peer-login-expiration.png" alt="peer-login-expiration" className="imagewrapper-big"/>
+</p>
+
+
+<Note>
+    启用对等节点过期或更改过期期限将导致某些通过 SSO 登录添加的对等节点断开连接，并且需要重新进行身份验证。
+</Note>
+
+## 断开连接后要求登录
+除了定期过期外，你还可以要求对等节点在与管理服务失去连接时重新进行身份验证。
+在 `Authentication`（身份验证）选项卡中 `Peer Session Expiration` 下启用 `Require login after disconnect`（断开连接后要求登录）开关。
+启用后，使用 SSO 登录添加且与管理服务断开连接超过 10 分钟的对等节点在重新连接前将需要重新进行身份验证。
+这在严格管控的环境中很有用，例如当设备离线（如笔记本电脑关机或离开网络）时，应在重新加入前再次证明用户身份。
+
+此选项仅在 `Peer Session Expiration` 启用时可用，并且也可以在对等节点的详情视图中针对每个对等节点单独切换。
+
+## 会话过期警告
+从 NetBird 客户端 v0.75 开始，桌面客户端会在用户会话过期前发出警告，而不是静默断开连接。
+系统通知会在过期前 10 分钟出现，允许用户通过立即重新验证来延长会话。
+如果用户未对此采取行动，将在会话过期前 2 分钟弹出最终警告对话框。
+这使用户有机会在不中断工作或失去连接的情况下重新进行身份验证。
+
+## 针对单个对等节点禁用过期
+有时，你可能希望为某些对等节点禁用过期功能。
+使用 NetBird，你可以针对单个对等节点禁用会话过期，而无需全局禁用过期功能。
+在 `Peers`（对等节点）中点击要禁用过期的对等节点，然后使用 `Session Expiration` 开关。（会话过期仅适用于有用户在对等节点背后的情况；使用安装密钥注册的对等节点本身已豁免。）
+已禁用过期的对等节点会在对等节点表格中用时钟图标标记，将鼠标悬停在其上会显示一条提示，说明该对等节点已禁用过期功能。
+
+<p>
+    <img src="/docs-static/img/manage/team/individual-peer-login-expiration.png" alt="peer-login-expiration" className="imagewrapper-big"/>
+</p>
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上为我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 查看 NetBird 在 GitHub 上的[最新版本](https://github.com/netbirdio/netbird/releases)

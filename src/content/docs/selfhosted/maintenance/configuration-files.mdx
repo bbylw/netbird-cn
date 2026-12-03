@@ -1,0 +1,671 @@
+---
+title: "自托管部署配置文件参考"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管部署配置文件参考
+
+本页全面介绍使用 `getting-started.sh` 部署方式自托管 NetBird 时所用的所有配置文件。了解这些文件有助于你定制部署、排查问题以及与现有基础设施集成。
+
+<Note>
+配置文件由 `getting-started.sh` 脚本**自动生成**。只有在初始设置完成后进行高级定制时，才需要直接修改文件。
+</Note>
+
+## 概览
+
+标准的 NetBird 自托管部署使用以下配置文件：
+
+| 文件 | 用途 |
+|------|------|
+| `docker-compose.yml` | 定义所有服务（控制台、netbird-server，以及可选的 traefik）、它们的 Docker 镜像、端口映射、卷和启动顺序。结构会因设置时选择的反向代理选项而异。 |
+| `config.yaml` | 合并版 NetBird 服务器的统一配置：监听地址、STUN、中继认证、嵌入式 IdP 和数据库设置。取代旧的 `management.json` 和 `relay.env` 文件。 |
+| `dashboard.env` | 配置 Web 控制台，包括 API 端点、OAuth2/OIDC 设置，以及在没有反向代理的独立部署中使用的可选 SSL 设置。 |
+
+### 文件位置
+
+运行安装脚本后，配置文件位于你运行脚本的目录中（通常是 `~/netbird/` 或当前工作目录）：
+
+```
+./
+├── docker-compose.yml
+├── config.yaml
+├── dashboard.env
+└── nginx-netbird.conf      # Only when using Nginx reverse proxy
+    npm-advanced-config.txt  # Only when using Nginx Proxy Manager
+    caddyfile-netbird.txt    # Only when using Caddy reverse proxy
+```
+
+---
+
+## docker-compose.yml
+
+Docker Compose 文件定义所有 NetBird 服务、它们的依赖关系、网络和卷。
+
+### 服务概览
+
+| 服务 | 镜像 | 内部端口 | 外部（暴露）端口 | 描述 |
+|------|------|----------|------------------|------|
+| `traefik` | `traefik:v3.7.18` | 80, 443 | 80:80, 443:443 | 通过 Let's Encrypt 处理 TLS 终止，并将传入的 HTTPS 请求路由到相应的 NetBird 服务。仅在使用内置 Traefik 选项（选项 0）时包含。 |
+| `dashboard` | `netbirdio/dashboard` | 80 | 8080:80 | 基于 Web 的管理控制台，管理员在此配置网络、管理对等节点、创建访问策略和查看活动日志。内置一个用于提供 UI 的嵌入式 nginx 服务器。 |
+| `netbird-server` | `netbirdio/netbird-server` | 80, 3478/udp | 8081:80, 3478:3478/udp | 合并服务器，在单个容器中运行管理、信令、中继和嵌入式 STUN。通过 `config.yaml` 配置。 |
+
+<Note>
+**内部端口与外部端口**：内部端口是服务在容器内监听的端口。外部（暴露）端口显示在不使用内置 Traefik（例如使用 Nginx 或其他反向代理）时的主机到容器映射。使用默认 Traefik 部署时，只有 Traefik 对外暴露端口。
+</Note>
+
+<Note>
+`netbird-server` 容器将原本独立的管理、信令、中继和 STUN 容器合并为一个服务。这简化了部署架构，同时保持相同的功能。
+</Note>
+
+### Traefik 服务
+
+仅在使用内置反向代理选项（设置时的选项 0）时才存在 Traefik 服务。它通过 Let's Encrypt 处理自动 TLS 证书供应，并将请求路由到正确的后端服务。
+
+```yaml
+traefik:
+  image: traefik:v3.7.18
+  container_name: netbird-traefik
+  restart: unless-stopped
+  networks: [netbird]
+  command:
+    - "--providers.docker=true"
+    - "--providers.docker.exposedbydefault=false"
+    - "--providers.docker.network=netbird"
+    - "--entrypoints.web.address=:80"
+    - "--entrypoints.websecure.address=:443"
+    - "--entrypoints.web.http.aliasHeadersStrategy=delete"
+    - "--entrypoints.websecure.http.aliasHeadersStrategy=delete"
+    - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0"
+    - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+    - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+    - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+    - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+  ports:
+    - '443:443'
+    - '80:80'
+  volumes:
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - netbird_traefik_letsencrypt:/letsencrypt
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "500m"
+      max-file: "2"
+```
+
+<Note>
+websecure 入口点上的 `readTimeout=0` 设置禁用了读取超时，这是信令和中继服务使用的长连接 gRPC 和 WebSocket 连接所必需的。
+</Note>
+
+### 控制台服务
+
+**使用内置 Traefik（默认）：**
+```yaml
+dashboard:
+  image: netbirdio/dashboard:latest
+  container_name: netbird-dashboard
+  restart: unless-stopped
+  networks: [netbird]
+  env_file:
+    - ./dashboard.env
+  labels:
+    - traefik.enable=true
+    - traefik.http.routers.netbird-dashboard.rule=Host(`netbird.example.com`)
+    - traefik.http.routers.netbird-dashboard.entrypoints=websecure
+    - traefik.http.routers.netbird-dashboard.tls=true
+    - traefik.http.routers.netbird-dashboard.tls.certresolver=letsencrypt
+    - traefik.http.routers.netbird-dashboard.priority=1
+    - traefik.http.services.netbird-dashboard.loadbalancer.server.port=80
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "500m"
+      max-file: "2"
+```
+
+<Note>
+控制台服务通过 `dashboard.env` 文件配置。有关环境变量的完整列表，请参见 [dashboard.env 部分](#dashboardenv)。使用内置 Traefik 时，控制台容器不直接暴露端口；Traefik 通过 Docker 标签在内部将流量路由到它。
+</Note>
+
+### NetBird 服务器服务
+
+合并服务器在单个容器中运行管理、信令、中继和 STUN，由 `config.yaml` 配置。
+
+**使用内置 Traefik（默认）：**
+```yaml
+netbird-server:
+  image: netbirdio/netbird-server:latest
+  container_name: netbird-server
+  restart: unless-stopped
+  networks: [netbird]
+  ports:
+    - '3478:3478/udp'
+  volumes:
+    - netbird_data:/var/lib/netbird
+    - ./config.yaml:/etc/netbird/config.yaml
+  command: ["--config", "/etc/netbird/config.yaml"]
+  labels:
+    - traefik.enable=true
+    # gRPC router (needs h2c backend for HTTP/2 cleartext)
+    # The /management.ProxyService/ path is only required if the reverse proxy
+    # container (netbirdio/reverse-proxy) connects through Traefik — i.e., it
+    # runs on a separate host or a different Docker network. If the proxy is on
+    # the same Docker network as netbird-server, it connects directly and this
+    # path prefix can be omitted.
+    - traefik.http.routers.netbird-grpc.rule=Host(`netbird.example.com`) && (PathPrefix(`/signalexchange.SignalExchange/`) || PathPrefix(`/management.ManagementService/`) || PathPrefix(`/management.ProxyService/`))
+    - traefik.http.routers.netbird-grpc.entrypoints=websecure
+    - traefik.http.routers.netbird-grpc.tls=true
+    - traefik.http.routers.netbird-grpc.tls.certresolver=letsencrypt
+    - traefik.http.routers.netbird-grpc.service=netbird-server-h2c
+    # Backend router (relay, WebSocket, API, OAuth2)
+    - traefik.http.routers.netbird-backend.rule=Host(`netbird.example.com`) && (PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`) || PathPrefix(`/api`) || PathPrefix(`/oauth2`))
+    - traefik.http.routers.netbird-backend.entrypoints=websecure
+    - traefik.http.routers.netbird-backend.tls=true
+    - traefik.http.routers.netbird-backend.tls.certresolver=letsencrypt
+    - traefik.http.routers.netbird-backend.service=netbird-server
+    # Services
+    - traefik.http.services.netbird-server.loadbalancer.server.port=80
+    - traefik.http.services.netbird-server-h2c.loadbalancer.server.port=80
+    - traefik.http.services.netbird-server-h2c.loadbalancer.server.scheme=h2c
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "500m"
+      max-file: "2"
+```
+
+**使用外部反向代理（暴露端口）：**
+```yaml
+netbird-server:
+  image: netbirdio/netbird-server:latest
+  container_name: netbird-server
+  restart: unless-stopped
+  networks: [netbird]
+  ports:
+    - '127.0.0.1:8081:80'
+    - '3478:3478/udp'
+  volumes:
+    - netbird_data:/var/lib/netbird
+    - ./config.yaml:/etc/netbird/config.yaml
+  command: ["--config", "/etc/netbird/config.yaml"]
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "500m"
+      max-file: "2"
+```
+
+#### Traefik 路由标签
+
+使用内置 Traefik 时，`netbird-server` 服务使用两个路由器处理不同类型的流量：
+
+| 路由器 | 路径前缀 | 后端服务 | 用途 |
+|--------|----------|----------|------|
+| `netbird-grpc` | `/signalexchange.SignalExchange/`、`/management.ManagementService/`、`/management.ProxyService/` | `netbird-server-h2c`（h2c 协议） | 用于信令交换、管理 API 和[反向代理功能](/manage/reverse-proxy)的 gRPC 流量。使用 HTTP/2 明文（h2c）后端，因为 gRPC 需要 HTTP/2。只有在反向代理容器通过 Traefik 连接时才需要 `/management.ProxyService/` 路径（见上面片段中的注释）。 |
+| `netbird-backend` | `/relay`、`/ws-proxy/`、`/api`、`/oauth2` | `netbird-server`（http 协议） | 用于中继连接、WebSocket 代理、REST API 和 OAuth2/OIDC 端点的 HTTP 流量。 |
+
+控制台路由器的 `priority=1`（最低），因此它充当与更具体的服务器路由不匹配请求的兜底路由。
+
+<Note>
+无论反向代理配置如何，STUN 端口（3478/udp）都必须始终公开暴露。STUN 使用 UDP 进行 NAT 检测，无法通过 HTTP 反向代理代理。STUN 服务器内置在合并版 `netbird-server` 容器中，通过 `config.yaml` 中的 `server.stunPorts` 字段配置。
+</Note>
+
+### 卷配置
+
+| 卷 | 挂载点 | 用途 |
+|----|--------|------|
+| `netbird_data` | `/var/lib/netbird` | 存储管理服务数据库（默认为 SQLite）、加密密钥和持久状态。定期备份此卷以保留你的账户、对等节点、策略和安装密钥。 |
+| `netbird_traefik_letsencrypt` | `/letsencrypt` | 存储 Traefik 的 Let's Encrypt TLS 证书。仅在使用内置 Traefik 反向代理（选项 0）部署时使用。保留此卷以在重启之间维持 TLS 证书。 |
+
+---
+
+## config.yaml
+
+统一配置文件控制合并版 NetBird 服务器。它取代旧部署中独立的 `management.json` 和 `relay.env` 文件。
+可在 [NetBird GitHub 仓库](https://github.com/netbirdio/netbird/blob/main/combined/config.yaml.example)中查看示例 `config.yaml` 文件。
+
+### 完整结构
+
+下面是 `config.yaml` 文件的主要部分。
+可在 [NetBird GitHub 仓库](https://github.com/netbirdio/netbird/blob/main/combined/config.yaml.example)中查看示例 `config.yaml` 文件以获取完整配置示例。
+
+### 服务器设置
+
+<Properties>
+  <Property name="server.listenAddress" type="string">
+    合并服务器在容器内监听的地址和端口。默认：`:80`。TLS 由反向代理处理。
+  </Property>
+  <Property name="server.exposedAddress" type="string">
+    对等节点连接服务器的面向公众的 URL。格式：`https://hostname:port`。此地址会分发给对等节点，必须能被所有客户端访问。
+  </Property>
+  <Property name="server.stunPorts" type="array">
+    嵌入式 STUN 服务器的 UDP 端口列表。默认：`[3478]`。这些端口必须在 `docker-compose.yml` 中暴露，并且能穿过防火墙访问。
+  </Property>
+  <Property name="server.metricsPort" type="number">
+    暴露 Prometheus 指标端点的端口。默认：`9090`。指标可通过 `/metrics` 获取，用于监控。
+  </Property>
+  <Property name="server.healthcheckAddress" type="string">
+    健康检查端点的地址。默认：`:9000`。暴露 `/health` 供容器编排和负载均衡器健康探测使用。
+  </Property>
+  <Property name="server.logLevel" type="string">
+    控制日志详细程度。选项：`debug`、`info`、`warn`、`error`。默认：`info`。排查连接问题请使用 `debug`。
+  </Property>
+  <Property name="server.logFile" type="string">
+    日志输出位置。使用 `console` 进行 Docker 日志记录（推荐），或指定文件路径。默认：`console`。
+  </Property>
+  <Property name="server.authSecret" type="string">
+    中继认证的共享密钥。由设置脚本自动生成。合并服务器在内部使用此密钥进行中继凭据验证。对于内置中继，除非设置了 `server.peerAuth.required`，否则此密钥必需，且两者不能同时设置。从 NetBird v0.83.0 起，当 `netbird-server` 容器上的 `NB_AUTH_SECRET` 环境变量已设置且非空时，它会覆盖此字段。参见[将密钥排除在配置文件之外](#keeping-secrets-out-of-the-config-file)。
+  </Property>
+  <Property name="server.dataDir" type="string">
+    服务器存储数据库和状态文件的数据目录路径。默认：`/var/lib/netbird`。映射到 `netbird_data` Docker 卷。
+  </Property>
+</Properties>
+
+### 认证设置
+
+配置处理用户认证和管理的内置身份提供者（嵌入式 IdP）。
+
+<Properties>
+  <Property name="server.auth.issuer" type="string">
+    OAuth2/OIDC 令牌的颁发者 URL。格式：`https://your-domain/oauth2`。此 URL 用于验证 JWT 令牌，必须能被客户端访问。
+  </Property>
+  <Property name="server.auth.localAuthDisabled" type="boolean">
+    禁用嵌入式本地身份提供者。默认：`false`。当你只使用外部 OIDC 提供者并希望阻止本地认证时，设置为 `true`。
+  </Property>
+  <Property name="server.auth.signKeyRefreshEnabled" type="boolean">
+    启用 IdP 签名密钥的自动刷新。推荐：`true`。通过定期轮换签名密钥确保令牌保持有效。
+  </Property>
+  <Property name="server.auth.dashboardRedirectURIs" type="array">
+    OAuth2 授权流程允许的重定向 URI。必须包含控制台认证回调，通常是你的域名上的 `/nb-auth` 和 `/nb-silent-auth`。
+  </Property>
+  <Property name="server.auth.cliRedirectURIs" type="array">
+    基于 CLI 的认证的重定向 URI。默认：`["http://localhost:53000/"]`。通过 `netbird` CLI 工具认证时使用。
+  </Property>
+  <Property name="server.auth.grantTypes" type="array">
+    限制嵌入式 IdP 暴露的 OAuth2 授权类型。不设置时保留 Dex 默认值。常用值为 `authorization_code`、`refresh_token` 和 `device_code`。省略 `device_code` 可禁用设备授权流程，同时保留基于浏览器的授权和刷新令牌。
+  </Property>
+  <Property name="server.auth.owner.email" type="string">
+    初始管理员用户的电子邮件地址。可选。与 `owner.password` 一起设置时，服务器会在首次启动时创建具有管理员权限的该用户。
+  </Property>
+  <Property name="server.auth.owner.password" type="string">
+    初始管理员用户的密码。可选。与 `owner.email` 一起使用，在初始部署时引导创建第一个管理员账户。
+  </Property>
+  <Property name="server.auth.mfaSessionMaxLifetime" type="string">
+    MFA 会话从创建起的最长持续时间。超过此时间后，本地用户必须重新使用 TOTP 认证，无论是否活跃。默认：`"24h"`。仅在启用[本地 MFA](/selfhosted/identity-providers/enable-local-mfa)时适用。
+  </Property>
+  <Property name="server.auth.mfaSessionIdleTimeout" type="string">
+    MFA 会话空闲超时。如果用户在此时间段内不活跃，MFA 会话将过期，他们必须重新使用 TOTP 认证。默认：`"1h"`。仅在启用[本地 MFA](/selfhosted/identity-providers/enable-local-mfa)时适用。
+  </Property>
+  
+</Properties>
+
+例如，禁用 OAuth 设备流程，同时保留控制台/浏览器登录和刷新令牌：
+
+```yaml
+server:
+  auth:
+    grantTypes:
+      - authorization_code
+      - refresh_token
+```
+
+更改授权列表后重启 `netbird-server`。验证 OIDC 发现仍能加载，且设备端点返回 `404`：
+
+```bash
+curl -fsS https://your-domain/oauth2/.well-known/openid-configuration
+curl -i -X POST https://your-domain/oauth2/device/code
+```
+
+<Warning>
+禁用 `device_code` 会阻止 NetBird 客户端和其他依赖 OAuth 设备授权的应用完成该登录流程。禁用前请确认你部署的客户端可以使用剩余的授权流程。
+</Warning>
+
+嵌入式 IdP 处于活动状态时，服务器会自动托管以下 OIDC 端点：
+
+- **发现（Discovery）**：`https://your-domain/oauth2/.well-known/openid-configuration`
+- **JWKS（签名密钥）**：`https://your-domain/oauth2/keys`
+- **令牌颁发**：`https://your-domain/oauth2/token`
+- **设备授权**：`https://your-domain/oauth2/device/code`（当允许 `device_code` 时）
+
+<Note>
+NetBird 还支持与外部 OIDC 兼容身份提供者集成，以实现单点登录（SSO）、多因素认证（MFA）和集中式用户管理。配置详情请参见[认证与 IdP 页面](/selfhosted/identity-providers)。
+</Note>
+
+### 存储设置
+
+配置用于存储所有 NetBird 管理数据的数据库后端，包括账户、对等节点、组、访问策略、路由、DNS 配置、安装密钥和活动日志。
+
+<Properties>
+  <Property name="server.store.engine" type="string">
+    数据库引擎。选项：`sqlite`、`postgres`。默认：`sqlite`。MySQL 已在 `v0.82.0` 中移除；该版本或更高版本的服务器拒绝以 `mysql` 引擎启动。参见[从 MySQL 迁移到 PostgreSQL](/selfhosted/migration/mysql-to-postgresql)。
+  </Property>
+  <Property name="server.store.dsn" type="string">
+    `postgres` 引擎的连接字符串。示例：`host=localhost user=netbird password=secret dbname=netbird port=5432`。也可以使用 `NETBIRD_STORE_ENGINE_POSTGRES_DSN` 环境变量。SQLite 不需要 DSN。
+  </Property>
+  <Property name="server.store.encryptionKey" type="string">
+    用于对静态敏感数据加密的 32 字节（256 位）加密密钥的 base64 字符串。用于加密安装密钥、API 令牌以及数据库中存储的其他机密。由设置脚本自动生成。从 NetBird v0.83.0 起，当 `netbird-server` 容器上的 `NB_STORE_ENCRYPTION_KEY` 环境变量已设置且非空时，它会覆盖此字段。参见[将密钥排除在配置文件之外](#keeping-secrets-out-of-the-config-file)。
+  </Property>
+</Properties>
+
+**存储哪些数据？**
+
+- **账户和用户** - 用户账户、角色和权限
+- **对等节点** - 已注册的设备、它们的 WireGuard 密钥、IP 分配和元数据
+- **组** - 用于访问控制的对等节点分组
+- **访问策略** - 网络访问规则
+- **路由** - 用于外部子网的网络路由
+- **DNS 配置** - 自定义 DNS 设置
+- **安装密钥** - 用于自动对等节点注册的密钥
+- **活动日志** - 审计记录
+
+| 引擎 | 存储 | 说明 |
+|------|------|------|
+| SQLite（默认） | `/var/lib/netbird/` 卷 | 基于文件的数据库，存储在 `netbird_data` Docker 卷中。无需配置，但不支持并发写入或运行多个管理实例。最适合测试或小型部署。 |
+| PostgreSQL | 外部数据库服务器 | 推荐用于生产部署。支持并发访问，使多个管理实例能够实现高可用。 |
+| MySQL（已移除） | 自 `v0.82.0` 起不受支持 | `v0.82.0` 或更高版本的服务器拒绝以此引擎启动。参见[从 MySQL 迁移到 PostgreSQL](/selfhosted/migration/mysql-to-postgresql)。 |
+
+对于 PostgreSQL，可通过 `config.yaml` 中的 `server.store.dsn` 字段或 `netbird-server` 容器上的 `NETBIRD_STORE_ENGINE_POSTGRES_DSN` 环境变量设置连接字符串。参见下文的[使用外部数据库](#using-an-external-database)。
+
+有关详细的 PostgreSQL 设置，请参见[管理 Postgres 存储](/selfhosted/maintenance/postgres-store)。
+
+<Warning>
+无论加密密钥在 `server.store.encryptionKey` 还是 `NB_STORE_ENCRYPTION_KEY` 中，都要妥善保管并备份。此密钥加密数据库中的敏感数据，包括安装密钥和 API 令牌。丢失此密钥意味着无法访问加密数据，你将需要重新生成所有安装密钥和 API 令牌。
+</Warning>
+
+### 活动事件存储设置
+
+配置用于存储活动事件（审计记录）的数据库后端。默认情况下，活动事件存储在数据目录中一个独立的 SQLite 数据库中。
+
+<Properties>
+  <Property name="server.activityStore.engine" type="string">
+    活动事件的数据库引擎。选项：`sqlite`、`postgres`。默认：`sqlite`。
+  </Property>
+  <Property name="server.activityStore.dsn" type="string">
+    postgres 引擎的连接字符串。示例：`host=localhost port=5432 user=postgres password=postgres dbname=netbird_activity sslmode=disable`。
+  </Property>
+  <Property name="server.activityStore.file" type="string">
+    自定义 SQLite 文件路径。可选，默认为 `{dataDir}/events.db`。
+  </Property>
+</Properties>
+
+### 访问日志存储设置
+
+配置自 v0.82.0 起用于[反向代理访问日志](/manage/reverse-proxy/access-logs#storage)的数据库后端。默认情况下，访问日志跟随 `server.store`：SQLite 部署使用数据目录中独立的 `access_logs.db` 文件，PostgreSQL 部署通过单独的连接池使用主数据库。存储更改时不会迁移已有条目；参见[存储](/manage/reverse-proxy/access-logs#storage)以复制或删除它们。
+
+<Properties>
+  <Property name="server.accessLogStore.engine" type="string">
+    访问日志的数据库引擎。选项：`sqlite`、`postgres`。默认：`server.store` 的引擎。
+  </Property>
+  <Property name="server.accessLogStore.dsn" type="string">
+    专用 PostgreSQL 数据库的连接字符串。当 `server.store` 使用 PostgreSQL 时可选，此时默认为主存储的 DSN。当 `server.store` 使用 SQLite 且 `engine` 为 `postgres` 时必需。
+  </Property>
+  <Property name="server.accessLogStore.file" type="string">
+    自定义 SQLite 文件路径，相对路径会基于 `dataDir` 解析。可选，默认为 `{dataDir}/access_logs.db`。
+  </Property>
+</Properties>
+
+### 认证存储设置
+
+配置嵌入式身份提供者（Dex）的数据库后端。默认情况下，认证数据存储在数据目录中一个独立的 SQLite 数据库中。
+
+<Properties>
+  <Property name="server.authStore.engine" type="string">
+    嵌入式 IdP 的数据库引擎。选项：`sqlite3`、`postgres`。默认：`sqlite3`。
+  </Property>
+  <Property name="server.authStore.dsn" type="string">
+    postgres 引擎的连接字符串。示例：`host=localhost port=5432 user=postgres password=postgres dbname=netbird_idp sslmode=disable`。
+  </Property>
+  <Property name="server.authStore.file" type="string">
+    自定义 SQLite 文件路径。可选，默认为 `{dataDir}/idp.db`。
+  </Property>
+</Properties>
+
+### 对等节点认证设置
+
+为信令和中继配置[对等节点认证](/selfhosted/maintenance/peer-authentication)。默认关闭。
+
+<Properties>
+  <Property name="server.peerAuth.signingKeyFile" type="string">
+    管理服务用于对对等节点认证令牌签名的 PEM PKCS#8 Ed25519 私钥路径。未设置表示关闭对等节点认证。如果文件不存在，服务器会生成它。内置中继和信令使用其公钥验证令牌。在设置此项之前，外部中继和信令必须在 `NB_PEER_AUTH_PUBLIC_KEYS` 中拥有该公钥；参见[对等节点认证](/selfhosted/maintenance/peer-authentication)。
+  </Property>
+  <Property name="server.peerAuth.hostnames" type="array">
+    内置中继和信令在对等节点认证凭据中接受的主机名。未设置：不进行主机名检查。
+  </Property>
+  <Property name="server.peerAuth.required" type="boolean">
+    内置中继和信令拒绝未认证的对等节点。默认：`false`。仅当所有客户端都支持对等节点认证时启用。使用内置中继时，它取代 `server.authSecret`：设置此项时请移除该密钥。
+  </Property>
+  <Property name="server.peerAuth.checkTime" type="boolean">
+    内置中继和信令拒绝签名时间与服务器时钟相差超过 10 分钟的凭据。默认：`false`。仅当所有客户端时钟同步时启用。
+  </Property>
+</Properties>
+
+### Agent 网络设置
+
+配置由合并服务器提供的 [Agent 网络](/agent-network)（LLM 网关）。
+
+<Properties>
+  <Property name="server.agentNetwork.pricingDefaultsFile" type="string">
+    指向一个 YAML 文件的路径，该文件包含用于填充模型目录和计量请求成本的默认 LLM 定价表。相对路径会基于 `dataDir` 解析，因此像 `pricing.yaml` 这样的裸文件名会落在数据目录中。为空时，会探测 `{dataDir}/defaults_llm_pricing.yaml`；如果没有文件，则使用编译内置的默认值。该 schema 将每个接口（`openai`、`anthropic`、`bedrock`）映射到模型及其以每 1k 令牌美元计的费率（`input_per_1k`、`output_per_1k`，以及可选的 `cached_input_per_1k` / `cache_read_per_1k` / `cache_creation_per_1k`）。在 `bedrock` 接口上，模型键必须是成本计量所使用的**规范化** id，而不是从 AWS 粘贴的完整 id：去掉任何 `arn:…` 包装、跨区域推理配置前缀（`us.`、`eu.`、`apac.`、`global.`）以及末尾的版本或吞吐量后缀（`-v1:0`、`-20250929-v1:0`）。例如，对 `eu.anthropic.claude-sonnet-5` 的请求按键 `anthropic.claude-sonnet-5` 计价。文件中的条目会替换同一接口和模型的编译内置条目；其他所有内容保留编译内置的费率。该文件会定期重新读取（轮询 mtime）。显式配置的路径加载失败会导致启动失败；运行时重新加载出错则保留旧表。控制台中设置的运营方价格覆盖优先于这些默认值。
+  </Property>
+</Properties>
+
+---
+
+## dashboard.env
+
+控制台服务的环境配置。
+
+### 控制台架构
+
+NetBird 控制台容器包含一个**嵌入式 nginx 服务器**，用于提供控制台网页。此 nginx 实例内置在容器镜像中，负责提供静态 Web UI 文件。
+
+```bash
+# Endpoints
+NETBIRD_MGMT_API_ENDPOINT=https://netbird.example.com
+NETBIRD_MGMT_GRPC_API_ENDPOINT=https://netbird.example.com
+
+# OIDC - using embedded IdP
+AUTH_AUDIENCE=netbird-dashboard
+AUTH_CLIENT_ID=netbird-dashboard
+AUTH_CLIENT_SECRET=
+AUTH_AUTHORITY=https://netbird.example.com/oauth2
+USE_AUTH0=false
+AUTH_SUPPORTED_SCOPES=openid profile email groups
+AUTH_REDIRECT_URI=/nb-auth
+AUTH_SILENT_REDIRECT_URI=/nb-silent-auth
+
+# SSL - disabled when behind reverse proxy (Traefik handles TLS)
+NGINX_SSL_PORT=443
+LETSENCRYPT_DOMAIN=none
+```
+
+<Note>
+使用内置 Traefik 或外部反向代理时，请设置 `LETSENCRYPT_DOMAIN=none`，因为 TLS 终止由反向代理处理。只有在没有反向代理的情况下独立运行控制台时才在此设置域名。
+</Note>
+
+### 端点配置
+
+| 变量 | 描述 |
+|------|------|
+| `NETBIRD_MGMT_API_ENDPOINT` | 控制台向管理服务发出 REST API 调用的 URL（例如 `https://netbird.example.com`）。由于 API 调用是在客户端发起的，因此必须能从用户的浏览器访问。 |
+| `NETBIRD_MGMT_GRPC_API_ENDPOINT` | 与管理服务进行 gRPC 通信的 URL。通常与 REST 端点相同。用于浏览器内 SSH、RDP 和 VNC 客户端，以及为客户端配置说明展示管理链接。 |
+
+### 认证配置
+
+| 变量 | 描述 |
+|------|------|
+| `AUTH_AUDIENCE` | OAuth2 令牌中预期的 audience 声明。必须与你在 IdP 中配置的 audience 匹配。对于嵌入式 IdP，使用 `netbird-dashboard`。 |
+| `AUTH_CLIENT_ID` | 控制台应用的 OAuth2 客户端标识符。对于嵌入式 IdP 部署，它是 `netbird-dashboard`。必须与你在身份提供者中注册的客户端 ID 匹配。 |
+| `AUTH_CLIENT_SECRET` | 机密客户端的 OAuth2 客户端密钥。公共客户端留空（这是控制台等基于浏览器的应用的默认设置）。 |
+| `AUTH_AUTHORITY` | OAuth2/OIDC 颁发者 URL（例如嵌入式 IdP 为 `https://netbird.example.com/oauth2`）。控制台从 `{AUTH_AUTHORITY}/.well-known/openid-configuration` 获取 OIDC 发现元数据。 |
+| `USE_AUTH0` | 仅当使用 Auth0 作为身份提供者时设置为 `true`。对于嵌入式 IdP 或其他 OIDC 提供者，保持 `false`。 |
+| `AUTH_SUPPORTED_SCOPES` | 登录时请求的 OAuth2 作用域列表，以空格分隔。标准值为 `openid profile email groups`。 |
+| `AUTH_REDIRECT_URI` | 认证后 IdP 重定向到的路径（例如 `/nb-auth`）。必须与你的身份提供者中注册的重定向 URI 匹配。 |
+| `AUTH_SILENT_REDIRECT_URI` | 静默令牌刷新使用的路径（例如 `/nb-silent-auth`）。控制台使用它在不与用户交互的情况下在后台刷新令牌。 |
+
+### 嵌入式 Nginx 配置
+
+控制台容器的嵌入式 nginx 服务器可通过以下环境变量配置。这些设置控制控制台如何提供其 Web UI。
+
+| 变量 | 默认值 | 描述 |
+|------|--------|------|
+| `NGINX_SSL_PORT` | `443` | 控制台嵌入式 nginx 服务器的 HTTPS 端口。仅在无外部反向代理的独立模式下相关。 |
+| `LETSENCRYPT_DOMAIN` | - | 用于自动 Let's Encrypt 证书供应的域名。使用处理 TLS 的外部反向代理时设置为 `none`。 |
+| `LETSENCRYPT_EMAIL` | - | 用于 Let's Encrypt 账户注册和证书到期通知的电子邮件地址。当 `LETSENCRYPT_DOMAIN` 设置为实际域名时必需。 |
+
+<Note>
+`NGINX_SSL_PORT` 和 Let's Encrypt 相关变量**仅在独立运行控制台且没有外部反向代理时**才需要。对于大多数使用内置 Traefik 或外部反向代理的安装，设置 `LETSENCRYPT_DOMAIN=none`，嵌入式 nginx 将在内部通过 HTTP（端口 80）提供服务，而反向代理处理 HTTPS。
+</Note>
+
+---
+
+## 常见配置场景
+
+### 使用外部数据库
+
+MySQL 已在 `v0.82.0` 中移除；该版本或更高版本的服务器拒绝与它一起启动。现有的 MySQL 部署必须在升级前[迁移到 PostgreSQL](/selfhosted/migration/mysql-to-postgresql)。
+
+要使用 PostgreSQL 代替 SQLite：
+
+1. 更新 `config.yaml`：
+```yaml
+server:
+  store:
+    engine: "postgres"
+    dsn: "host=db-server user=netbird password=secret dbname=netbird port=5432"
+```
+
+另外，你可以使用环境变量代替将 DSN 放入配置文件：
+```yaml
+netbird-server:
+  environment:
+    - NETBIRD_STORE_ENGINE_POSTGRES_DSN=host=db-server user=netbird password=secret dbname=netbird port=5432
+```
+
+有关详细设置，请参见[管理 Postgres 存储](/selfhosted/maintenance/postgres-store)。
+
+### 将密钥排除在配置文件之外
+
+`config.yaml` 中有两个密钥可以移出：`server.authSecret`（运行在 `netbird-server` 内部中继的共享密钥）和 `server.store.encryptionKey`（加密数据库中敏感数据的密钥）。如果你将 `config.yaml` 纳入版本控制，可以将这两个字段都留空，改为通过环境变量将值传给 `netbird-server` 容器：
+
+| 变量 | 覆盖 | 说明 |
+|------|------|------|
+| `NB_AUTH_SECRET` | `server.authSecret` | 外部中继仅在 `server.relays.secret` 为空时使用它。参见[外部中继与自托管企业版](#external-relays-and-self-hosted-enterprise)。使用内置中继时，若 `server.peerAuth.required` 为 `true`，请保持它未设置或为空：两者同时设置时服务器拒绝启动。参见[拒绝未认证的对等节点](/selfhosted/maintenance/peer-authentication#refuse-unauthenticated-peers)。 |
+| `NB_STORE_ENCRYPTION_KEY` | `server.store.encryptionKey` | 在自托管企业版上，也是其集成所使用的密钥。参见[外部中继与自托管企业版](#external-relays-and-self-hosted-enterprise)。 |
+
+<Warning>
+这些变量需要 NetBird v0.83.0 或更高版本。合并服务器的早期版本会忽略这两者。在那些版本上，你从 `config.yaml` 中移除的密钥就会缺失：没有 `server.authSecret` 服务器拒绝启动（除非使用外部中继），没有 `server.store.encryptionKey` 服务器会以新生成的密钥启动，无法读取数据库中已有的数据。
+</Warning>
+
+已设置且非空的变量会覆盖 `config.yaml` 字段；未设置或为空的变量则不会。如果变量和 `config.yaml` 都没有提供值，没有 `server.authSecret` 服务器会拒绝启动（除非 `server.relays.addresses` 指向外部中继或 `server.peerAuth.required` 为 `true`）。没有加密密钥，它会在每次启动时生成新密钥，因此数据库中已有的数据无法读取。
+
+Docker Compose 会读取 `docker-compose.yml` 旁边的 `.env` 文件，因此服务可以引用其中的变量：
+
+```yaml
+netbird-server:
+  environment:
+    - NB_AUTH_SECRET=${NB_AUTH_SECRET}
+    - NB_STORE_ENCRYPTION_KEY=${NB_STORE_ENCRYPTION_KEY}
+```
+
+如果 `.env` 中缺少某个条目，引用会展开为空字符串，服务器会回退到 `config.yaml`。如果你还从 `config.yaml` 中移除了该字段，服务器就没有值：没有加密密钥时它会以新生成的密钥启动，无法读取数据库中已有的数据；没有 `server.authSecret` 时它拒绝启动（除非使用外部中继或 `server.peerAuth.required` 为 `true`）。
+
+将 `.env` 加入你的 `.gitignore`。一旦你从 `config.yaml` 中移除这些字段，`.env` 就是这些密钥的唯一副本，因此要把它纳入[备份](/selfhosted/maintenance/backup)。
+
+要迁移现有密钥，将 `server.store.encryptionKey` 的值原样复制到 `NB_STORE_ENCRYPTION_KEY`，然后从 `config.yaml` 中移除它。不要生成新密钥：不同的密钥无法读取数据库中已有的数据。
+
+容器的环境在创建时就固定了，因此要应用更改，请使用 `docker compose up -d netbird-server`，而不是 `docker compose restart`。然后检查 `docker compose logs netbird-server` 中是否有以下消息，每个被服务器取值的变量对应一条：
+
+```text
+server.authSecret taken from NB_AUTH_SECRET
+server.store.encryptionKey taken from NB_STORE_ENCRYPTION_KEY
+```
+
+某个变量没有消息表示服务器没有使用它。
+
+#### 外部中继与自托管企业版
+
+- **外部中继。** 如果设置了 `server.relays.secret`，外部中继使用它，`NB_AUTH_SECRET` 对它们没有影响。如果为空，它们使用 `server.authSecret`，而 `NB_AUTH_SECRET` 可以覆盖它。
+- **自托管企业版。** 两个变量的工作方式相同，`NB_STORE_ENCRYPTION_KEY` 还设置企业版集成（事件流、IdP 同步、SCIM 和 CrowdStrike Falcon 集成）使用的密钥，使管理数据和集成数据处于同一密钥之下。一个区别是：当变量和配置文件都没有提供加密密钥时，企业版服务器拒绝启动（`server.store.encryptionKey is required`），而不是生成一个。
+- **迁移到企业版。** `migrate-to-enterprise.sh` 在启用流量时会从 `netbird-server` 服务读取 `NB_AUTH_SECRET` 和 `NB_STORE_ENCRYPTION_KEY`，并回退到 `config.yaml`，因此你无需先把它们复制回 `config.yaml`。迁移后 `netbird-server` 服务会保留其环境变量。
+- **已迁移的企业版部署。** 当 `migrate-to-enterprise.sh` 添加 Postgres 或流量功能时，它会将 `config.yaml` 复制为 `config.yaml.enterprise` 并在副本上启动服务器。在这些部署中，你保存在配置文件中的密钥应放在 `config.yaml.enterprise` 中：对 `config.yaml` 的编辑不再传达给服务器。
+
+### 更改日志级别
+
+更新 `config.yaml` 中的 `server.logLevel`：
+
+```yaml
+server:
+  logLevel: "debug"
+```
+
+选项：`debug`、`info`、`warn`、`error`。排查连接问题请使用 `debug`。
+
+### 自定义 STUN 端口
+
+要使用多个 STUN 端口，请更新 `config.yaml`：
+
+```yaml
+server:
+  stunPorts:
+    - 3478
+    - 3479
+```
+
+请确保在 `docker-compose.yml` 中暴露所有端口：
+```yaml
+netbird-server:
+  ports:
+    - '3478:3478/udp'
+    - '3479:3479/udp'
+```
+
+### 位于反向代理之后
+
+当你自己的反向代理（Nginx、Caddy、Nginx Proxy Manager 等）而不是内置 Traefik 后面运行时：
+
+1. 在 `dashboard.env` 中设置 `LETSENCRYPT_DOMAIN=none`
+2. 使用 `docker-compose.yml` 的暴露端口版本（设置脚本会为选项 1-4 自动生成此版本）
+3. 配置你的反向代理，将流量路由到正确的容器和端口：
+   - 控制台：`127.0.0.1:8080`（HTTP）
+   - NetBird 服务器：`127.0.0.1:8081`（HTTP），gRPC 路径使用 h2c（HTTP/2 明文）
+
+有关 Nginx、Caddy 和其他代理的详细模板，请参见[外部反向代理配置](/selfhosted/external-reverse-proxy)。
+
+### 使用外部服务（高级）
+
+<Note>
+默认的 NetBird 部署包含嵌入式中继、信令和 STUN 服务。只有高级用例才需要外部服务。
+</Note>
+
+要使用外部 STUN、中继或信令服务器，请在 `config.yaml` 中添加覆盖配置：
+
+```yaml
+server:
+  # ... basic settings ...
+
+  # Optional: Use external STUN servers
+  stuns:
+    - uri: "stun:stun.example.com:3478"
+      proto: "udp"
+
+  # Optional: Use external relay servers
+  relays:
+    addresses:
+      - "rels://relay.example.com:443"
+    secret: "relay-auth-secret"
+    credentialsTTL: "24h"
+
+  # Optional: Use external signal server
+  signalUri: "https://signal.example.com:443"
+```
+有关配置外部服务的更多细节，请参见[扩展自托管部署](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment)指南。
+
+---
+
+## 另请参见
+
+- [自托管快速入门指南](/selfhosted/selfhosted-quickstart) - 使用默认设置快速上手
+- [外部反向代理配置](/selfhosted/external-reverse-proxy) - Nginx、Caddy、NPM、HAProxy 设置
+- [管理 SQLite 存储](/selfhosted/maintenance/sqlite-store) - SQLite 数据库详情
+- [管理 Postgres 存储](/selfhosted/maintenance/postgres-store) - PostgreSQL 设置

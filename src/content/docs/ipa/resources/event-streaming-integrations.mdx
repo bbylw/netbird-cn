@@ -1,0 +1,1198 @@
+---
+title: "事件流式集成"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const title = '事件流式集成'
+
+
+
+## 创建事件流式集成  {{ tag: 'POST' , label: '/api/event-streaming' }}
+
+<Row>
+  <Col>
+    为已通过身份验证的账户创建新的事件流式集成。
+请求体应符合 `CreateIntegrationRequest`。
+注意：根据提供的 Go 代码，请求中的 `enabled` 字段是 `CreateIntegrationRequest` 结构体的一部分，
+但所展示的后端 `manager.CreateIntegration` 函数签名并未直接使用此 `enabled` 字段。
+`enabled` 在创建过程中的实际行为有待确认（例如，它可能有服务端默认值或由其他逻辑处理）。
+
+            
+    ### 请求体参数
+    
+    <Properties><Property name="platform" type="string" required={true} enumList={["datadog","s3","firehose","generic_http"]}>
+        
+            要集成的事件流平台（例如 "datadog"、"s3"、"firehose"）。此字段用于创建。更新时（PUT），即使发送此字段，后端也会忽略它。
+        
+        </Property>
+    <Property name="config" type="object" required={true}>
+        
+            特定于平台的配置，以键值对形式提供。创建时，必须提供所有必要的凭据和设置。更新时，提供要更改的字段或完整的新配置。
+        
+        </Property>
+    <Property name="enabled" type="boolean" required={true}>
+        
+            指定集成是否已启用。创建时（POST），该值由客户端发送，但所提供的后端管理器函数 `CreateIntegration` 似乎并未直接使用它，因此其在创建过程中的作用有待核实。更新时（PUT），此字段用于启用或禁用集成。
+        
+        </Property>
+    </Properties>
+
+    
+       </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="POST" label="/api/event-streaming">
+```bash {{ title: 'cURL' }}
+curl -X POST https://api.netbird.io/api/event-streaming \
+-H 'Accept: application/json' \
+-H 'Content-Type: application/json' \
+-H 'Authorization: Token <TOKEN>' \
+--data-raw '{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}'
+```
+
+```js
+const axios = require('axios');
+let data = JSON.stringify({
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+});
+let config = {
+  method: 'post',
+  maxBodyLength: Infinity,
+  url: '/api/event-streaming',
+  headers: {     
+    'Accept': 'application/json',    
+    'Content-Type': 'application/json',
+    'Authorization': 'Token <TOKEN>'
+  },  
+  data : data
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/event-streaming"
+payload = json.dumps({
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+})
+headers = {   
+  'Content-Type': 'application/json',  
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("POST", url, headers=headers, data=payload)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/event-streaming"
+  method := "POST"
+  
+  payload := strings.NewReader(`{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}`)
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, payload)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+  
+  req.Header.Add("Content-Type", "application/json")  
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/event-streaming")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Post.new(url)
+request["Content-Type"] = "application/json"
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+request.body = JSON.dump({
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+})
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+MediaType mediaType = MediaType.parse("application/json");
+RequestBody body = RequestBody.create(mediaType, '{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}');
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/event-streaming")
+  .method("POST", body)  
+  .addHeader("Content-Type", "application/json")  
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/event-streaming',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'POST',  
+  CURLOPT_POSTFIELDS => '{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}',
+  CURLOPT_HTTPHEADER => array(    
+    'Content-Type: application/json',    
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "id": 123,
+  "account_id": "acc_abcdef123456",
+  "enabled": true,
+  "platform": "datadog",
+  "created_at": "2023-05-15T10:30:00Z",
+  "updated_at": "2023-05-16T11:45:00Z",
+  "config": {
+    "api_key": "****",
+    "site": "datadoghq.com",
+    "region": "us-east-1"
+  }
+}
+```
+```json {{ title: '架构' }}
+{
+  "id": "integer",
+  "account_id": "string",
+  "enabled": "boolean",
+  "platform": "string",
+  "created_at": "string",
+  "updated_at": "string",
+  "config": {
+    "type": "object",
+    "additionalProperties": "string",
+    "description": "Configuration for the integration. Sensitive keys (like API keys, secret keys) are masked with '****' in responses, as indicated by the GetIntegration handler logic.",
+    "example": {
+      "api_key": "****",
+      "site": "datadoghq.com",
+      "region": "us-east-1"
+    }
+  }
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 列出事件流式集成  {{ tag: 'GET' , label: '/api/event-streaming' }}
+
+<Row>
+  <Col>
+    获取已认证账户的所有事件流式集成。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/event-streaming">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/event-streaming \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/event-streaming',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/event-streaming"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/event-streaming"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/event-streaming")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/event-streaming")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/event-streaming',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+[
+  {
+    "id": 123,
+    "account_id": "acc_abcdef123456",
+    "enabled": true,
+    "platform": "datadog",
+    "created_at": "2023-05-15T10:30:00Z",
+    "updated_at": "2023-05-16T11:45:00Z",
+    "config": {
+      "api_key": "****",
+      "site": "datadoghq.com",
+      "region": "us-east-1"
+    }
+  }
+]
+```
+```json {{ title: '架构' }}
+[
+  {
+    "id": "integer",
+    "account_id": "string",
+    "enabled": "boolean",
+    "platform": "string",
+    "created_at": "string",
+    "updated_at": "string",
+    "config": {
+      "type": "object",
+      "additionalProperties": "string",
+      "description": "Configuration for the integration. Sensitive keys (like API keys, secret keys) are masked with '****' in responses, as indicated by the GetIntegration handler logic.",
+      "example": {
+        "api_key": "****",
+        "site": "datadoghq.com",
+        "region": "us-east-1"
+      }
+    }
+  }
+]
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 获取事件流式集成  {{ tag: 'GET' , label: '/api/event-streaming/{id}' }}
+
+<Row>
+  <Col>
+    按 ID 获取指定的事件流式集成。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/event-streaming/{id}">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/event-streaming/{id} \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/event-streaming/{id}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/event-streaming/{id}"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/event-streaming/{id}"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/event-streaming/{id}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/event-streaming/{id}")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/event-streaming/{id}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "id": 123,
+  "account_id": "acc_abcdef123456",
+  "enabled": true,
+  "platform": "datadog",
+  "created_at": "2023-05-15T10:30:00Z",
+  "updated_at": "2023-05-16T11:45:00Z",
+  "config": {
+    "api_key": "****",
+    "site": "datadoghq.com",
+    "region": "us-east-1"
+  }
+}
+```
+```json {{ title: '架构' }}
+{
+  "id": "integer",
+  "account_id": "string",
+  "enabled": "boolean",
+  "platform": "string",
+  "created_at": "string",
+  "updated_at": "string",
+  "config": {
+    "type": "object",
+    "additionalProperties": "string",
+    "description": "Configuration for the integration. Sensitive keys (like API keys, secret keys) are masked with '****' in responses, as indicated by the GetIntegration handler logic.",
+    "example": {
+      "api_key": "****",
+      "site": "datadoghq.com",
+      "region": "us-east-1"
+    }
+  }
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 更新事件流式集成  {{ tag: 'PUT' , label: '/api/event-streaming/{id}' }}
+
+<Row>
+  <Col>
+    更新现有的事件流式集成。请求体结构为 `CreateIntegrationRequest`。
+不过，对于更新操作：
+\- 请求体中的 `platform` 字段即使提供，也会被后端管理器函数忽略，因为现有集成的平台通常是不可更改的。
+\- 请求体中的 `enabled` 和 `config` 字段用于更新集成。
+
+            
+    ### 请求体参数
+    
+    <Properties><Property name="platform" type="string" required={true} enumList={["datadog","s3","firehose","generic_http"]}>
+        
+            要集成的事件流平台（例如 "datadog"、"s3"、"firehose"）。此字段用于创建。更新时（PUT），即使发送此字段，后端也会忽略它。
+        
+        </Property>
+    <Property name="config" type="object" required={true}>
+        
+            特定于平台的配置，以键值对形式提供。创建时，必须提供所有必要的凭据和设置。更新时，提供要更改的字段或完整的新配置。
+        
+        </Property>
+    <Property name="enabled" type="boolean" required={true}>
+        
+            指定集成是否已启用。创建时（POST），该值由客户端发送，但所提供的后端管理器函数 `CreateIntegration` 似乎并未直接使用它，因此其在创建过程中的作用有待核实。更新时（PUT），此字段用于启用或禁用集成。
+        
+        </Property>
+    </Properties>
+
+    
+       </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="PUT" label="/api/event-streaming/{id}">
+```bash {{ title: 'cURL' }}
+curl -X PUT https://api.netbird.io/api/event-streaming/{id} \
+-H 'Accept: application/json' \
+-H 'Content-Type: application/json' \
+-H 'Authorization: Token <TOKEN>' \
+--data-raw '{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}'
+```
+
+```js
+const axios = require('axios');
+let data = JSON.stringify({
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+});
+let config = {
+  method: 'put',
+  maxBodyLength: Infinity,
+  url: '/api/event-streaming/{id}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Content-Type': 'application/json',
+    'Authorization': 'Token <TOKEN>'
+  },  
+  data : data
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/event-streaming/{id}"
+payload = json.dumps({
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+})
+headers = {   
+  'Content-Type': 'application/json',  
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("PUT", url, headers=headers, data=payload)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/event-streaming/{id}"
+  method := "PUT"
+  
+  payload := strings.NewReader(`{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}`)
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, payload)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+  
+  req.Header.Add("Content-Type", "application/json")  
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/event-streaming/{id}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Put.new(url)
+request["Content-Type"] = "application/json"
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+request.body = JSON.dump({
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+})
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+MediaType mediaType = MediaType.parse("application/json");
+RequestBody body = RequestBody.create(mediaType, '{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}');
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/event-streaming/{id}")
+  .method("PUT", body)  
+  .addHeader("Content-Type", "application/json")  
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/event-streaming/{id}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'PUT',  
+  CURLOPT_POSTFIELDS => '{
+  "platform": "s3",
+  "config": {
+    "bucket_name": "my-event-logs",
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "YOUR_SECRET_KEY"
+  },
+  "enabled": true
+}',
+  CURLOPT_HTTPHEADER => array(    
+    'Content-Type: application/json',    
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "id": 123,
+  "account_id": "acc_abcdef123456",
+  "enabled": true,
+  "platform": "datadog",
+  "created_at": "2023-05-15T10:30:00Z",
+  "updated_at": "2023-05-16T11:45:00Z",
+  "config": {
+    "api_key": "****",
+    "site": "datadoghq.com",
+    "region": "us-east-1"
+  }
+}
+```
+```json {{ title: '架构' }}
+{
+  "id": "integer",
+  "account_id": "string",
+  "enabled": "boolean",
+  "platform": "string",
+  "created_at": "string",
+  "updated_at": "string",
+  "config": {
+    "type": "object",
+    "additionalProperties": "string",
+    "description": "Configuration for the integration. Sensitive keys (like API keys, secret keys) are masked with '****' in responses, as indicated by the GetIntegration handler logic.",
+    "example": {
+      "api_key": "****",
+      "site": "datadoghq.com",
+      "region": "us-east-1"
+    }
+  }
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 删除事件流式集成  {{ tag: 'DELETE' , label: '/api/event-streaming/{id}' }}
+
+<Row>
+  <Col>
+    按 ID 删除事件流式集成。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="DELETE" label="/api/event-streaming/{id}">
+```bash {{ title: 'cURL' }}
+curl -X DELETE https://api.netbird.io/api/event-streaming/{id} \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'delete',
+  maxBodyLength: Infinity,
+  url: '/api/event-streaming/{id}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/event-streaming/{id}"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("DELETE", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/event-streaming/{id}"
+  method := "DELETE"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/event-streaming/{id}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Delete.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/event-streaming/{id}")
+  .method("DELETE")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/event-streaming/{id}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'DELETE',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{}
+```
+```json {{ title: '架构' }}
+{
+  "type": "object",
+  "example": {}
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---

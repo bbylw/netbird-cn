@@ -1,0 +1,247 @@
+---
+title: "反向代理访问日志"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '通过详细的访问日志监控和审计流经 NetBird 反向代理服务的 HTTP 请求和 L4 连接。'
+
+# 反向代理访问日志
+
+NetBird 会记录通过你反向代理服务的每一个请求和连接，包括 HTTP 和 L4（TCP、UDP、TLS）流量。访问日志让你了解谁在访问你的服务、来自哪里，以及请求是被允许还是被拒绝。这对审计、调试以及监控公开暴露服务的流量非常有用。
+
+## 查看访问日志
+
+访问日志位于 NetBird 控制台的 **网络** > **反向代理** > **访问日志** 下。该视图以表格显示所有通过你反向代理服务的 HTTP 请求和 L4 连接，并可按时间范围、状态或其他字段筛选结果。
+
+<p>
+    <img src="/docs-static/img/manage/reverse-proxy/access-logs/proxy-events-table.png" alt="显示反向代理访问日志条目的 Proxy Events 表格" className="imagewrapper"/>
+</p>
+
+你也可以通过 API 以编程方式获取访问日志：
+
+```bash
+GET /api/events/proxy
+```
+
+## 访问日志记录的内容
+
+每条日志条目（HTTP 和 L4）都共享一组通用字段。某些字段仅对特定协议有意义。
+
+| 字段 | 描述 | HTTP | L4 (TCP/UDP/TLS) |
+|-------|-------------|:----:|:-----------------:|
+| **时间戳** | 请求或连接发生的时间 | 是 | 是 |
+| **协议** | `http`、`tcp`、`udp` 或 `tls` | 是 | 是 |
+| **方法** | HTTP 方法（GET、POST 等）。对于 L4，显示协议名称。 | 是 | 协议名称 |
+| **主机 / URL** | HTTP 的域名和路径。L4 的主机和监听端口。 | `host/path` | `host:port` |
+| **状态码** | HTTP 状态码（200、401、403、500 等） | 是 | 空 |
+| **持续时间** | 请求或连接的持续时间（毫秒） | 是 | 是 |
+| **上传字节数** | 从客户端发送到后端的字节数 | 是 | 是 |
+| **下载字节数** | 从后端发送到客户端的字节数 | 是 | 是 |
+| **源 IP** | 客户端的 IP 地址 | 是 | 是 |
+| **位置** | 基于源 IP 地理定位的国家、城市和行政区 | 是 | 是 |
+| **认证方法** | 原始 `auth_method_used` 值：`oidc`（在控制台中显示为 SSO）、`password`、`pin`、`header`，或目标访问操作（如 `path_bypass` 或 `path_block`）。当访问限制拒绝请求时，则携带限制代码（例如 `ip_restricted`、`crowdsec_ban`）。为空时从 API 响应中省略 | 是 | 拒绝时的限制代码 |
+| **用户** | 认证用户的 ID，在使用 `oidc` 认证时设置。为空时从 API 响应中省略 | 是 | 不适用 |
+| **原因** | 由 HTTP 响应状态派生：`401`/`403` 为 `Authentication failed`，其他 `4xx`/`5xx` 响应为 `Request failed`。这包括来自后端的响应。为空时省略。有关特定限制代码，请参阅[拒绝原因](#deny-reasons) | 是 | 省略 |
+| **元数据** | 额外的决策详情。目标访问将 `access_action` 记录为 `bypass`、`block` 或 `invalid_path`（因请求路径含糊而被 `400` 拒绝）；CrowdSec 在此记录其模式和判定结果 | 是 | 是 |
+
+## 理解日志条目
+
+### HTTP 日志条目
+
+结合状态码、`auth_method_used` 和元数据来解读 HTTP 条目：
+
+- **允许的请求**：成功的请求显示 `2xx` 状态码以及用于访问服务的认证方法。绕过认证的目标会记录 `path_bypass`。控制台会在 **用户** 列的行末用一个小开锁图标标记这些条目，悬停时显示 **已绕过认证**。
+- **重定向**：`3xx` 响应可能来自后端或代理的认证流程。`reason` 字段被省略。
+- **未授权或禁止的响应**：`401` 和 `403` 响应的 `reason` 为 `Authentication failed`。这些可能来自代理认证、访问限制、被阻止的目标路径或后端。被阻止的目标路径会在 `auth_method_used` 中记录 `path_block`；控制台显示一个盾牌图标，悬停时显示 **路径已被阻止**。访问限制会记录[拒绝原因](#deny-reasons)下列出的代码。
+- **其他错误**：其他 `4xx` 响应和 `5xx` 响应的 `reason` 为 `Request failed`。它们可能来自后端或代理，并不表示请求已通过认证。
+
+<Note>
+    后端可能在代理认证成功后返回 `401` 或 `403`。日志仍会显示 `Authentication failed`，因此仅凭该标签并不能确定是代理拒绝了访问。请检查 `auth_method_used`、元数据和后端日志以确定来源。
+</Note>
+
+### L4 日志条目
+
+L4 条目在连接关闭时记录，记录每个方向传输的总字节数和连接持续时间。L4 条目没有 HTTP 状态码。
+
+被拒绝的 L4 连接（被访问限制阻止）会立即记录。L4 条目不带 `reason` 值，因此由限制代码标识拒绝原因。由于 L4 服务不支持认证，拒绝仅来自访问限制。
+
+### 拒绝原因
+
+以下拒绝原因标识连接被拒绝的原因。请注意，对于 HTTP 服务，这些值不会记录在条目的 `reason` 字段中：见表格下方的说明。
+
+| 原因 | 描述 |
+|--------|-------------|
+| `path_block` | 匹配的 HTTP 目标被配置为阻止访问 |
+| `ip_restricted` | 客户端 IP 被 CIDR 访问限制阻止 |
+| `country_restricted` | 客户端所在国家被国家访问限制阻止 |
+| `geo_unavailable` | 已配置国家限制，但 GeoIP 数据库不可用（默认拒绝） |
+| `crowdsec_ban` | 客户端 IP 有 CrowdSec 封禁判定 |
+| `crowdsec_captcha` | 客户端 IP 有 CrowdSec 验证码判定 |
+| `crowdsec_throttle` | 客户端 IP 有 CrowdSec 限流判定 |
+| `crowdsec_unavailable` | CrowdSec 强制模式已启用，但 bouncer 尚未完成初始同步（默认拒绝） |
+
+在强制模式下，所有 CrowdSec 判定类型（封禁、验证码、限流）都会导致连接被拒绝。代理不会提供验证码挑战或应用速率限制：记录判定类型仅供参考。
+
+<Note>
+对于 HTTP 服务，上表中的拒绝代码记录在 `auth_method_used` 字段中，而条目的 `reason` 字段携带一个合成的通用值，而非具体代码。这适用于所有访问限制，不仅限于 CrowdSec：
+
+```json
+{ "status_code": 403, "reason": "Authentication failed", "auth_method_used": "ip_restricted" }
+```
+
+```json
+{
+  "status_code": 403,
+  "reason": "Authentication failed",
+  "auth_method_used": "crowdsec_ban",
+  "metadata": { "crowdsec_verdict": "crowdsec_ban" }
+}
+```
+
+通过 `GET /api/events/proxy` 读取条目时，应匹配 `auth_method_used`（对于 CrowdSec 还需匹配 `metadata.crowdsec_verdict`），而不是 `reason`。
+
+观察模式下的条目携带正常状态码，并在 `metadata` 中同时记录 `crowdsec_mode` 和 `crowdsec_verdict`。由于连接被允许，CrowdSec 本身不提供 `reason`，但该字段仍可能被请求后续阶段（如认证或后端失败）填充。应将 `metadata.crowdsec_mode` 视为某条目属于观察模式判定的信号，而不是看 `reason` 是否缺失。
+</Note>
+
+当 CrowdSec 处于 **观察** 模式时，判定结果出现在日志元数据中，CrowdSec 自身不添加拒绝原因（连接被允许）。在控制台中，这些条目的原因单元格会显示一个观察模式徽章，悬停时显示底层判定类型（封禁、验证码、限流、不可用）。这让你可以在不影响流量的情况下审计 CrowdSec 会阻止什么。有关自测流程，请参阅[测试集成](/selfhosted/maintenance/crowdsec#testing-the-integration)。
+
+## 使用场景
+
+访问日志支持多种运维和安全工作流程：
+
+- **安全审计** - 审查谁访问了敏感服务、使用了哪种认证方法以及来自哪些地理位置。这有助于识别未经授权的访问尝试，并验证认证策略是否按预期工作。
+- **调试** - 追踪失败的请求以了解认证或路由问题。状态码、持续时间和原因字段有助于准确定位问题源自认证配置、目标可用性还是网络连通性。
+- **监控** - 跟踪各服务的使用模式。识别哪些服务流量最大、使用高峰时段，以及可能需要调查的异常访问模式。
+- **合规** - 为监管要求保留服务访问记录。访问日志提供可审计的轨迹，记录谁在何时何地访问了什么。
+
+## 保留与清理
+
+对于 NetBird 云版，访问日志保留 7 天。自托管部署可以在管理服务配置文件中配置保留期。
+
+对于独立管理服务，在 `management.json` 中设置 `ReverseProxy`：
+
+```json
+{
+    "ReverseProxy": {
+        "AccessLogRetentionDays": 7,
+        "AccessLogCleanupIntervalHours": 24
+    }
+}
+```
+
+对于合并服务器，在 `config.yaml` 的 `server.reverseProxy` 下配置保留期。如果已配置代理信任设置，请在其旁边添加或更新保留相关的键。保留现有的 `trustedHTTPProxies`、`trustedPeers` 和 `trustedHTTPProxiesCount` 值，包括由入门脚本写入的值：
+
+```yaml
+server:
+  reverseProxy:
+    # Keep your existing proxy trust settings here.
+    accessLogRetentionDays: 7
+    accessLogCleanupIntervalHours: 24
+```
+
+较旧的安装和迁移过来的配置可能没有 `server.reverseProxy` 块或代理信任设置。这种情况下，按需创建该块。下面的示例使用 `172.30.0.10/32`，这是快速入门和迁移脚本生成的 Docker Compose 配置中附带的 Traefik 容器地址。如果你使用不同的上游代理或更改了它的容器地址，请将示例地址替换为管理服务看到的该代理的实际源地址或 CIDR。
+
+```yaml
+server:
+  reverseProxy:
+    trustedPeers:
+      - "172.30.0.10/32"
+    trustedHTTPProxies:
+      - "172.30.0.10/32"
+    accessLogRetentionDays: 7
+    accessLogCleanupIntervalHours: 24
+```
+
+<Note>
+    当前的合并服务器配置加载器仅在 `trustedPeers` 或 `trustedHTTPProxies` 非空，或 `trustedHTTPProxiesCount` 大于零时才应用此块。仅包含保留设置的块会被忽略，从而继续使用默认保留期。这些信任设置控制管理服务接受哪些转发的客户端 IP；请使用适合你部署的设置，而不要信任所有来源来启用保留功能。
+</Note>
+
+- **accessLogRetentionDays** - 保留天数。省略或为 `0` 时使用默认值 7 天。负值会禁用自动清理。
+- **accessLogCleanupIntervalHours** - 两次清理之间的间隔（小时）。省略或非正值时使用默认值 24 小时。启用清理后，启动时也会运行一次。
+
+## 存储
+
+从 v0.82.0 开始，自托管部署将访问日志保存在自己独立的数据库连接上，与管理服务的其他数据分离。默认情况下，它们跟随主存储引擎：
+
+- **SQLite**：数据目录中一个独立的 `access_logs.db` 文件，与 `store.db` 并列。对数据卷的[备份](/selfhosted/maintenance/backup)会同时覆盖两者。
+- **PostgreSQL**：主数据库，通过独立的连接池访问。
+
+要将访问日志存储到其他位置（例如专用 PostgreSQL 数据库），请参阅[访问日志存储设置](/selfhosted/maintenance/configuration-files#access-log-store-settings)或 `NB_ACCESS_LOG_*` [环境变量](/selfhosted/environment-variables#advanced-runtime-variables)。
+
+当访问日志迁移到另一个数据库后，已有条目会留在原处：它们不再显示在控制台中，保留清理也不再删除它们。使用默认的 7 天保留期时，这最多影响最近一周的历史记录。要保留它们，请将其复制到新数据库，然后删除旧表以回收空间。复制过来的、早于 `accessLogRetentionDays` 的条目会在下一次清理运行时被删除。
+
+### 升级 SQLite 部署
+
+在 v0.82.0 之前，访问日志存储在 `store.db` 中。升级后，新条目写入 `access_logs.db`，该文件由服务器首次启动时创建。
+
+netbird-server 镜像不包含 `sqlite3`，因此下面的步骤从一个临时容器中运行它。使用 `docker volume ls` 找到卷名（以 `netbird_data` 结尾）。
+
+1. 在安装目录中，停止 NetBird 容器并[备份数据卷](/selfhosted/maintenance/backup#create-a-backup)：
+
+   ```bash
+   docker compose stop
+   ```
+
+2. 可选：将旧条目复制到 `access_logs.db`：
+
+   ```bash
+   docker run --rm -v VOLUME_NAME:/data alpine sh -c \
+     "set -o pipefail && apk add -q sqlite && sqlite3 -cmd '.headers on' -cmd '.mode insert access_log_entries' /data/store.db 'SELECT * FROM access_log_entries;' | sqlite3 /data/access_logs.db"
+   ```
+
+3. 删除旧表并压缩 `store.db`：
+
+   ```bash
+   docker run --rm -v VOLUME_NAME:/data alpine sh -c \
+     "apk add -q sqlite && sqlite3 /data/store.db 'DROP TABLE IF EXISTS access_log_entries; VACUUM;'"
+   ```
+
+4. 启动容器：
+
+   ```bash
+   docker compose start
+   ```
+
+### 迁移到专用 PostgreSQL 数据库
+
+PostgreSQL 部署在升级时会保留历史记录，因为访问日志仍在主数据库中。一旦通过 `server.accessLogStore.dsn` 或 `NB_ACCESS_LOG_POSTGRES_DSN` 将访问日志指向另一个数据库，新条目就会写入那里，服务器启动时会在该数据库中创建表。以下所有步骤都可在服务器运行期间执行，使用与你服务器主版本匹配的 `pg_dump` 和 `psql`。`<main_store_dsn>` 是 `server.store.dsn` 的值，`<access_log_dsn>` 是 `server.accessLogStore.dsn` 的值。
+
+1. 可选：将旧条目复制到新数据库：
+
+   ```bash
+   pg_dump --data-only --table=access_log_entries -d "<main_store_dsn>" | psql -d "<access_log_dsn>"
+   ```
+
+2. 验证新条目不再进入主数据库。对两个数据库都运行以下查询：
+
+   ```bash
+   psql -d "<main_store_dsn>" -c "SELECT count(*), max(timestamp) FROM access_log_entries;"
+   psql -d "<access_log_dsn>" -c "SELECT count(*), max(timestamp) FROM access_log_entries;"
+   ```
+
+   主数据库中最新的条目应早于切换时间，并且在有新流量通过服务后再次运行查询时，其计数应保持不变。如果你复制了旧条目，专用数据库应至少拥有与主数据库一样多的条目，减去已被清理删除的、早于 `accessLogRetentionDays` 的复制条目。
+
+3. 备份旧表：
+
+   ```bash
+   pg_dump --table=access_log_entries -d "<main_store_dsn>" -f access_log_entries.sql
+   ```
+
+   该文件包含表定义，因此如需恢复，可执行 `psql -d "<main_store_dsn>" -f access_log_entries.sql`。
+
+4. 从主数据库中删除旧表：
+
+   ```bash
+   psql -d "<main_store_dsn>" -c "DROP TABLE access_log_entries;"
+   ```
+
+<Warning>
+仅在所有管理服务实例都配置了专用数据库后再删除表。如果没有 `server.accessLogStore.dsn`，访问日志仍会存储在主数据库的 `access_log_entries` 表中。
+</Warning>
+
+## 相关页面
+
+- [反向代理概览](/manage/reverse-proxy) - 了解如何创建和管理反向代理服务
+- [审计事件日志](/manage/activity) - 查看配置变更和用户活动等管理级事件
+- [流量事件日志](/manage/activity/traffic-events-logging) - 监控 NetBird mesh 中的网络级流量事件

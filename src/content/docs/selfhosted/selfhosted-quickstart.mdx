@@ -1,0 +1,269 @@
+---
+title: "自托管快速入门指南（5 分钟）"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管快速入门指南（5 分钟）
+
+NetBird 是开源的，可以在你的服务器上自托管。如果你想了解更多架构信息，请参阅[架构部分](/about-netbird/how-netbird-works)。
+
+不想自己管理基础设施？ **[NetBird 云版](/get-started)** 是 NetBird 的托管版本，无需服务器或域名。
+
+<div className="not-prose mb-12 mt-6 flex justify-end gap-3">
+  <Button href="/about-netbird/self-hosted-vs-cloud" variant="outline-arrow" arrow="right" children="云版与自托管对比" />
+  <Button href="https://app.netbird.io" arrow="right" children="试用 NetBird 云版" />
+</div>
+
+## 基础设施要求
+- 一台至少具有 **1CPU** 和 **2GB** 内存的 Linux 虚拟机。
+- 该虚拟机必须在 **TCP 端口 443** 和 **UDP 端口 3478** 上可公开访问。使用默认的内置 Traefik 时，**TCP 端口 80** 无需可公开访问：Traefik 通过端口 443 获取并续期其 Let's Encrypt 证书（TLS-ALPN-01 验证），因此端口 80 仅用于将纯 HTTP 重定向到 HTTPS。端口 80 仍需在虚拟机上保持空闲，因为 Traefik 会绑定它。如果你在设置过程中选择了其他反向代理，请检查其获取证书的方式。
+- 一个解析到虚拟机公网 IP 地址的**公共域名**（例如 `netbird.example.com`）。
+
+## 软件要求
+
+- 安装了 docker-compose 插件的 Docker（[Docker 安装指南](https://docs.docker.com/engine/install/)），或带有 2 或更高版本 docker-compose 的 Docker
+- [jq](https://jqlang.github.io/jq/) —— 使用 `sudo apt install jq` 或 `sudo yum install jq` 安装
+- [curl](https://curl.se/) —— 使用 `sudo apt install curl` 或 `sudo yum install curl` 安装
+
+<YouTube videoId="bZAgpT6nzaQ" />
+
+## 安装脚本
+
+下载并运行安装脚本：
+
+```bash
+curl -fsSL https://github.com/netbirdio/netbird/releases/latest/download/getting-started.sh | bash
+```
+
+完成后，你可以通过 `docker compose` 管理资源。快速入门脚本会生成一个完整、可用于生产环境的 NetBird 安装。如果你想自定义安装，或更好地了解脚本生成的文件（包括 docker compose 文件），请参阅我们的[配置文件](/selfhosted/maintenance/configuration-files)指南。
+
+### 反向代理选择
+
+脚本会提示你选择反向代理选项：
+
+```
+Which reverse proxy will you use?
+  [0] Traefik (recommended - automatic TLS, included in Docker Compose)
+  [1] Existing Traefik (labels for external Traefik instance)
+  [2] Nginx (generates config template)
+  [3] Nginx Proxy Manager (generates config + instructions)
+  [4] External Caddy (generates Caddyfile snippet)
+  [5] Other/Manual (displays setup documentation)
+
+Enter choice [0-5] (default: 0):
+```
+
+**对于本快速入门指南，请选择选项 `[0]`（Traefik）** —— 直接按回车键即可使用默认值。此选项会在 Docker Compose 中包含一个 Traefik 容器，通过 Let's Encrypt 自动处理 TLS 证书，无需额外配置，并且便于在下一步启用 NetBird 代理。
+
+<Note>
+如果你已有反向代理（Traefik、Nginx 等）并希望改用它，脚本会引导你完成设置。有关每个选项的详细说明，请参阅[外部反向代理配置](/selfhosted/external-reverse-proxy)指南。
+</Note>
+
+
+## 启用 NetBird 代理服务
+
+当你选择内置 Traefik 选项（`[0]`）时，脚本会询问是否要启用 NetBird 代理服务：
+
+```
+Do you want to enable the NetBird Proxy service?
+The proxy allows you to selectively expose internal NetBird network resources
+to the internet. You control which resources are exposed through the dashboard.
+Enable proxy? [y/N]:
+```
+
+随后脚本会自动生成代理访问令牌、创建 `proxy.env` 配置文件，并与其他服务一起启动代理容器。请将一条通配符 DNS 记录（例如 `*.netbird.example.com`）指向你服务器的 IP 地址，以便服务子域名能够正确解析。
+
+### 代理域名的 CNAME 记录
+
+为使证书正常工作，请确保你在域名注册商处设置了正确的记录。下面第一条 A 记录应在启动快速入门脚本之前就已设置好。
+
+| 类型 | 名称 | 内容 | 代理状态（Cloudflare） |
+|------|------|---------|--------------|
+| A | `netbird` | `YOUR.SERVER.IP.ADDRESS` | 仅 DNS |
+| CNAME | `*.netbird` | `netbird.example.com` | 仅 DNS |
+
+如果你在初始设置时跳过了代理，可以按照[启用反向代理迁移指南](/selfhosted/migration/enable-reverse-proxy)稍后添加。
+
+### CrowdSec IP 信誉（可选）
+
+启用代理后，脚本还会提供添加 [CrowdSec](/selfhosted/maintenance/crowdsec) 的选项，以实现自动 IP 信誉封禁。本地 CrowdSec LAPI 容器会同步社区威胁情报，代理会用其检查每个传入连接。你可以通过控制面板按服务以 enforce 或 observe 模式启用 CrowdSec。
+
+### 使用 CrowdSec AppSec 保护控制面板（可选）
+
+启用 CrowdSec 后，脚本会询问是否检查发往控制面板、`/api` 和 `/oauth2` 的 HTTP 请求。匹配 AppSec 规则的请求会在控制面板或 API 处理之前被拒绝并返回 `403`。你通过代理暴露的服务不会受到检查，它们仍使用上面的按服务 IP 信誉设置。中继和 gRPC 不受检查，也不在 CrowdSec 的保护范围内。
+
+默认选择否。此路径没有 observe 模式。如果 CrowdSec 无法访问，控制面板、`/api` 和 `/oauth2` 将被阻止。大约一分钟内来自同一公网 IP 的两次不同规则匹配会导致该 IP 被封禁 4 小时。请通过 SSH 解除封禁，具体操作请参阅[从控制面板锁定中恢复](/selfhosted/maintenance/crowdsec-dashboard#recovering-from-a-dashboard-lockout)。
+
+只有当你选择内置 Traefik 且同时启用了代理和 CrowdSec 时，脚本才会询问此问题。其他反向代理选项和智能体网络预设会跳过该问题。回答“否”则保持 AppSec 关闭。你可以稍后通过[使用 CrowdSec AppSec 保护控制面板](/selfhosted/maintenance/crowdsec-dashboard)添加它。在现有安装上重新运行快速入门不会启用它。
+
+### 生成的文件
+
+脚本会生成以下文件：
+
+| 文件 | 描述 |
+|------|-------------|
+| `docker-compose.yml` | 包含所有服务的 Docker Compose 配置 |
+| `config.yaml` | 组合服务器配置（管理、信令、中继、STUN） |
+| `dashboard.env` | 控制面板容器的环境变量 |
+| `proxy.env` | 代理容器的环境变量（仅在启用代理时） |
+| `.env` | 控制面板 bouncer 密钥 `CROWDSEC_DASHBOARD_BOUNCER_KEY`，权限 `600`（仅在启用 AppSec 时） |
+| `crowdsec/acquis.d/appsec.yaml` | 端口 `7422` 上的 AppSec 监听器（仅在启用 AppSec 时） |
+
+对于选项 2-4，还会生成额外的配置文件（例如 `nginx-netbird.conf`、`caddyfile-netbird.txt` 或 `npm-advanced-config.txt`）。
+
+有关完整配置示例，请参阅 [NetBird GitHub 仓库](https://github.com/netbirdio/netbird/blob/main/combined/config.yaml.example)中的示例 `config.yaml` 文件。
+
+### 初始设置（新手引导）
+
+脚本部署 NetBird **不包含任何用户**。完成后，你需要创建第一个用户：
+
+<p>
+    <img src="/docs-static/img/selfhosted/quickstart/setup.png" alt="NetBird 设置页面" width="600"/>
+</p>
+
+1. 打开浏览器并访问 `https://netbird.example.com`
+2. 你将被重定向到设置页面（`/setup`）
+3. 创建你的管理员账户：
+   - 输入你的电子邮件地址
+   - 输入你的姓名
+   - 输入密码
+   - 点击**创建账户**
+
+然后你可以使用电子邮件和密码登录。
+
+<Note>
+只有在没有任何用户时才能访问 `/setup` 页面。创建第一个用户后，它会重定向到常规登录页面。
+</Note>
+
+对于自动化部署，你可以通过设置 API 创建第一个所有者用户，并可选择接收个人访问令牌用于初始化资源。请参阅[使用个人访问令牌自动设置](/selfhosted/automated-setup)。
+
+## 无人值守安装
+
+当你通过 cloud-init、CI 流水线或 Terraform 配置器安装时，没有人来回答脚本的问题。请改用环境变量提前回答这些问题，脚本便会在无提示的情况下完成安装。
+
+对于每个问题，如果相应的环境变量已设置且非空，脚本就会使用它。空变量视为未设置：脚本会在终端上询问；如果没有终端，则使用默认值；如果答案是必需的，则停止。因此，在完全没有终端的情况下，脚本会自动以无人值守方式运行。如果你的自动化流程挂载了一个无人值守的终端，请设置 `NETBIRD_NON_INTERACTIVE=true`。
+
+以下命令将无提示地执行上述步骤中的设置（内置 Traefik 和 Let's Encrypt 证书）：
+
+```bash
+export NETBIRD_DOMAIN=netbird.my-domain.com
+export NETBIRD_LETSENCRYPT_EMAIL=admin@my-domain.com
+export NETBIRD_NON_INTERACTIVE=true
+curl -fsSL https://github.com/netbirdio/netbird/releases/latest/download/getting-started.sh | bash
+```
+
+<Note>
+这些变量必须为 `bash` 设置，而不是为 `curl` 设置。请像上面那样先导出它们，或在管道之后设置：`curl -fsSL <url> | NETBIRD_DOMAIN=netbird.my-domain.com bash`。如果你在 `curl` 之前设置它们，只有 `curl` 能看到这些变量，脚本会以 `NETBIRD_DOMAIN is required for a non-interactive install.` 错误停止。
+</Note>
+
+| 变量 | 默认值 | 适用选项 | 作用 |
+|----------|---------|-----------|--------------|
+| `NETBIRD_DOMAIN` | 必需 | 所有选项 | 你的 NetBird 服务器的域名，例如 `netbird.my-domain.com` |
+| `NETBIRD_LETSENCRYPT_EMAIL` | 必需 | 选项 `0` | 用于 Let's Encrypt 证书通知的电子邮件地址 |
+| `NETBIRD_REVERSE_PROXY_TYPE` | `0` | 所有选项 | [反向代理选择](#reverse-proxy-selection)中的反向代理选项，取值范围 `0` 到 `5` |
+| `NETBIRD_ENABLE_PROXY` | `false` | 选项 `0` | 是否启用 [NetBird 代理服务](#enable-the-net-bird-proxy-service) |
+| `NETBIRD_ENABLE_CROWDSEC` | `false` | 选项 `0`，已启用代理 | 是否添加 [CrowdSec IP 信誉](#crowd-sec-ip-reputation-optional) |
+| `NETBIRD_ENABLE_CROWDSEC_APPSEC` | `false` | 选项 `0`，已启用 CrowdSec | 是否使用 [CrowdSec AppSec](#protect-the-dashboard-with-crowd-sec-app-sec-optional) 保护控制面板、`/api` 和 `/oauth2`。需要 `NETBIRD_ENABLE_CROWDSEC=true` |
+| `NETBIRD_TRAEFIK_EXTERNAL_NETWORK` | 空 | 选项 `1` | 你现有 Traefik 所在的 Docker 网络 |
+| `NETBIRD_TRAEFIK_ENTRYPOINT` | `websecure` | 选项 `1` | 你现有 Traefik 的入口点 |
+| `NETBIRD_TRAEFIK_CERTRESOLVER` | 空 | 选项 `1` | 你现有 Traefik 的证书解析器 |
+| `NETBIRD_BIND_LOCALHOST_ONLY` | `true` | 选项 `2` 至 `5` | NetBird 的 HTTP 端口是否仅监听 `127.0.0.1` |
+| `NETBIRD_EXTERNAL_PROXY_NETWORK` | 空 | 选项 `2` 至 `4` | 你的反向代理运行的 Docker 网络 |
+| `NETBIRD_TRUSTED_PEERS` | 选项 `0` 为内置 Traefik 的地址，其他选项为空 | 所有选项 | 你的反向代理访问 NetBird 服务器的来源地址，例如 `172.20.0.5/32` |
+| `NETBIRD_NON_INTERACTIVE` | 未设置 | 所有选项 | 设置为 `true` 时永不提示，即使有终端可用 |
+
+[`getting-started.sh`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/getting-started.sh) 顶部的注释块是权威列表。其中还包含 `NETBIRD_AGENT_NETWORK`，它会安装[智能体网络](/agent-network/how-it-works)预设而非此设置。这些变量需要 NetBird v0.77.1 或更高版本，`NETBIRD_TRUSTED_PEERS` 需要 v0.79.0 或更高版本。
+
+在自动化安装之前，请注意：
+
+- **域名无效会导致脚本停止。** 在无人值守模式下，带有协议（`https://`）或端口的域名、裸 IP 地址或占位符 `netbird.example.com` 都会直接终止运行，而不会要求重新输入。尚未解析的域名只会打印警告，但在解析生效前证书签发和客户端连接都会失败，因此请先创建 DNS 记录。
+- **如果你使用自己的反向代理（选项 `1` 至 `5`），请设置 `NETBIRD_TRUSTED_PEERS`。** 如果不设置，NetBird 服务器会信任来自任何来源的转发客户端 IP 标头，而不仅来自你的代理。脚本只会打印警告，在无人值守运行中很容易被忽略。
+- **脚本不会等待你的反向代理。** 在交互模式下，选项 `2`、`4` 和 `5` 会暂停，直到你确认代理已配置。在无人值守模式下，脚本会立即启动容器，你需要在之后再配置代理。
+- **重新运行绝不会覆盖已有安装。** 如果目录中已有生成的 `config.yaml`，脚本会停止并列出需要删除的文件。请在一个全新目录中运行它。
+- **`NETBIRD_ENABLE_CROWDSEC_APPSEC=true` 需要同时启用 CrowdSec、内置 Traefik 和代理。** 任何其他组合都会导致脚本停止。在此选项出现之前复制的 `getting-started.sh` 会静默忽略该变量而不报错，因此请在运行后确认 `crowdsec/acquis.d/appsec.yaml` 是否存在。如果不存在，请按照[控制面板指南](/selfhosted/maintenance/crowdsec-dashboard)操作。
+
+与交互式安装一样，无人值守安装也不会创建用户。请在浏览器中创建第一个用户，如[初始设置](#initial-setup-onboarding)所述，或通过[设置 API](/selfhosted/automated-setup)在你的自动化流程中创建。
+
+## 添加更多用户
+NetBird 内置由嵌入式 <a href="https://dexidp.io/" target="_blank" rel="noopener noreferrer">Dex</a> 服务器提供支持的本地用户管理，使你无需外部身份提供者即可直接在控制面板中创建和管理用户。你还可以添加外部身份提供者，与本地用户一起用于 SSO 身份验证。
+<Tiles
+  id="user-management"
+  items={[
+    {
+      href: '/selfhosted/identity-providers/local',
+      name: '本地用户管理',
+      description: '直接从 NetBird 控制面板创建和管理用户。无需外部身份提供者。',
+    },
+    {
+      href: '/selfhosted/identity-providers',
+      name: '身份提供者',
+      description: '连接 Google、Microsoft、Okta 等外部身份提供者或自托管 IdP，用于 SSO 身份验证。',
+    },
+  ]}
+/>
+
+## 维护
+
+一旦你的 NetBird 实例开始运行，请参阅以下指南进行日常维护：
+
+Traefik 和 CrowdSec 与 NetBird 分开更新。有关版本选择、更新步骤和验证（包括可选的控制面板 AppSec 插件），请参阅[升级 Traefik 和 CrowdSec](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)。
+
+<Tiles
+  id="maintenance"
+  items={[
+    {
+      href: '/selfhosted/maintenance/backup',
+      name: '备份',
+      description: '备份你的 NetBird 配置和数据，以防止数据丢失。',
+    },
+    {
+      href: '/selfhosted/maintenance/upgrade',
+      name: '升级',
+      description: '升级 NetBird、Traefik 和 CrowdSec，并验证你的部署。',
+    },
+  ]}
+/>
+
+<Tiles
+    id="scaling"
+    items={[
+        {
+            href: '/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment',
+            name: '扩展你的自托管部署',
+            description: '将 NetBird 部署拆分为多个节点，以扩展你的部署。',
+        },
+        {
+            href: '/selfhosted/maintenance/configuration-files',
+            name: '配置文件参考',
+            description: '了解快速入门脚本生成的配置文件以及如何自定义它们。',
+        },
+    ]}
+/>
+
+---
+
+## 故障排查
+
+- **我无法访问 `/setup` 页面**
+
+  只有在没有任何用户时才能访问设置页面。如果你已经创建了用户，请转到主登录页面。
+
+- **我忘记了管理员密码**
+
+  你可以使用现有管理员的 PAT（个人访问令牌）通过 API 创建新用户，或重置数据库重新开始。
+
+- **SSO 提供者未显示在登录页面上**
+
+  检查连接器是否已在**设置** → **身份提供者**中正确配置。确保你的 IdP 中正确配置了重定向 URL。
+
+更多故障排查帮助请参阅[故障排查指南](/selfhosted/troubleshooting)。
+
+---
+
+## 联系我们
+
+如果你有任何问题，欢迎通过 [Slack](/slack-url) 或 [Discord](/discord-url) 联系我们。
+
+- NetBird 托管版本：[https://app.netbird.io](https://app.netbird.io)
+- 别忘了在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X](https://x.com/netbird) 上关注我们

@@ -1,0 +1,391 @@
+---
+title: "构建用于 macOS MDM 部署的纯 CLI .pkg"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 构建用于 macOS MDM 部署的纯 CLI .pkg
+
+当使用 MDM 解决方案（Jamf Pro、Kandji、Munki 等）在 macOS 设备机群中部署 NetBird 时，您可能需要一个无头、纯 CLI 的安装，而不带桌面 UI。来自 [pkgs.netbird.io](https://pkgs.netbird.io) 的官方 `.pkg` 捆绑了完整的 NetBird.app，其中包含菜单栏 UI。本指南展示如何构建一个自定义 `.pkg`，仅安装 `netbird` CLI 二进制文件并将其注册为 launchd 守护进程。
+
+这种方法适用于以下情况：
+
+* 您要部署到没有用户会话的无头服务器或 CI/CD 运行器
+* 您希望最小化受管端点上的占用空间
+* 您的 MDM 工作流需要 `.pkg` 产物（而非原始二进制文件或安装脚本）
+* 您需要精确控制整个机群中部署的版本
+
+## 前提条件
+
+* 一台可使用 `pkgbuild` 的 Mac（包含在 Xcode Command Line Tools 中）
+* 有权访问您的 MDM 解决方案，并具有上传安装包和创建部署策略的权限
+* 一个用于初始注册的 NetBird [安装密钥](/manage/peers/register-machines-using-setup-keys)（机群部署建议使用可重复使用的密钥）
+
+## 纯 CLI 安装的工作原理
+
+标准的 NetBird `.pkg` 安装程序将 `NetBird.app` 放入 `/Applications`，并将二进制文件符号链接到 `/usr/local/bin/netbird`。纯 CLI 安装完全跳过应用包，将 `netbird` 二进制文件直接放在 `/usr/local/bin/` 中。
+
+当您运行 `netbird service install` 时，它会在 `/Library/LaunchDaemons/netbird.plist` 创建一个 launchd 守护进程 plist。该服务以 root 身份运行，这是创建和管理 WireGuard 网络接口（`utun` 设备）所必需的。
+
+<Note>
+    NetBird 守护进程默认将其配置存储在 `/var/lib/netbird/`。对等节点一旦注册（通过 SSO 或安装密钥），配置会在重新安装后保留。后续软件包更新只需重启服务——无需重新注册。
+</Note>
+
+## 第 1 步：下载 CLI 二进制文件
+
+从 [NetBird GitHub 发布页](https://github.com/netbirdio/netbird/releases/latest)下载适当的 tarball。每个版本都发布特定体系结构和通用的 macOS 二进制文件：
+
+```bash
+# 设置您要部署的版本
+VERSION="0.36.5"
+
+# 通用二进制文件（推荐——适用于 Intel 和 Apple Silicon）：
+curl -L -o netbird.tar.gz \
+  "https://github.com/netbirdio/netbird/releases/download/v${VERSION}/netbird_${VERSION}_darwin_all.tar.gz"
+
+# 或特定体系结构：
+# Apple Silicon: netbird_${VERSION}_darwin_arm64.tar.gz
+# Intel: netbird_${VERSION}_darwin_amd64.tar.gz
+```
+
+解压二进制文件：
+
+```bash
+mkdir -p pkg-root/usr/local/bin
+tar xzf netbird.tar.gz -C pkg-root/usr/local/bin netbird
+chmod +x pkg-root/usr/local/bin/netbird
+```
+
+<Warning>
+    GitHub 发布中的 macOS 二进制 tarball **未经 Apple 代码签名或公证**。只有来自 [pkgs.netbird.io](https://pkgs.netbird.io) 的官方 `.pkg` 安装程序包含签名二进制文件。对于 MDM 部署，您应在打包前使用自己的 Developer ID Application 证书对二进制文件进行签名——说明请参阅[第 3 步](#step-3-build-the-pkg)。
+</Warning>
+
+## 第 2 步：创建安装脚本
+
+创建一个包含预安装和安装后脚本的 `scripts/` 目录。它们负责在升级前停止任何现有服务，并在升级后启动它。
+
+```bash
+mkdir -p scripts
+```
+
+### 预安装脚本
+
+预安装脚本停止任何正在运行的 NetBird 服务，以便干净地替换二进制文件：
+
+```bash
+cat > scripts/preinstall << 'PREINSTALL'
+#!/bin/sh
+
+LOG_FILE=/var/log/netbird/client_pre_install.log
+NETBIRD_BIN=/usr/local/bin/netbird
+
+mkdir -p /var/log/netbird/
+
+{
+    echo "=== NetBird CLI preinstall: $(date) ==="
+
+    # Check if netbird was installed with Homebrew
+    if command -v brew >/dev/null 2>&1; then
+        if brew list --formula 2>/dev/null | grep -q netbird; then
+            echo "NetBird was installed with Homebrew. Please use Homebrew to manage the package."
+            exit 1
+        fi
+    fi
+
+    # Stop the running service if it exists
+    if [ -f "$NETBIRD_BIN" ]; then
+        $NETBIRD_BIN service stop 2>/dev/null || true
+    fi
+
+    echo "Preinstall complete"
+    exit 0
+} >> "$LOG_FILE" 2>&1
+PREINSTALL
+
+chmod +x scripts/preinstall
+```
+
+### 安装后脚本
+
+安装后脚本安装 launchd 守护进程服务，并在首次安装时可选择使用安装密钥注册对等节点：
+
+```bash
+cat > scripts/postinstall << 'POSTINSTALL'
+#!/bin/sh
+
+LOG_FILE=/var/log/netbird/client_post_install.log
+NETBIRD_BIN=/usr/local/bin/netbird
+
+mkdir -p /var/log/netbird/
+
+{
+    echo "=== NetBird CLI postinstall: $(date) ==="
+
+    # Install and start the daemon service
+    $NETBIRD_BIN service install 2>/dev/null || true
+    $NETBIRD_BIN service start || {
+        echo "ERROR: Failed to start NetBird service"
+        exit 1
+    }
+
+    # Enroll the peer if not already configured.
+    # The config file exists once the peer has been enrolled at least once.
+    CONFIG_FILE="/var/lib/netbird/config.json"
+    if [ ! -f "$CONFIG_FILE" ]; then
+        echo "First install detected — enrolling with setup key"
+        # Replace YOUR_SETUP_KEY with your actual reusable setup key.
+        # For self-hosted deployments, add: --management-url https://your-management.example.com
+        $NETBIRD_BIN up --setup-key YOUR_SETUP_KEY
+    else
+        echo "Existing configuration found — skipping enrollment"
+    fi
+
+    echo "Postinstall complete"
+    exit 0
+} >> "$LOG_FILE" 2>&1
+POSTINSTALL
+
+chmod +x scripts/postinstall
+```
+
+<Warning>
+    将 `YOUR_SETUP_KEY` 替换为 NetBird 控制台中实际的[可重复使用安装密钥](/manage/peers/register-machines-using-setup-keys)。对于自托管部署，还需添加 `--management-url` 标志。请勿将安装密钥提交到版本控制——考虑通过 CI/CD 管道或 MDM 变量在构建时注入它们。
+</Warning>
+
+<Note>
+    在后续安装（更新）时，安装后脚本会检测到现有配置并跳过注册。它只重启服务以使新二进制文件生效。
+</Note>
+
+## 第 3 步：对二进制文件签名并构建 .pkg
+
+tarball 中的二进制文件未签名。对于 MDM 部署，您应对二进制文件（使用 `codesign`）和安装程序包（使用 `pkgbuild --sign`）都进行签名。这些是使用不同证书类型的独立签名步骤。
+
+### 对二进制文件签名
+
+在打包前使用您的 Developer ID Application 证书对二进制文件进行代码签名：
+
+```bash
+codesign --sign "Developer ID Application: Your Organization (TEAMID)" \
+  --options runtime \
+  --timestamp \
+  --force \
+  pkg-root/usr/local/bin/netbird
+```
+
+`--options runtime` 标志启用强化运行时（公证所需），`--timestamp` 嵌入来自 Apple 服务器的安全时间戳。
+
+### 构建 .pkg
+
+使用 `pkgbuild` 将签名的二进制文件和脚本组装成安装程序包：
+
+```bash
+pkgbuild \
+  --root pkg-root \
+  --scripts scripts \
+  --identifier com.your-org.netbird-cli \
+  --version "${VERSION}" \
+  --install-location / \
+  --sign "Developer ID Installer: Your Organization (TEAMID)" \
+  netbird-cli-${VERSION}.pkg
+```
+
+<Warning>
+    使用自定义软件包标识符（例如 `com.your-org.netbird-cli`），而不要使用 `io.netbird.client`。官方标识符被 NetBird 自动更新程序用于检测受管安装。如果您的 NetBird 控制台启用了自动更新，将其用于自定义软件包可能导致冲突。
+</Warning>
+
+<Note>
+    二进制文件签名使用 **Developer ID Application** 证书（`codesign`），而软件包签名使用 **Developer ID Installer** 证书（`pkgbuild --sign`）。这是不同的证书——完全签名的部署需要两者。详情请参阅 [Apple 文档](https://developer.apple.com/help/account/create-certificates/create-developer-id-certificates/)。
+</Note>
+
+### 可选：公证 .pkg
+
+为了完全兼容 Gatekeeper，请将签名的 `.pkg` 提交给 Apple 进行公证：
+
+```bash
+xcrun notarytool submit netbird-cli-${VERSION}.pkg \
+  --apple-id "your@email.com" \
+  --team-id "TEAMID" \
+  --password "app-specific-password" \
+  --wait
+
+# 将公证票据附加到软件包
+xcrun stapler staple netbird-cli-${VERSION}.pkg
+```
+
+## 第 4 步：通过 MDM 部署
+
+将 `.pkg` 上传到您的 MDM 解决方案并创建部署策略。具体步骤因平台而异：
+
+* **Jamf Pro**：在 `设置 > 计算机管理 > 安装包` 下上传软件包，然后创建具有适当触发器（注册、定期签入）的策略。详细说明请参阅[使用 Jamf Pro 部署 NetBird](/manage/peers/mdm-deployment/jamf-pro-netbird-integration)。
+* **Kandji**：创建带有 `Installer Package` 选项的自定义应用库项目。详细说明请参阅[使用 Kandji 部署 NetBird](/manage/peers/mdm-deployment/kandji-netbird-integration)。
+* **Munki**：使用 `munkiimport` 将 `.pkg` 导入您的 Munki 仓库并分配给适当的 manifest。
+* **Microsoft Intune**：作为 macOS LOB 应用上传。详细说明请参阅[使用 Intune 部署 NetBird](/manage/peers/mdm-deployment/intune-netbird-integration)。
+
+## 管理更新
+
+由于纯 CLI 安装没有 `io.netbird.client` 软件包收据，NetBird [自动更新](/manage/peers/auto-update)功能不适用于这些部署。您必须通过以下方式之一管理更新：
+
+### 通过 MDM 推送更新的 .pkg
+
+使用更新后的二进制文件构建新的 `.pkg`（重复步骤 1-3）并通过 MDM 部署。预安装脚本停止正在运行的服务，新二进制文件替换旧文件，安装后脚本重启服务。无需重新注册。
+
+### 将安装脚本与 UPDATE_NETBIRD 一起使用
+
+对于可以远程运行脚本的机器（通过 MDM 脚本执行或 SSH），使用安装脚本的更新模式：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | USE_BIN_INSTALL=true SKIP_UI_APP=true UPDATE_NETBIRD=true sh
+```
+
+这会下载最新的二进制文件，替换现有文件，并重启服务。
+
+## 卸载
+
+要移除纯 CLI 的 NetBird 安装：
+
+```bash
+sudo netbird down
+sudo netbird service stop
+sudo netbird service uninstall
+sudo rm /usr/local/bin/netbird
+sudo rm -rf /var/lib/netbird/
+sudo rm -rf /var/log/netbird/
+```
+
+您可以将其封装在 MDM 卸载脚本中，或作为移除软件包的预安装脚本。
+
+## 完整构建脚本
+
+为方便起见，这里提供一个自包含的脚本，用于构建纯 CLI `.pkg`。如果提供了签名身份，它会选择性地对二进制文件和软件包签名。将其保存为 `build-netbird-cli-pkg.sh`：
+
+```bash
+#!/bin/sh
+# Usage: ./build-netbird-cli-pkg.sh <VERSION> <SETUP_KEY> [MANAGEMENT_URL]
+#
+# Optional environment variables for signing:
+#   APP_SIGN_ID    - Developer ID Application identity (for binary signing)
+#   PKG_SIGN_ID    - Developer ID Installer identity (for package signing)
+#   APPLE_ID       - Apple ID email (for notarization)
+#   APPLE_TEAM_ID  - Apple Team ID (for notarization)
+#   APPLE_APP_PWD  - App-specific password (for notarization)
+#
+# Example (unsigned):
+#   ./build-netbird-cli-pkg.sh 0.36.5 A1B2C3D4-E5F6-7890-ABCD-EF1234567890
+#
+# Example (signed + notarized):
+#   APP_SIGN_ID="Developer ID Application: Acme Inc (TEAMID)" \
+#   PKG_SIGN_ID="Developer ID Installer: Acme Inc (TEAMID)" \
+#   APPLE_ID="dev@acme.com" APPLE_TEAM_ID="TEAMID" APPLE_APP_PWD="xxxx-xxxx-xxxx-xxxx" \
+#   ./build-netbird-cli-pkg.sh 0.36.5 A1B2C3D4-E5F6-7890-ABCD-EF1234567890
+
+set -e
+
+VERSION="${1:?Usage: $0 <VERSION> <SETUP_KEY> [MANAGEMENT_URL]}"
+SETUP_KEY="${2:?Usage: $0 <VERSION> <SETUP_KEY> [MANAGEMENT_URL]}"
+MANAGEMENT_URL="${3:-}"
+PKG_ID="com.your-org.netbird-cli"
+WORK_DIR=$(mktemp -d)
+
+echo "Building NetBird CLI .pkg v${VERSION}..."
+
+# Download and extract
+curl -fSL -o "${WORK_DIR}/netbird.tar.gz" \
+  "https://github.com/netbirdio/netbird/releases/download/v${VERSION}/netbird_${VERSION}_darwin_all.tar.gz"
+mkdir -p "${WORK_DIR}/root/usr/local/bin"
+tar xzf "${WORK_DIR}/netbird.tar.gz" -C "${WORK_DIR}/root/usr/local/bin" netbird
+chmod +x "${WORK_DIR}/root/usr/local/bin/netbird"
+
+# Sign the binary if a signing identity is provided
+if [ -n "${APP_SIGN_ID:-}" ]; then
+  echo "Signing binary with: ${APP_SIGN_ID}"
+  codesign --sign "${APP_SIGN_ID}" \
+    --options runtime \
+    --timestamp \
+    --force \
+    "${WORK_DIR}/root/usr/local/bin/netbird"
+else
+  echo "WARNING: No APP_SIGN_ID set — binary will be unsigned."
+  echo "Unsigned binaries trigger Gatekeeper warnings and may be blocked by MDM policies."
+fi
+
+# Build management URL flag
+MGMT_FLAG=""
+if [ -n "$MANAGEMENT_URL" ]; then
+  MGMT_FLAG="--management-url ${MANAGEMENT_URL}"
+fi
+
+# Create scripts
+mkdir -p "${WORK_DIR}/scripts"
+
+cat > "${WORK_DIR}/scripts/preinstall" << 'EOF'
+#!/bin/sh
+NETBIRD_BIN=/usr/local/bin/netbird
+mkdir -p /var/log/netbird/
+{
+    echo "=== NetBird CLI preinstall: $(date) ==="
+    if command -v brew >/dev/null 2>&1; then
+        if brew list --formula 2>/dev/null | grep -q netbird; then
+            echo "NetBird installed via Homebrew. Aborting."
+            exit 1
+        fi
+    fi
+    [ -f "$NETBIRD_BIN" ] && $NETBIRD_BIN service stop 2>/dev/null || true
+    echo "Preinstall complete"
+    exit 0
+} >> /var/log/netbird/client_pre_install.log 2>&1
+EOF
+
+cat > "${WORK_DIR}/scripts/postinstall" << EOF
+#!/bin/sh
+NETBIRD_BIN=/usr/local/bin/netbird
+mkdir -p /var/log/netbird/
+{
+    echo "=== NetBird CLI postinstall: \$(date) ==="
+    \$NETBIRD_BIN service install 2>/dev/null || true
+    \$NETBIRD_BIN service start || { echo "ERROR: Failed to start service"; exit 1; }
+    if [ ! -f "/var/lib/netbird/config.json" ]; then
+        echo "First install — enrolling with setup key"
+        \$NETBIRD_BIN up --setup-key ${SETUP_KEY} ${MGMT_FLAG}
+    else
+        echo "Existing config found — skipping enrollment"
+    fi
+    echo "Postinstall complete"
+    exit 0
+} >> /var/log/netbird/client_post_install.log 2>&1
+EOF
+
+chmod +x "${WORK_DIR}/scripts/preinstall" "${WORK_DIR}/scripts/postinstall"
+
+# Build the package
+PKG_SIGN_FLAGS=""
+if [ -n "${PKG_SIGN_ID:-}" ]; then
+  echo "Signing package with: ${PKG_SIGN_ID}"
+  PKG_SIGN_FLAGS="--sign ${PKG_SIGN_ID}"
+fi
+
+pkgbuild \
+  --root "${WORK_DIR}/root" \
+  --scripts "${WORK_DIR}/scripts" \
+  --identifier "${PKG_ID}" \
+  --version "${VERSION}" \
+  --install-location / \
+  ${PKG_SIGN_FLAGS} \
+  "netbird-cli-${VERSION}.pkg"
+
+# Notarize if credentials are provided
+if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PWD:-}" ]; then
+  echo "Submitting for notarization..."
+  xcrun notarytool submit "netbird-cli-${VERSION}.pkg" \
+    --apple-id "${APPLE_ID}" \
+    --team-id "${APPLE_TEAM_ID}" \
+    --password "${APPLE_APP_PWD}" \
+    --wait
+  xcrun stapler staple "netbird-cli-${VERSION}.pkg"
+  echo "Notarization complete."
+fi
+
+# Clean up
+rm -rf "${WORK_DIR}"
+
+echo "Built: netbird-cli-${VERSION}.pkg"
+echo "Upload this package to your MDM solution for deployment."
+```

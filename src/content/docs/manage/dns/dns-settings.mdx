@@ -1,0 +1,101 @@
+---
+title: "DNS 设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '控制对等节点组的 DNS 管理行为'
+
+# DNS 设置
+
+DNS 设置用于控制 NetBird 是否为特定的对等节点组管理 DNS 配置。当某些对等节点需要保留其现有的 DNS 配置时，这一功能非常有用。
+
+## DNS 管理模式
+
+NetBird 为每个对等节点支持两种 DNS 管理模式。
+
+### 托管模式（默认）
+
+NetBird 会配置系统的 DNS 设置。所有 DNS 查询都经由 NetBird 的本地解析器路由，并且配置的域名服务器会应用于该对等节点。
+
+### 非托管模式
+
+NetBird 不会修改系统 DNS 设置。对等节点使用其原有的 DNS 配置，所有配置的域名服务器和[自定义区域](/manage/dns/custom-zones)记录都会被忽略，包括分发给该对等节点所属组的区域。
+
+当对等节点存在冲突的 VPN 或 DNS 需求、公司策略要求特定的 DNS 设置，或者您正在排查 DNS 问题时，请使用非托管模式。
+
+<Note>
+即使处于非托管模式，对等节点仍然可以通过 NetBird 网络进行通信。DNS 管理只影响名称解析，不影响连通性。
+</Note>
+
+### 客户端侧 DNS 控制
+
+您还可以使用 `--disable-dns` 标志直接在对等节点上禁用 DNS 管理：
+
+```bash
+# Disable DNS management on this peer
+netbird up --disable-dns
+
+# Enable DNS management on this peer
+netbird up --disable-dns=false
+```
+
+<Note>
+`--disable-dns` 标志优先于服务端的 DNS 设置。即使管理服务为该对等节点所在的组配置了域名服务器或自定义区域记录，设置该标志后对等节点也会忽略它们。该标志在重连后依然生效：之后直接运行 `netbird up` 会继续保持 DNS 管理处于禁用状态，直到您运行 `netbird up --disable-dns=false`。
+</Note>
+
+## 配置 DNS 设置
+
+### 为某个组禁用 DNS 管理
+
+1. 前往**网络** → **DNS** → **DNS 设置**
+2. 点击组选择框并选择现有组，或者输入新组名并按回车以即时创建
+3. 点击**保存更改**
+
+<img src="/docs-static/img/manage/dns/netbird-dns-settings.png" alt="DNS 设置" className="imagewrapper-big"/>
+
+<Note>
+更改会在 10-30 秒内生效。处于禁用组中的对等节点将恢复为其原有的 DNS 设置。
+</Note>
+
+### 重新启用 DNS 管理
+
+1. 前往**网络** → **DNS** → **DNS 设置**
+2. 从禁用列表中移除该组
+3. 点击**保存更改**
+
+### 域控制器
+
+有关与域控制器一同运行 NetBird 的指引（包括为 DC 组禁用 DNS 管理），请参阅[内部 DNS 服务器](/manage/dns/internal-dns-servers#active-directory--domain-controllers)。
+
+---
+
+## API 配置
+
+您可以通过编程方式管理 DNS 设置：
+
+```bash
+# Get current settings
+curl -X GET https://api.netbird.io/api/dns/settings \
+  -H "Authorization: Token <TOKEN>"
+
+# Update settings
+curl -X PUT https://api.netbird.io/api/dns/settings \
+  -H "Authorization: Token <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "disabled_management_groups": [
+      "ch8i4ug6lnn4g9hqv7m0",
+      "ch8i4ug6lnn4g9hqv7m1"
+    ]
+  }'
+```
+
+更多详情请参阅完整的[API 参考](/api/resources/dns)。
+
+---
+
+## 下一步
+
+- **[内部 DNS 服务器](/manage/dns/internal-dns-servers)** — 配置域名服务器和内部 DNS
+- **[内部 DNS 服务器](/manage/dns/internal-dns-servers)** — 使用 AD、BIND 及其他内部 DNS
+- **[故障排查](/manage/dns/troubleshooting)** — 诊断 DNS 问题

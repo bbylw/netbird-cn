@@ -1,0 +1,52 @@
+---
+title: "为 Microsoft Entra ID 启用 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 为 Microsoft Entra ID 启用 NetBird
+
+本指南说明如何在你的 Microsoft Entra ID 租户中向 NetBird 企业应用程序授予租户范围的管理员同意。基于 API 的用户和组配置使用单独的应用注册，请参阅 [Entra ID (API) 设置指南](/manage/team/idp-sync/microsoft-entra-id-sync)。
+
+## 先决条件
+
+- 一个 Microsoft Entra ID 租户
+- 具有 **Cloud Application Administrator**、**Application Administrator**、**Privileged Role Administrator** 或 **Global Administrator** 角色的账户
+
+<Note>
+    所需角色取决于请求的权限。**Cloud Application Administrator** 和 **Application Administrator** 可以同意委托权限，包括 Microsoft Graph 委托权限。如果应用程序请求 Microsoft Graph **应用程序权限**，请使用 **Privileged Role Administrator** 或 **Global Administrator** 执行同意步骤。请查看请求的权限以及 Microsoft 的[管理员同意要求](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent#prerequisites)。
+</Note>
+
+## 第 1 步：找到 NetBird 企业应用程序
+
+1. 登录 [Microsoft Entra 管理中心](https://entra.microsoft.com)
+2. 导航到 **Entra ID** → **Enterprise apps** → **All applications**
+3. 搜索应用程序 ID 为 `7a7538de-b7ed-4e49-befe-edbe74d5e0a1` 的应用程序
+4. 从结果中选择 **NetBird** 应用程序
+
+你也可以通过 [Azure 门户](https://portal.azure.com) 中的
+**Microsoft Entra ID** → **Enterprise applications** 访问同一页面。
+
+<p>
+    <img src="/docs-static/img/manage/team/entra-id-app-enablement/enterprise-applications.png" alt="在企业应用程序中找到 NetBird" className="imagewrapper-big"/>
+</p>
+
+## 第 2 步：授予管理员同意
+
+1. 在 NetBird 应用程序概览中，选择 **Security** 下的 **Permissions**（权限）
+2. 仔细查看请求的权限，然后点击 **Grant admin consent for `<your tenant name>`**（为 `<your tenant name>` 授予管理员同意）
+3. 确认同意提示
+
+<p>
+    <img src="/docs-static/img/manage/team/entra-id-app-enablement/grant-admin-consent.png" alt="为 NetBird 授予管理员同意" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    授予管理员同意允许 NetBird 访问你的组织所需的目录数据。这是一次性设置步骤。
+</Note>
+
+## 后续步骤
+
+要配置用户和组配置，请按照你的集成对应的指南操作：
+
+- [通过 API 配置用户和组](/manage/team/idp-sync/microsoft-entra-id-sync)
+- [通过 SCIM 配置用户和组](/manage/team/idp-sync/microsoft-entra-id-scim-sync)

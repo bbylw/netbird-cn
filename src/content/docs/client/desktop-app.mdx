@@ -1,0 +1,126 @@
+---
+title: "NetBird 桌面应用"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = "重新设计的 NetBird 桌面应用概览：默认视图与高级视图、对等节点详情、重新组织的设置页面、MDM 驱动的界面、无中断的会话续期以及本地化。"
+
+# NetBird 桌面应用
+
+从 NetBird v0.75.0 开始，桌面应用使用基于 [Wails](https://wails.io/) 的 webview 和 React 前端。管理服务与线路协议未变，但界面和守护进程需要一起更新。如果两者版本不匹配，应用会显示更新提示。
+
+## 首次启动
+
+首次启动时，欢迎对话框会指引你找到 Windows 或 Linux 系统托盘、或 macOS 菜单栏中的 NetBird 图标。选择连接到 **NetBird 云版** 还是 **自托管** 部署。对于自托管部署，请在连接前输入其管理 URL。
+
+在主窗口或托盘菜单中点击 **连接**。NetBird 会打开浏览器以对该设备进行身份验证。授权完成后，桌面应用会建立连接并显示设备的 NetBird IP 地址。
+
+## 默认视图与高级视图
+
+主窗口以紧凑的 **默认** 视图打开，显示核心信息：当前配置文件、连接状态、主机名、覆盖网络 IP 和当前出口节点。
+
+<p>
+    <img src="/docs-static/img/client/desktop-app/default-view.png" alt="NetBird 桌面应用默认视图" className="imagewrapper"/>
+</p>
+
+切换到 **高级** 视图后，窗口会展开，右侧显示对等节点和资源浏览器。**对等节点** 选项卡列出你网络中的对等节点。
+
+<p>
+    <img src="/docs-static/img/client/desktop-app/peers-view.png" alt="显示对等节点选项卡的高级视图" className="imagewrapper"/>
+</p>
+
+**资源** 选项卡列出你可用的网络资源。你可以搜索资源、仅显示活动或重叠的条目、切换单个资源，或一次性启用和禁用所有资源。
+
+<p>
+    <img src="/docs-static/img/client/desktop-app/resources-view.png" alt="显示资源选项卡的高级视图" className="imagewrapper"/>
+</p>
+
+## 对等节点详情
+
+点击某个对等节点会打开详情面板，显示你原本需要从 CLI 查询的信息：地址、状态、路由、连接详情和所属组。
+
+## 响应式界面
+
+由 NetBird 守护进程或 CLI 所做的更改会立即反映在应用中。在 CLI 中连接或断开连接，开关会自行翻转。切换配置文件时，窗口会同步更新。无需刷新或重启应用。
+
+## 系统托盘
+
+托盘图标旁有一个彩色状态点，无需打开应用即可了解网络状态：
+
+* **绿色** 表示已连接。
+* **黄色** 表示需要登录。
+* **灰色** 表示已断开连接。
+
+<p>
+    <img src="/docs-static/img/client/desktop-app/tray-status.png" alt="NetBird 系统托盘状态指示器" className="imagewrapper"/>
+</p>
+
+托盘菜单还提供配置文件切换、会话续期入口、出口节点选择、设置、帮助与支持，以及 **退出 NetBird**。关闭主窗口只会将其隐藏，守护进程和网络连接会继续运行。选择 **退出 NetBird** 会在桌面应用退出前断开守护进程连接，除非在 **设置 → 常规** 中启用了 **退出后保持连接**（需要客户端 v0.76.2 或更高版本）。该设置默认关闭；启用后，退出后连接会继续保持，直到你手动断开。
+
+## 出口节点
+
+紧凑视图会显示当前出口节点。在主窗口或托盘菜单中打开出口节点选择器，可选择其他可用出口节点，或取消选择以恢复直连。
+
+## 设置
+
+设置页面采用标签页布局，按选项所控制的功能分组。你看到的标签页取决于你的角色以及当前生效的任何 [MDM 策略](#mdm-driven-ui)。完整列表如下：
+
+* **常规**：日常开关，包括启动时连接、登录时启动 NetBird UI、退出后保持连接、通知和显示语言。
+* **网络**：连接、DNS、路由和 IPv6 设置。
+* **安全**：入站流量、LAN 访问和抗量子加密设置。
+* **配置文件**：管理应用所知晓的账户。参见 [配置文件](/client/profiles)。
+* **SSH**：原生 SSH 服务器及其可选功能。其中一些
+  需要特权：请参阅下方说明。
+* **VNC**：内置的 VNC 服务器及其连接批准提示。这些
+  也需要特权：请参阅下方说明。参见 [VNC 访问](/manage/peers/vnc)。
+* **高级**：日志级别和自定义配置选项。
+* **故障排查**：[捕获调试包](#capturing-a-debug-bundle)。
+* **关于**：版本信息、有用链接以及应用更新。
+
+<p>
+    <img src="/docs-static/img/client/desktop-app/settings-language.png" alt="设置页面，显示常规选项卡和显示语言选择器" className="imagewrapper"/>
+</p>
+
+<Note>
+  决定谁可以在这台机器上获得 shell 的更改——**启用 SSH 服务器**、**启用 root 登录** 以及关闭 SSH 身份验证——只能由特权调用者进行，因为后台服务在 Linux 和 macOS 上以 root 运行、在 Windows 上以 LocalSystem 运行，而应用则以你的身份运行。应用将这些开关显示为不可用，并在旁边给出等效命令：在 Linux 和 macOS 上用 `sudo` 运行，在 Windows 上从提权提示符运行。没有这些权限时，必须由管理员运行，或通过 [MDM](#mdm-driven-ui) 策略设置，客户端会自行应用：`allowServerSSH` 对应 SSH 服务器，`enableSSHRoot` 对应 root 登录，`disableSSHAuth` 对应 SSH 身份验证。已处于安全状态的开关仍可操作：关闭 SSH 服务器、关闭 root 登录以及重新启用 SSH 身份验证始终不需要特权。
+
+  **启用 VNC 服务器** 和关闭 **要求连接批准** 的工作方式相同，原因也相同：VNC 服务器会附加到控制台会话，而共享机器上的控制台会话属于其他人，批准提示是那个人对连接唯一的发言权。这些也可以通过 [MDM](#mdm-driven-ui) 用 `allowServerVNC` 和 `disableVNCApproval` 设置。关闭服务器或重新开启提示不需要特权。
+</Note>
+
+**启动时连接** 控制后台服务启动时是否重新连接。**登录时启动 NetBird UI** 仅控制当你登录操作系统时是否打开图形界面。在全新桌面安装中，登录时启动默认启用一次。升级会保留用户现有的偏好。管理员可以通过 [`disableAutostart`](/client/mdm-integration#disableAutostart) 管理此行为。
+
+## MDM 驱动的界面
+
+如果你通过 MDM 部署 NetBird，应用会读取设备上生效的策略并自行调整，使用户只能看到他们被允许使用的选项。关于通过 MDM 提供商部署 NetBird，参见 [MDM 部署指南](/manage/peers/mdm-deployment/intune-netbird-integration)。
+
+* **隐藏整个视图**：`disableAdvancedView` 会隐藏主窗口的高级视图，使受管用户只能看到紧凑视图。
+* **管控特定功能**：诸如 `allowServerSSH` 之类的键控制应用中的相应开关是否可用。
+* **后台刷新**：当窗口变为可见或连接状态改变时会重新读取限制，因此 MDM 下发的策略更新无需重启即可生效。
+
+<Note>
+    配置文件管理也可以被锁定。参见 [禁用配置文件功能](/client/profiles#disabling-profiles-feature) 了解 `--disable-profiles` 和 `--disable-update-settings` 选项。
+</Note>
+
+## 会话过期与续期
+
+当会话即将过期时，应用会显示一个带有倒计时的对话框，并提供两个明确操作：续期或登出。操作系统通知会提前触发，且会话截止时间在重新连接后仍然可见。
+
+<p>
+    <img src="/docs-static/img/client/desktop-app/session-expiration.png" alt="带有倒计时以及续期或登出操作的会话过期对话框" className="imagewrapper"/>
+</p>
+
+续期流程遵循一条原则：重新身份验证永远不会关闭活动连接。**续期会话** 会在你现有连接保持的情况下运行浏览器登录流程。你的隧道、SSH 会话和远程桌面会话在续期期间会继续运行。只有底层的会话票据发生变化。
+
+## 本地化
+
+你可以在 **设置 → 常规** 的 **显示语言** 选择器中切换语言，更改会立即生效。桌面应用支持英语、法语、加利西亚语、德语、希伯来语、匈牙利语、意大利语、日语、葡萄牙语、俄语、简体中文、西班牙语和乌克兰语。
+
+翻译是 [Crowdin](https://crowdin.com/project/netbird) 上的社区协作成果。如果你的语言缺失或某个短语翻译有误，请加入项目并在那里翻译。Crowdin 会将完成的翻译同步到 NetBird 仓库，因此请勿提交直接修改翻译文件的拉取请求。
+
+## 捕获调试包
+
+**故障排查** 选项卡可以捕获调试包，一步收集守护进程和界面日志。你可以收集 1–30 分钟的新跟踪日志、切换连接、包含数据包捕获和系统信息、对敏感数据进行匿名处理，然后将结果上传到 NetBird 或保存在本地。完整流程参见 [客户端故障排查](/help/troubleshooting-client#debug-bundle-uploads-with-gui)。
+
+<p>
+    <img src="/docs-static/img/help/troubleshooting-client/ui-bundle-local-success.png" alt="在 NetBird 桌面应用中保存到本地的已完成调试包" className="imagewrapper"/>
+</p>

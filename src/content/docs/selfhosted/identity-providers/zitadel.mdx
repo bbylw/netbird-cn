@@ -1,0 +1,259 @@
+---
+title: "Zitadel 与 NetBird 自托管"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Zitadel 与 NetBird 自托管
+
+[Zitadel](https://zitadel.com) 是一个专为云原生环境设计的开源身份基础设施平台。它提供多租户、可定制品牌、无密码身份验证，并支持 OpenID Connect、OAuth2、SAML2 和 LDAP 等协议。
+
+<Note>
+Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，可以继续将其作为独立身份提供者使用，或迁移到嵌入式身份提供者，并在 NetBird 管理控制台中直接将 Zitadel 添加为外部身份提供者。
+</Note>
+
+## 管理设置（推荐）
+
+直接在 NetBird 管理控制台中将 Zitadel 添加为外部身份提供者。对于新部署或从之前的快速启动迁移而言，这是最简单的方式。
+
+### 前提条件
+
+- 已启用嵌入式身份提供者的 NetBird 自托管部署
+- Zitadel 实例（云版或自托管）
+
+### 第 1 步：在 Zitadel 中创建项目
+
+1. 登录你的 Zitadel 控制台
+2. 如果你还没有项目，点击 **New Project**（或导航到现有项目）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/01_create-project-zitadel.png" alt="创建项目" className="imagewrapper-big"/>
+</p>
+
+3. 填写项目详情：
+   - **Name**：`NetBird`（或你偏好的名称）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/02_name-project-zitadel.png" alt="项目命名" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Create**
+
+### 第 2 步：在 Zitadel 中创建应用
+
+1. 确保你处于自己的项目中（如有需要，从项目下拉列表中选择）
+2. 在**应用**部分点击 **New**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/03_new-app-zitadel.png" alt="新建应用" className="imagewrapper-big"/>
+</p>
+
+3. 填写：
+   - **Name**：`NetBird`
+   - **Type**：`Web`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/04_app-new-type-web-zitadel.png" alt="应用类型 Web" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Continue**
+5. 配置身份验证：
+   - **Authentication Method**：`Code`（非 PKCE）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/05_app-select-code-zitadel.png" alt="选择 Code 身份验证" className="imagewrapper-big"/>
+</p>
+
+6. **暂时不要点击 Create**——你将在第 4 步添加重定向 URI
+
+### 第 3 步：从 NetBird 获取重定向 URL
+
+1. 打开新的选项卡或窗口，登录你的 NetBird 控制台
+2. 导航到**设置** → **身份提供者**
+3. 点击 **Add Identity Provider**
+4. 填写以下字段（**Client ID 和 Secret** 暂时可以留空）：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | Zitadel |
+| 名称 | Zitadel（或你偏好的显示名称） |
+| Issuer URL | 你的 Zitadel URL（例如 `https://your-instance.zitadel.cloud`） |
+| Client ID | 暂时留空 |
+| Client Secret | 暂时留空 |
+
+5. NetBird 将显示一个**重定向 URL**——**复制此 URL**（但先不要点击 **Save**）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/06_copy-callback-url-netbird-zitadel.png" alt="从 NetBird 复制回调 URL" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：在 Zitadel 中完成应用配置
+
+1. 返回 Zitadel 控制台选项卡
+2. 在重定向 URI 字段中，粘贴你从 NetBird 复制的重定向 URL
+   - *（可选）* 在**注销后 URI** 字段中，添加 `https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird 控制台域名），以便注销后干净地重定向回 NetBird
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/07_add_redirect-uri-zitadel.png" alt="添加重定向 URI" className="imagewrapper-big"/>
+</p>
+
+3. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/08_click-create-app-zitadel.png" alt="点击创建应用" className="imagewrapper-big"/>
+</p>
+
+4. 现在你将看到 Client ID 和 Secret。
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/09_copy-client-id-zitadel.png" alt="复制客户端 ID" className="imagewrapper-big"/>
+</p>
+
+### 第 5 步：完成 NetBird 设置
+
+1. 返回 NetBird 选项卡
+2. 在身份提供者表单中，粘贴你在第 4 步中看到的 **Client ID 和 Secret**
+3. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/10_fill-netbird-config-zitadel.png" alt="填写 NetBird 配置" className="imagewrapper-big"/>
+</p>
+
+### 第 6 步：在 Zitadel 中配置令牌设置
+
+1. 返回 Zitadel 控制台选项卡
+2. 导航到你的 NetBird 应用 → **Token Settings**
+3. 启用：
+   - **在 ID 令牌中包含用户资料信息**
+   - **ID 令牌中的用户角色**（如果需要组映射）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/11_token-settings-zitadel.png" alt="令牌设置" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Save**
+
+### 第 7 步：测试连接
+
+1. 退出 NetBird 控制台登录
+2. 在登录页面上，你应该会看到一个“Zitadel”按钮
+3. 点击它并使用你的 Zitadel 凭据进行身份验证
+4. 你应该会被重定向回 NetBird 并登录
+
+### 配置 JWT 'groups' 声明
+
+Zitadel 使用**角色**而非组。默认情况下，Zitadel 的角色声明使用嵌套的 JSON 对象格式，而 NetBird 需要的是平面的字符串数组。你需要创建一个 Zitadel Action 来将角色转换为 `groups` 声明。
+
+#### 第 1 步：创建 groups Action
+
+1. 在 Zitadel 控制台中，进入 **Actions**
+2. 点击 **New**
+3. 填写：
+   - **Name**：`groupsClaim`
+4. 添加以下脚本：
+
+```javascript
+function groupsClaim(ctx, api) {
+  if (ctx.v1.user.grants == undefined || ctx.v1.user.grants.count == 0) {
+    return;
+  }
+  let groups = [];
+  ctx.v1.user.grants.grants.forEach(claim => {
+    claim.roles.forEach(role => {
+      groups.push(role);
+    });
+  });
+  api.v1.claims.setClaim('groups', groups);
+}
+```
+
+5. 点击 **Add**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_create-action.png" alt="创建 Action" className="imagewrapper-big"/>
+</p>
+
+#### 第 2 步：配置 Action 触发器
+
+1. 进入 **Actions** → **Flows**
+2. 选择 **Complement Token**
+3. 为 `groupsClaim` Action 添加触发器：
+   - **Pre Userinfo creation**
+   - **Pre access token creation**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_add-trigger.png" alt="添加触发器" className="imagewrapper-big"/>
+</p>
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/jwt_triggers.png" alt="添加触发器" className="imagewrapper-big"/>
+</p>
+
+#### 第 3 步：为用户分配角色
+
+1. 进入 Zitadel 中的**项目**
+2. 导航到 **Roles** 并创建角色（例如 `admin`、`developer`）
+3. 进入 **Authorizations** 并为用户分配角色
+
+#### 第 4 步：在 NetBird 中启用 JWT 组同步
+
+1. 在 NetBird 控制台中，进入**设置** → **组**
+2. 启用 **JWT group sync**
+3. 将 **JWT claim** 设置为 `groups`
+4. 可选：配置 **JWT allow groups** 以限制访问
+
+<Note>
+该 Action 会将 Zitadel 的角色结构转换为平面数组。如果你需要包含项目上下文，请修改脚本，使用 `groups.push(role + ':' + claim.projectId)`。
+</Note>
+
+---
+
+## 独立设置（高级）
+
+使用 Zitadel 作为你的主要身份提供者，以替代 NetBird 的嵌入式身份提供者。此选项让你完全掌控身份验证和用户管理，推荐给经验丰富的 Zitadel 管理员，因为它还需要额外的设置和持续维护。
+
+对于大多数部署，[嵌入式身份提供者](/selfhosted/identity-providers/local)是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。如果采用此方案，请返回上方的[管理设置（推荐）](#management-setup-recommended)一节。
+
+有关独立设置的详细说明，请参阅 [Zitadel SSO 与 NetBird 自托管（高级）](/selfhosted/identity-providers/advanced/zitadel)文档。
+
+<Note>
+如果你不想自托管，Zitadel 在 [zitadel.com](https://zitadel.com/) 提供托管云选项。
+</Note>
+
+---
+
+## 从 Zitadel 快速启动迁移
+
+如果你使用之前带 Zitadel 的快速启动脚本部署了 NetBird：
+
+**方案 A — 继续单独使用 Zitadel**：沿用你现有的设置，无需更改。
+
+**方案 B — 直接在 NetBird 管理控制台中将 Zitadel 添加为外部身份提供者**：
+1. 部署带嵌入式身份提供者的 NetBird 新版本
+2. 在 NetBird 管理控制台中直接将你现有的 Zitadel 添加为外部身份提供者（按照上述管理设置操作）
+3. 用户可以继续使用 Zitadel 登录
+4. 可选：创建本地用户账户作为后备
+
+**方案 C — 完全迁移到嵌入式身份提供者**：
+1. 从 Zitadel 导出用户列表
+2. 部署带嵌入式身份提供者的 NetBird 新版本
+3. 在 NetBird 控制台中重新创建用户
+4. 在准备就绪后停用 Zitadel
+
+---
+
+## 故障排查
+
+### “Invalid redirect URI”错误
+
+- 验证重定向 URI 与所配置的内容完全一致
+- 检查是否存在尾部斜杠
+- 确保应用类型正确（控制台使用 User Agent）
+
+---
+
+## 相关资源
+
+- [Zitadel 文档](https://zitadel.com/docs)
+- [Zitadel GitHub](https://github.com/zitadel/zitadel)
+- [嵌入式身份提供者概览](/selfhosted/identity-providers/local)
+- [迁移指南](/selfhosted/identity-providers#migration-guide)

@@ -1,0 +1,341 @@
+---
+title: "将 AI 客户端连接到 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '将 NetBird MCP 服务器添加到 Claude Code、Claude Desktop、Codex、Cursor、VS Code、Gemini CLI 或任何其他 MCP 客户端，通过 OAuth 或个人访问令牌登录，并修复常见的连接错误。'
+
+# 将 AI 客户端连接到 NetBird
+
+本页介绍如何将 [NetBird MCP 服务器](/manage/mcp-server)添加到您的 MCP 客户端。大多数客户端只需要服务器 URL：它们会在首次连接时通过浏览器为您完成登录。
+
+## 开始之前
+
+您需要部署环境的 MCP 服务器 URL：
+
+| 部署方式 | MCP 服务器 URL |
+|---|---|
+| NetBird 云版 | `https://api.netbird.io/api/mcp` |
+| 自托管 | `https://netbird.example.com/api/mcp` |
+
+本页示例使用 NetBird 云版的 URL。在自托管部署中，请将 `api.netbird.io` 替换为您的控制台用于管理 API 的主机，通常是您的 NetBird 域名。您的管理员必须先[启用 MCP 服务器](/selfhosted/maintenance/mcp-server)。
+
+然后选择客户端的登录方式：
+
+- **OAuth（推荐）。** 只需添加 URL。客户端会在您的浏览器中打开 NetBird 同意页面，您可以在其中选择只读或读写访问权限，然后用平常的 NetBird 登录凭据登录。您无需接触令牌。登录有效期为 30 天。
+- **个人访问令牌。** 适用于没有浏览器登录功能的客户端、脚本和服务用户。[创建令牌](/manage/public-api#creating-an-access-token)，并在 `Authorization` 头中以 `Token nbp_...` 的形式发送。NetBird 也接受 `Bearer nbp_...`。令牌始终携带其用户的完整权限。拥有 `User`、`Agent Network Admin` 或 `Usage Viewer` 角色的用户无法创建令牌，因此他们使用 OAuth 连接。
+
+<Note>
+    在自托管部署中，管理员完成配置后 OAuth 登录才可用。如果您的客户端报告服务器不支持 OAuth，或登录失败，请使用个人访问令牌，并请管理员检查 [OAuth 设置](/selfhosted/maintenance/mcp-server#set-up-sign-in)。
+</Note>
+
+请勿将令牌写入会提交的文件中。下面的示例在客户端支持的情况下从环境变量读取令牌。在 shell 命令中请给 URL 加引号，以免[租户 URL](#connect-to-an-msp-tenant)中的 `?` 被当作通配符。
+
+## Claude Code
+
+<CodeGroup>
+```bash {{ title: 'OAuth' }}
+claude mcp add --transport http netbird "https://api.netbird.io/api/mcp"
+```
+
+```bash {{ title: '个人访问令牌' }}
+claude mcp add --transport http netbird "https://api.netbird.io/api/mcp" \
+  --header "Authorization: Token nbp_..."
+```
+</CodeGroup>
+
+Claude Code 不会自行启动 OAuth 登录。添加服务器后，请用以下两种方式之一登录：
+
+- 在 Claude Code 会话中运行 `/mcp`，选择 `netbird` 并选择进行身份验证。浏览器会打开 NetBird 同意页面。
+- 在 shell 中运行 `claude mcp login netbird`。
+
+要退出登录，请运行 `claude mcp logout netbird`，或在 `/mcp` 中清除身份验证。请在 `claude mcp remove netbird` 之前运行 `claude mcp logout netbird`：仅移除服务器会删除您计算机上的令牌，但不会结束 NetBird 端的会话。
+
+个人访问令牌示例会按原样将令牌以明文形式保存在 Claude Code 配置中。要避免写入该文件，请如下所示在 `.mcp.json` 中从环境变量读取。
+
+默认情况下，`claude mcp add` 只为当前项目添加服务器。添加 `--scope user` 可在所有项目中使用，或添加 `--scope project` 将其写入项目中的 `.mcp.json`，以便与团队共享。在共享的 `.mcp.json` 中，请从环境变量读取令牌：
+
+```json {{ title: '.mcp.json' }}
+{
+  "mcpServers": {
+    "netbird": {
+      "type": "http",
+      "url": "https://api.netbird.io/api/mcp",
+      "headers": { "Authorization": "Token ${NETBIRD_TOKEN}" }
+    }
+  }
+}
+```
+
+省略 `headers` 即可改用 OAuth 登录。要通过 OAuth 以只读方式连接，请将 `headers` 替换为 `"oauth": { "scopes": "mcp:read" }`：这样同意页面只授予读取权限。非交互式运行（例如 `claude -p`）无法打开浏览器登录。请先从交互式会话登录。
+
+## Claude Desktop 和 claude.ai
+
+Claude Desktop 和 claude.ai 通过自定义连接器添加远程 MCP 服务器：
+
+1. 在 Claude 中，前往**自定义** → **连接器**，添加自定义连接器。
+2. 输入 `NetBird` 作为名称，并填写 MCP 服务器 URL。OAuth 客户端 ID 留空：NetBird 会自动注册 Claude。
+3. 点击连接器上的**连接**，通过 NetBird 同意页面登录。
+
+在 Claude 组织中，所有者可以在组织的连接器设置中为所有人添加该连接器，然后每位成员点击**连接**以各自身份登录。请使用 OAuth 配合这些客户端，使每位成员都以其自己的 NetBird 角色操作。
+
+<Note>
+    Claude Desktop 和 claude.ai 是从 Anthropic 的云端而非您的计算机访问 MCP 服务器。自托管管理服务必须能从互联网访问，这些客户端才能连接。运行在您计算机上的客户端（例如 Claude Code）只需要您的计算机能够访问它。
+</Note>
+
+## Codex
+
+<CodeGroup>
+```bash {{ title: 'OAuth' }}
+codex mcp add netbird --url "https://api.netbird.io/api/mcp"
+```
+
+```bash {{ title: '个人访问令牌' }}
+codex mcp add netbird --url "https://api.netbird.io/api/mcp" \
+  --bearer-token-env-var NETBIRD_TOKEN
+```
+</CodeGroup>
+
+使用 OAuth 时，`codex mcp add` 会检测到 NetBird 支持 OAuth，并在您的浏览器中打开登录。之后要再次登录，请运行 `codex mcp login netbird`。要以只读方式连接，请运行 `codex mcp login netbird --scopes mcp:read`：同意页面随后只授予读取权限。`codex mcp logout netbird` 会删除您计算机上的令牌，但不会结束 NetBird 端的会话。
+
+使用个人访问令牌时，Codex 从 `NETBIRD_TOKEN` 环境变量读取令牌，该变量必须在 Codex 运行的任何地方都已设置。请通过密钥管理器或 shell 配置文件设置它。在提示符处输入 `export NETBIRD_TOKEN=nbp_...` 会把令牌留在 shell 历史记录中。
+
+`codex mcp add` 会将服务器写入 `~/.codex/config.toml`。您也可以直接编辑该文件：
+
+<CodeGroup>
+```toml {{ title: 'OAuth' }}
+[mcp_servers.netbird]
+url = "https://api.netbird.io/api/mcp"
+```
+
+```toml {{ title: '个人访问令牌' }}
+[mcp_servers.netbird]
+url = "https://api.netbird.io/api/mcp"
+bearer_token_env_var = "NETBIRD_TOKEN"
+```
+</CodeGroup>
+
+Codex 以 `Authorization: Bearer nbp_...` 的形式发送令牌，NetBird 接受该格式。请务必传入 `--url`：不传时，Codex 会把参数当作要运行的本地命令。
+
+## Cursor
+
+将服务器添加到 `~/.cursor/mcp.json` 以用于所有项目，或添加到项目中的 `.cursor/mcp.json`：
+
+<CodeGroup>
+```json {{ title: 'OAuth' }}
+{
+  "mcpServers": {
+    "netbird": {
+      "url": "https://api.netbird.io/api/mcp"
+    }
+  }
+}
+```
+
+```json {{ title: '个人访问令牌' }}
+{
+  "mcpServers": {
+    "netbird": {
+      "url": "https://api.netbird.io/api/mcp",
+      "headers": { "Authorization": "Token ${env:NETBIRD_TOKEN}" }
+    }
+  }
+}
+```
+</CodeGroup>
+
+使用 OAuth 时，请在 Cursor 的 MCP 设置中完成它为 `netbird` 服务器提供的登录。如果登录因 `invalid_redirect_uri` 失败，或 NetBird 页面提示 `The redirect address does not match the one this application registered.`，说明您的 Cursor 版本通过 `cursor://` 地址登录，而 NetBird 不接受该地址。请改用个人访问令牌。
+
+Cursor 从自身环境读取 `${env:NETBIRD_TOKEN}`，因此当您从桌面启动器启动 Cursor 时，必须在启动器可见的位置设置该变量。
+
+## VS Code
+
+在使用 GitHub Copilot 的 VS Code 中：
+
+1. 从命令面板运行 **MCP: Add Server**。
+2. 选择 **HTTP (HTTP or Server-Sent Events)** 并输入 MCP 服务器 URL。
+3. 输入 `netbird` 作为服务器 ID，并选择保存位置。
+
+服务器首次启动时，VS Code 会通过 NetBird 同意页面为您完成登录。要从终端添加服务器，请运行：
+
+```bash
+code --add-mcp '{"name":"netbird","type":"http","url":"https://api.netbird.io/api/mcp"}'
+```
+
+要使用个人访问令牌，请添加请求头。在工作区 `.mcp.json` 文件中，从环境变量读取令牌。在 `.vscode/mcp.json` 中（VS Code 仍会读取该文件，但在引导流程中标记为已弃用），VS Code 可以提示输入令牌并安全存储：
+
+<CodeGroup>
+```json {{ title: '.mcp.json' }}
+{
+  "mcpServers": {
+    "netbird": {
+      "type": "http",
+      "url": "https://api.netbird.io/api/mcp",
+      "headers": { "Authorization": "Token ${NETBIRD_TOKEN}" }
+    }
+  }
+}
+```
+
+```json {{ title: '.vscode/mcp.json' }}
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "netbird-token",
+      "description": "NetBird personal access token",
+      "password": true
+    }
+  ],
+  "servers": {
+    "netbird": {
+      "type": "http",
+      "url": "https://api.netbird.io/api/mcp",
+      "headers": { "Authorization": "Token ${input:netbird-token}" }
+    }
+  }
+}
+```
+</CodeGroup>
+
+需要提示输入的服务器在 Copilot harness 会话中不可用。请在其中使用 OAuth 或环境变量。
+
+## Gemini CLI
+
+<CodeGroup>
+```bash {{ title: 'OAuth' }}
+gemini mcp add --scope user --transport http netbird "https://api.netbird.io/api/mcp"
+```
+
+```bash {{ title: '个人访问令牌' }}
+gemini mcp add --scope user --transport http \
+  --header 'Authorization: Token ${NETBIRD_TOKEN}' netbird "https://api.netbird.io/api/mcp"
+```
+</CodeGroup>
+
+Gemini CLI 在连接时启动登录。运行 `/mcp auth netbird` 可再次登录。令牌示例中的单引号使 `${NETBIRD_TOKEN}` 原样保存在设置文件中，Gemini CLI 在加载时读取该变量。
+
+要以只读方式连接，请在 `~/.gemini/settings.json` 的 `netbird` 条目中添加 `oauth` 块，然后运行 `/mcp auth netbird`：
+
+```json {{ title: '~/.gemini/settings.json，位于 netbird 条目内' }}
+"oauth": {
+  "enabled": true,
+  "scopes": ["mcp:read"]
+}
+```
+
+Gemini CLI 拒绝私有地址上的 OAuth 端点。如果自托管管理服务器的地址是私有地址，请在同一 `oauth` 块中添加 `"allowPrivateNetwork": true`。
+
+## 其他 MCP 客户端
+
+任何支持流式 HTTP 传输的 MCP 客户端都可以连接。大多数客户端接受如下配置：
+
+```json
+{
+  "mcpServers": {
+    "netbird": {
+      "type": "http",
+      "url": "https://api.netbird.io/api/mcp"
+    }
+  }
+}
+```
+
+使用 OAuth 时，客户端会从服务器的 `401` 响应中发现登录方式并自行注册，因此不需要客户端 ID。客户端必须在一个 `https` 地址上接收登录回调，或者在您自己计算机上的一个 `http` 地址上接收，例如 `http://localhost:<port>/callback`。只提供自定义 scheme（例如 `myapp://callback`）的客户端无法对 NetBird 使用 OAuth：请改用 `Authorization` 头中的个人访问令牌。
+
+该服务器不支持较旧的带服务器发送事件（SSE）的 HTTP 传输。当客户端询问时，请选择流式 HTTP。
+
+## 连接到 MSP 租户
+
+在 NetBird 云版上，MSP 用户可以通过在 URL 中添加租户 ID 来管理租户：
+
+```text
+https://api.netbird.io/api/mcp?account=<tenant_id>
+```
+
+此后每个工具都作用于该租户，包括 `update_account`。请为您希望智能体管理的每个租户添加一个服务器条目，并使用不同的名称，例如 `netbird-tenant-a`。客户端会为每个条目登录一次。登录并不绑定于某一个租户：NetBird 在每次调用时都会检查您是否有权管理 URL 中的租户。请参阅 [MSP API 访问](/api/guides/msp-api-access)以查找租户 ID。
+
+如果您的凭据无法访问该租户，服务器会返回 `403` 和 `the account in the URL is not accessible with this credential`。它绝不会回退到您自己的账户。格式错误的租户 URL，例如空的 `account` 或首字母大写的 `Account`，会得到 `400`。服务用户的个人访问令牌无法管理租户。
+
+<Note>
+    自托管 NetBird 没有租户切换功能。在那里，带 `?account=` 的 URL 只有使用您自己账户的 ID 才有效。
+</Note>
+
+## 验证连接
+
+向您的智能体提出一个只读问题，例如 "List my NetBird peers"。客户端会显示 `list_peers` 工具调用及其结果。
+
+要在没有客户端的情况下测试个人访问令牌，请使用 curl 列出工具：
+
+```bash
+curl -s "https://api.netbird.io/api/mcp" \
+  -H "Authorization: Token nbp_..." \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+响应会列出您可以使用的工具。服务器只接受 `POST`，并且必须如上所示同时带有 `Content-Type` 和 `Accept` 头。
+
+## 故障排查
+
+### 客户端反复要求您登录
+
+- 您的会话已结束。会话自登录起有效期 30 天，当用户被封禁或移除，或自托管管理员将所有客户端退出登录时，会话会提前结束。
+- 在自托管部署中，请使用与控制台相同的主机连接。登录只对发起登录时所用的服务器 URL 有效。
+- 如果服务器始终不提供登录入口，说明该部署未配置 OAuth。请使用个人访问令牌。
+- 如果在登录后几分钟又被要求登录，说明有多个管理实例的自托管部署没有在实例间共享登录存储或密钥。请管理员检查[多个管理实例](/selfhosted/maintenance/mcp-server#multiple-management-instances)。
+
+### 工具错误：`changes data, but this connection was authorized to read only`
+
+您是以只读方式登录的。请从客户端重新登录服务器，并在同意页面上勾选**进行更改**。
+
+### 工具错误：`failed with HTTP 403`
+
+您的 NetBird 角色不允许该操作。同样的请求在 REST API 中也会失败。请参阅[用户角色](/manage/team/user-roles)。
+
+### 工具错误：`invalid arguments`
+
+智能体发送了工具不接受的字段、发送了类型错误的值，或遗漏了必填字段。错误会说明问题所在，智能体通常会更正调用并重试。
+
+### `This application is not registered with NetBird. Reconnect it to register again.`
+
+客户端的注册已失效，例如自托管管理员更改了服务器密钥之后。请从客户端移除服务器，或清除其身份验证，然后重新添加。
+
+### NetBird 页面提示登录已过期或在另一个浏览器中打开
+
+您会看到以下消息之一：
+
+- `This page has expired. Start the connection again from your application.`
+- `This page was not opened in this browser. Start the connection again from your application.`
+- `This sign-in has expired or was started in another browser. Start the connection again from your application.`
+
+同意页面和登录各自只在打开它们的浏览器中有效 10 分钟。请从客户端重新开始连接，并在开始下一个登录之前完成当前登录。
+
+### `The redirect address does not match the one this application registered.`
+
+客户端要求 NetBird 将登录结果返回到一个它未注册的地址，通常是 `cursor://` 这样的自定义 scheme。NetBird 只接受 `https` 地址以及您自己计算机上的 `http` 地址。请改用个人访问令牌连接此客户端。请参阅 [Cursor](#cursor)。
+
+### `403` 并提示 `the account in the URL is not accessible with this credential`
+
+URL 中的租户不是您的凭据可以管理的租户。请检查租户 ID，或移除 `?account=` 以使用您自己的账户。请参阅[连接到 MSP 租户](#connect-to-an-msp-tenant)。
+
+### `405 Method Not Allowed`
+
+客户端尝试打开服务器发送事件流。请将服务器配置为使用流式 HTTP 传输，例如在 Claude Code 和 Gemini CLI 中使用 `--transport http`。
+
+### `429 Too Many Requests`
+
+客户端发出的调用超过了 API 速率限制。个人访问令牌有独立的限额。OAuth 登录在所有客户端中按用户共享一个限额。请等待后重试。
+
+### `503` 并提示 `temporarily unavailable, try again shortly`
+
+服务器无法访问保存登录信息的存储或数据库。请稍后重试。如果只有登录存储宕机，个人访问令牌在此期间仍可继续工作。
+
+## 相关资源
+
+- [NetBird MCP 服务器](/manage/mcp-server)
+- [自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server)
+- [使用服务用户和令牌访问公共 API](/manage/public-api)
+- [MSP API 访问](/api/guides/msp-api-access)

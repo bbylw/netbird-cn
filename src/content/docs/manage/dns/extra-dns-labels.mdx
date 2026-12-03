@@ -1,0 +1,83 @@
+---
+title: "额外的 DNS 标签"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '为对等节点分配额外的 DNS 标签，以实现服务发现和负载均衡'
+
+# 额外的 DNS 标签
+
+额外的 DNS 标签让您可以为对等节点分配默认主机名之外的其他 DNS 名称。NetBird 网络中的其他对等节点随后可以使用这些名称访问带有标签的对等节点。当多个对等节点共享同一个标签时，查询会以轮询方式解析，提供基于 DNS 的基础负载均衡。
+
+## 前提条件
+
+额外的 DNS 标签需要一个启用了**允许额外 DNS 标签**选项的[安装密钥](/manage/peers/register-machines-using-setup-keys)。如果没有该选项，管理服务会在注册时拒绝这些标签。
+
+## 分配标签
+
+使用 `--extra-dns-labels` 标志，以逗号分隔的列表形式传入标签：
+
+```shell
+netbird up --setup-key AAAA-BBB-CCC-DDDDDD --extra-dns-labels vpc1,api
+```
+
+您也可以使用 `NB_EXTRA_DNS_LABELS` 环境变量，这对容器化部署很有用：
+
+```yaml {{ title: '容器环境' }}
+environment:
+  - NB_SETUP_KEY=AAAA-BBB-CCC-DDDDDD
+  - NB_EXTRA_DNS_LABELS=vpc1,api
+```
+
+这会创建指向该对等节点 NetBird IP 的 DNS 记录 `vpc1.netbird.cloud` 和 `api.netbird.cloud`（或您自定义的对等节点 DNS 域名）。账户中的所有其他对等节点都可以解析这些名称。
+
+要清除之前设置的标签，传入空字符串：
+
+```shell
+netbird up --extra-dns-labels ""
+```
+
+<Note>
+标签必须是有效的 DNS 名称：ASCII 字母数字字符、连字符和下划线。Unicode 域名不会自动转换为 punycode。每个对等节点最多 32 个标签。
+</Note>
+
+## 通配符标签
+
+您可以使用通配符前缀来匹配任意单个子域级别：
+
+```shell
+netbird up --setup-key AAAA-BBB-CCC-DDDDDD --extra-dns-labels "*.myserver"
+```
+
+这会创建通配符 DNS 记录 `*.myserver.netbird.cloud`。任何单级子域查询都会解析到该对等节点的 IP：
+
+- `app1.myserver.netbird.cloud` - 可解析
+- `app2.myserver.netbird.cloud` - 可解析
+- `anything.myserver.netbird.cloud` - 可解析
+
+<Note>
+通配符匹配遵循标准 DNS 规则（[RFC 4592](https://www.rfc-editor.org/rfc/rfc4592)）：只匹配单个子域级别。`deep.sub.myserver.netbird.cloud` **不会**匹配 `*.myserver.netbird.cloud`。
+</Note>
+
+当在对等节点上运行反向代理、为不同子域提供多个应用程序时，通配符标签非常有用。每次添加新应用时，您无需再添加新标签。
+
+## 轮询负载均衡
+
+当多个对等节点共享同一个标签时，针对该标签的 DNS 查询会在所有匹配对等节点的 IP 之间轮换。例如，如果三个对等节点都使用标签 `api` 注册：
+
+```shell
+# On peer-1, peer-2, and peer-3:
+netbird up --setup-key AAAA-BBB-CCC-DDDDDD --extra-dns-labels api
+```
+
+来自任何其他对等节点对 `api.netbird.cloud` 的查询都会在这三个 IP 之间循环，从而将连接分摊到它们之上。
+
+<Note>
+这只是 DNS 级别的轮询。没有健康检查。如果某个对等节点离线，其 IP 可能仍会被返回，直到该对等节点从网络中移除。
+</Note>
+
+## 相关
+
+- [安装密钥](/manage/peers/register-machines-using-setup-keys) — 创建启用了**允许额外 DNS 标签**选项的密钥
+- [CLI 参考](/get-started/cli) — `--extra-dns-labels` 标志文档
+- [自定义区域](/manage/dns/custom-zones) — 管理分发给对等节点的 DNS 记录

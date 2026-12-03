@@ -1,0 +1,80 @@
+---
+title: "将用户添加到你的网络"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将用户添加到你的网络
+
+无论你是将网络用于个人用途，还是管理公司的企业网络，你可能都希望邀请
+他人加入你的账户并加入你的 NetBird 网络。
+
+将用户添加到 NetBird 账户有三种方式：间接邀请、直接邀请，以及通过 IdP（身份提供者）同步。
+
+## 间接用户邀请
+这种添加用户的方式由 NetBird 系统管理，无需管理员干预。
+它仅适用于拥有私有域名的组织。
+
+每当有新用户使用私有域名（例如 @netbird.io）注册时，
+NetBird 会创建一个新账户，并自动将其关联到 netbird.io 组织（域名）。
+之后每个在电子邮件地址中使用相同 @netbird.io 域名注册的用户都会归入同一组织。
+
+<Note>
+    此功能在自托管环境中不可用。默认情况下，所有用户都会加入同一个网络。
+</Note>
+
+它是如何工作的？每当一个此前未知的用户在 [app.netbird.io](https://app.netbird.io/) 注册时，
+系统会对电子邮件的域名部分进行分类。
+域名可能属于以下类别之一：`public`（公共）、`private`（私有）或 `unclassified`（未分类）。
+私有类别的域名会自动归入同一账户。
+公共域名是指 Gmail 等公共电子邮件提供商的域名。
+
+你的组织使用的任何其他域名（例如 `company.co.uk` 或子公司的域名）上的用户不会自动加入。请将这些域名添加并验证为[登录域名](/manage/team/sign-in-domains)，以便其用户也能加入你的账户。
+
+<Note>
+    在极少数情况下，域名分类系统可能未将你公司的域名归类为私有。
+    我们的系统对你的域名不确定，为安全起见将其分配为未分类或公共类别。
+    只需[联系 NetBird 支持](/help/netbird-support)即可解决此问题。
+</Note>
+
+## 直接用户邀请
+顾名思义，这种邀请用户的方式很直接，通过 Web UI 完成。
+要邀请新用户，请在侧边栏打开 **Users**（用户），选择 **Users** 选项卡，然后点击 <button name="button" className="button-6">Invite User</button> 按钮。
+将出现一个窗口，你可以在其中指定要邀请用户的姓名和电子邮件地址。你也可以选择希望该用户关联的一组组。
+
+在 NetBird Cloud 上，受邀用户会收到一封必须确认的邀请电子邮件。
+登录系统后，他们将自动加入你的网络。
+
+在自托管安装中，同一按钮显示为 `Add User`（添加用户），并且仅在启用[本地用户管理](/selfhosted/identity-providers/local)时出现。选择 **Invite User** 可生成邀请链接并与用户分享，或选择 **Create User** 生成密码并安全地分享。步骤请参阅[本地用户管理](/selfhosted/identity-providers/local#user-management)。如果你已[禁用本地身份验证](/selfhosted/identity-providers/disable-local-authentication)，该按钮将被禁用，用户必须来自你的 IdP。
+
+<p>
+    <img src="/docs-static/img/manage/team/user-invites.png" alt="包含姓名、电子邮件和组字段的邀请用户对话框" className="imagewrapper"/>
+</p>
+
+<Note>
+    在 NetBird Cloud 上，你不能邀请已经拥有 NetBird 账户的人，例如他们在你邀请之前通过登录创建的账户。邀请会失败并返回 `409` 错误。请参阅[用户已属于其他 NetBird 账户](/help/troubleshooting-user-in-another-account)以将其移入你的账户。
+
+    在带有嵌入式身份提供者的自托管 NetBird 上，`409` 表示该电子邮件地址已属于你账户中的某个用户。请改为在 **Users** 下查找该用户。
+</Note>
+
+## 身份提供者 (IdP) 同步
+
+NetBird 的 IdP 同步通过与你的 IdP 集成并自动配置用户和组，实现用户访问管理的自动化。打开 **Integrations**（集成）并选择 **Identity Provider Sync**（身份提供者同步）选项卡进行配置。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync-reference.png" alt="集成页面上的身份提供者同步选项卡" className="imagewrapper"/>
+</p>
+
+更多详情请参阅[从你的身份提供者配置用户和组](/manage/team/idp-sync)部分。
+
+## 管理用户角色
+NetBird 用户角色控制每个人对你账户的访问级别。有关每个角色可以访问的内容以及如何分配角色，请参阅[用户角色](/manage/team/user-roles)。
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上为我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 查看 NetBird 在 GitHub 上的[最新版本](https://github.com/netbirdio/netbird/releases)

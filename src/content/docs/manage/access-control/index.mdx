@@ -1,0 +1,443 @@
+---
+title: "理解组与访问策略"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 理解组与访问策略
+NetBird 的访问控制系统建立在零信任安全原则之上，确保没有任何设备或用户默认拥有对网络资源的访问权限。相反，访问必须通过精心设计的策略显式授予。本指南将帮助你理解 NetBird 策略系统的工作原理，澄清用户组与对等节点组之间的重要区别，并提供在网络中实施安全访问控制的分步说明。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/update-policy.png" alt="NetBird 策略更新" />
+</p>
+
+<Note>
+    **新功能：** 要直观总览你的访问策略以及对等节点、组及其关系如何连接，请查看 NetBird 的[**控制中心**](/manage/control-center)功能。控制中心提供交互式图谱视图，让你一眼就能理解网络的访问结构。
+</Note>
+
+## 零信任原则与 NetBird
+
+零信任网络基于"永不信任，始终验证"的原则运行。与传统的基于边界的安全模型不同，零信任假设威胁可能同时存在于网络内部和外部。NetBird 通过以下方式实现这一点：
+
+- **默认拒绝行为：** 没有策略时，任何对等节点都无法与其他对等节点通信
+- **显式访问授权：** 每个连接都必须通过策略显式允许
+- **基于身份的访问：** 访问可以绑定到经过身份验证的身份，而不仅仅是资源。
+- **最小权限访问：** 用户和设备只应拥有其特定需要的资源访问权限
+- **动态态势检查：** 访问可以有条件地基于设备安全态势
+
+## 默认的 ALL to ALL 策略（不推荐）
+
+<Note>
+    **TLDR：** NetBird 会自动创建一条默认策略，允许所有设备相互通信。虽然这有助于入门，但默认策略完全破坏了零信任原则，一旦你创建了合适的访问控制策略就必须将其移除。请务必在删除它之前准备好替代策略，否则所有对等节点通信都将停止。
+</Note>
+
+当你首次创建 NetBird 账户时，会自动创建一条**默认策略**，允许所有对等节点使用任意协议相互通信。这条策略存在的原因是早期 NetBird 用户在设备无法通信时感到困惑和沮丧——NetBird 的默认拒绝安全模型意味着没有定义策略时什么都不工作，用户以为平台坏了。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/all-all-policy.png" alt="NetBird ALL to ALL" />
+</p>
+
+默认策略使用特殊的 `All` 组作为源和目的，通过让新用户在了解平台的同时立即看到 NetBird 正常工作，解决了这一入门障碍。
+
+但是，**默认策略完全破坏了零信任安全原则**，一旦你准备好实施适当的访问控制就应将其移除。它违反了最小权限原则，不提供网络分段（受感染设备可直接访问一切），并且即使你创建了限制性策略后仍允许全互通通信。可以把它看作辅助轮：对入门有帮助，但进入生产环境时应将其移除。
+
+## 理解组
+
+### NetBird 中的组是什么？
+
+NetBird 中的组的功能类似于其他平台中的标签或标记。它们是对等节点（运行 NetBird 客户端的设备）和资源（不运行 NetBird 的内部网络资源）的集合，可在策略中用于控制网络流量。网络中的每个对等节点都可以属于一个或多个组，这些组成员关系决定了该对等节点可以访问哪些资源。
+
+### 用户组与对等节点组：一个关键区别
+
+这是配置 NetBird 访问控制时要理解的最重要概念之一。**需要注意的是，NetBird 在界面上技术上并不区分"用户组"和"对等节点组"——所有组都一起显示在"组"页面中。** 然而，理解这种概念上的区别对于实施安全、组织良好的访问控制至关重要。
+
+这种区别基于**组的使用和分配方式**，而不是 NetBird 中的任何技术差异：
+
+### 用户组
+
+**用户组**是分配给用户账户的组，并由该用户登录的任何设备自动继承。这些组面向人类用户使用的客户端设备——笔记本电脑、工作站、移动设备和平板电脑。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/user-groups.png" alt="NetBird 用户组" />
+</p>
+
+**用户组的工作原理：**
+
+当用户在设备上登录 NetBird（例如使用桌面客户端的 Windows 计算机或使用移动应用的智能手机）时，该设备会自动获得分配给该用户账户的所有组成员关系。这通常通过邀请手动完成，或通过身份提供者（IdP）集成完成。
+
+1. **IdP 集成：** 用户组在你的身份提供者（如 Okta、Azure AD、Google Workspace 等）中定义
+2. **自动分配：** 当用户在其设备上使用 SSO 登录 NetBird 时，该设备（对等节点）自动继承用户的组成员关系
+3. **动态更新：** 如果用户的组成员关系在 IdP 中发生变化，其设备的访问权限会相应更新
+
+<Note>
+    这种自动继承由账户级别的 `Enable user group propagation` 设置控制，默认开启。详情参见[组设置](/manage/settings/groups)。
+</Note>
+
+**将对等节点分配到用户组的方法：**
+
+- **通过 SSO 自动分配：** 推荐的方法。当用户通过 IdP 进行身份验证时，其设备会自动获得适当的组分配
+- **手动分配给用户：** 在 NetBird 中将组添加到用户账户，然后该用户登录的任何设备都会继承这些组
+- **直接分配对等节点：** 你可以在"对等节点"部分手动将用户组直接分配给特定对等节点
+
+**用户组的示例：**
+
+- `engineering-team`
+- `sales-department`
+- `contractors`
+- `executives`
+- `remote-workers`
+
+### 对等节点组
+
+**对等节点组**是直接分配给基础设施资源的组——服务器、数据库、网络设备、备份系统和其他非用户设备。这些资源没有用户登录，因此通过安装密钥或手动分配来分配组。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/peer-groups.png" alt="NetBird 对等节点组" />
+</p>
+
+**对等节点组的工作原理：**
+
+1. **手动创建：** 在 NetBird 界面中显式创建组
+2. **安装密钥分配：** 最常用的方法——创建安装密钥时，你指定哪些组应[自动分配](/manage/peers/register-machines-using-setup-keys#peer-auto-grouping)给使用该密钥注册的任何对等节点
+3. **手动分配：** 管理员还可以在基础设施对等节点连接后手动为其分配组
+
+**什么是安装密钥？**
+
+安装密钥是预身份验证密钥，允许服务器和无头设备自动注册到你的 NetBird 网络，而无需交互式 SSO 登录。创建安装密钥时，你可以指定哪些组应自动分配给使用该密钥连接的任何对等节点。
+
+**对等节点组的示例：**
+
+- `production-databases`
+- `web-servers`
+- `backup-servers`
+- `development-environments`
+- `proxy-hosts`
+- `network-routers`
+
+### 为什么要将用户组和对等节点组分开考虑？
+
+即使 NetBird 在技术上对所有组一视同仁，在头脑中以及命名约定中保持这种概念上的分离也很重要，原因如下：
+
+1. **安全清晰性：** 清楚区分"谁"（用户）和"什么"（资源）
+2. **最小权限原则：** 更容易仅授予用户其特定需要的资源访问权限
+3. **审计与合规：** 简化对哪些用户可以访问哪些资源的跟踪
+4. **运维清晰性：** 防止对某个组代表用户还是基础设施产生混淆
+5. **策略清晰性：** 使访问控制策略保持简洁易懂
+
+**应避免的反模式：**
+❌ 创建一个名为 `engineering` 的组，并将工程团队成员的笔记本电脑和工程服务器都添加到同一个组。虽然这不会自动授予设备之间的访问权限（你仍然需要策略），但它会带来几个问题：
+
+- 如果你创建 `engineering` → `engineering` 策略来允许访问，你就授予了该组中所有设备相互访问的权限，形成了一个不清晰的网状结构，笔记本电脑可以访问服务器，服务器也可以访问笔记本电脑
+- 它使访问控制变得混乱且难以审计
+- 你会失去哪些设备是用户、哪些是基础设施的清晰性
+- 由于没有保持清晰的源和目的边界，它违反了零信任原则
+
+**正确做法：**
+✅ 将工程团队用户添加到 `engineering-users` 组，并将机器或资源设置为 `engineering-servers` 组。创建一个以 `engineering-servers` 作为自动分配组的安装密钥，然后在部署服务器时使用该密钥。最后，创建一条策略允许 `engineering-users`（源）访问 `engineering-servers`（目的）。这样访问控制保持清晰：用户访问服务器，而不是相反。
+
+## 策略方向：源与目的
+
+### 源-目的模型
+
+NetBird 策略通过定义以下内容来控制网络流量：
+
+- **源：** 发起连接的对等节点组
+- **目的：** 接收连接的对等节点组
+
+**重要：** 仅仅属于某个组不会授予任何访问权限。你必须创建包含这些组的策略。但是，你组织组的方式会显著影响策略的清晰度和安全性。
+
+### 最佳实践：用户作为源，基础设施作为目的
+
+遵循零信任原则，你的策略通常应遵循以下模式：
+
+**✅ 推荐模式：**
+
+- **源：** 用户组（客户端设备）
+- **目的：** 对等节点组（服务器/基础设施）
+
+这确保了：
+
+- 用户可以访问他们需要的资源
+- 策略清楚地显示访问的方向
+- 资源无法向用户设备发起连接（使用特定端口时）
+- 易于审计谁可以访问什么
+
+**示例：**
+
+```
+Policy: Engineering Database Access
+Source: engineering-users
+Destination: production-databases
+Protocol: TCP
+Ports: 5432 (PostgreSQL)
+Direction: One-way
+
+```
+
+这条策略清楚地表明：工程用户可以访问生产数据库。如果你将用户和数据库混合到一个 `engineering` 组中并创建 `engineering` → `engineering` 策略，就无法清楚看出谁在访问什么，并且你会授予不必要的双向访问权限。
+
+### 对等节点到对等节点策略
+
+存在一些合理的情况，基础设施资源需要相互通信：
+
+**✅ 有效的基础设施到基础设施：**
+
+```
+Policy: Backup Server Access
+Source: proxmox-ve
+Destination: proxmox-backup-server
+Protocol: TCP
+Ports: 8007
+Direction: One-way
+
+```
+
+这允许代理主机向备份服务器发起连接以进行数据复制或备份操作。
+
+### 反模式：基础设施到用户
+
+**❌ 通常应避免：**
+
+```
+Policy: Server to User Access (NOT RECOMMENDED)
+Source: web-servers
+Destination: engineering-users
+
+```
+
+虽然 NetBird 的对等节点到对等节点技术允许服务器连接到笔记本电脑甚至手机，但不推荐这样做。
+
+**为什么要避免？**
+
+- 违反零信任原则
+- 增加攻击面
+- 如果服务器被攻陷，它可以向用户设备发起连接
+- 不符合典型网络通信模式
+
+**什么时候可以接受？**
+在极少数情况下，例如回调机制或通知系统，你可能需要服务器访问客户端设备。在这些情况下：
+
+- 清楚记录业务理由
+- 使用特定端口和协议（而不是"ALL"）
+- 考虑替代架构（如 webhook 或轮询）
+- 实施额外的态势检查
+
+## 策略方向性
+
+理解策略方向性对于实施零信任访问控制至关重要。策略的行为取决于你连接的是**对等节点**（运行 NetBird 的设备）还是**网络资源**（通过路由对等节点访问的内部系统）。
+
+<p>
+    <Video src="/docs-static/img/manage/access-control/policy-direction.mp4"
+           label="在策略编辑器中切换单向与双向流量策略"/>
+</p>
+
+### 对等节点之间的策略
+
+当源和目的都是运行 NetBird 客户端的对等节点时，你可以完全控制方向性：
+
+**单向：** 流量只从源流向目的。在 NetBird UI 中，这显示为单个箭头（→）。
+
+示例：
+
+```
+Policy: Database Access
+Source: app-servers (NetBird peers)
+Destination: database-servers (NetBird peers)
+Protocol: TCP
+Ports: 5432
+Direction: Source → Destination (unidirectional)
+```
+
+应用服务器可以在端口 5432 上向数据库服务器发起连接，但数据库服务器无法在该端口上向应用服务器发起新的连接。已建立连接的返回流量由 NetBird 的有状态防火墙自动处理。
+
+**双向：** 两个组都可以向对方发起连接。在 NetBird UI 中，你可以点击双向箭头（⟷）来启用此功能。
+
+示例：
+
+```
+Policy: Dev Cluster Communication
+Source: kubernetes-nodes (NetBird peers)
+Destination: kubernetes-nodes (NetBird peers)
+Protocol: ALL
+Direction: Bidirectional (both can initiate)
+```
+
+所有 Kubernetes 节点都可以相互发起连接。这对于需要协调的基础设施组件很有用。
+
+**双向的替代方法（较少见）：** 你可以不使用双向切换开关，而是创建两条源和目的颠倒的独立策略。不过，推荐的做法是在单条策略中使用双向切换开关。
+
+### 指向网络资源的策略
+
+**重要：** 当目的是通过路由对等节点访问的**网络资源**（而不是直接运行 NetBird 的对等节点）时，策略**始终是单向的**，并且只能从源流向目的。
+
+示例：
+
+```
+Policy: Access to Private Network
+Source: engineering-users (NetBird peers)
+Destination: office-lan (Network resource: 10.0.1.0/24)
+Protocol: TCP
+Ports: 22, 443
+Direction: ALWAYS Source → Destination (cannot be bidirectional)
+
+```
+
+**为什么这始终是单向的？**
+
+网络资源没有安装 NetBird 客户端。它们不知道 NetBird 网络的存在。路由对等节点充当网关，将来自 NetBird 对等节点的流量转发到这些资源，但资源本身无法通过 NetBird 网络发起连接。
+
+可以这样理解：
+
+- ✅ 你的笔记本电脑（NetBird 对等节点）→ 路由对等节点 → 办公室打印机（网络资源）= **可行**
+- ❌ 办公室打印机（网络资源）→ 路由对等节点 → 你的笔记本电脑（NetBird 对等节点）= **不可能**（打印机不知道 NetBird）
+
+**UI 行为：** 创建目的为网络资源的策略时，双向切换开关将被禁用，或尝试启用它不会生效，因为在这种情况下双向通信是不可能的。
+
+<Note>
+指向网络资源的策略控制对路由对等节点背后网络的访问，而不是对路由对等节点本身的访问。要访问运行在路由对等节点上的服务，请创建一条以该路由对等节点组为目的的独立对等节点到对等节点策略。更多信息参见[路由对等节点](/manage/networks#routing-peers)。
+</Note>
+
+### 特定协议的行为
+
+数据平面会针对每种协议遵循策略的方向标志——`ALL`、`ICMP` 以及带有或不带有特定端口的 `TCP`/`UDP`。
+
+示例：
+
+```
+Policy: Web Application Access
+Source: users
+Destination: web-servers
+Protocol: TCP
+Ports: 443
+Direction: Unidirectional (users → web-servers on port 443)
+```
+
+即使这是单向的，返回流量（HTTPS 响应）也会自动被允许，因为 NetBird 实现了跟踪已建立连接的有状态防火墙。
+
+### 特定平台的实现
+
+**Linux 平台：** NetBird 使用连接跟踪规则（`ct state established,related accept`）与原生 Linux 防火墙能力集成。内核的连接跟踪自动处理回复流量。
+
+**非 Linux 平台：** NetBird 在用户空间中实现有状态防火墙，使用一个连接跟踪器为回复流量动态创建临时规则：
+
+- **TCP**：完整的状态机跟踪
+- **UDP/ICMP**：使用超时的会话跟踪
+
+这在用户空间复制了 Linux 防火墙的连接状态处理。
+
+## 多个网状网络
+
+如上所述，策略定义了你的网络如何作为网状网络运行，但**仅在你创建策略时才会如此**。没有策略时，即使对等节点在同一个组中也无法通信。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/mesh-policy.png" alt="NetBird 网状策略" />
+</p>
+
+有一条默认策略，使用 `All` 组为网络中的所有对等节点配置默认的网状连接。使用自定义策略时，你可以通过将对等节点分组并将这些组添加到源和目的列表来定义更小、更受控的网状网络。
+
+**有意创建网状结构的示例：**
+
+```
+Policy: Dev Cluster Communication
+Source: kubernetes-nodes
+Destination: kubernetes-nodes
+Protocol: ALL
+Direction: Bi-directional
+
+```
+
+这会创建一个所有 Kubernetes 节点都可以自由相互通信的网状网络。这是合理的，因为它们都是需要协调的基础设施组件。
+
+**为什么你不想要用户-基础设施网状网络：**
+
+```
+Policy: Engineering Mesh (NOT RECOMMENDED)
+Source: engineering-mixed  (contains both user laptops and servers)
+Destination: engineering-mixed
+Protocol: ALL
+
+```
+
+这会创建一个不清晰的网状网络，笔记本电脑、服务器和其他一切都可以双向相互访问。从此策略中无法看出实际发生了什么，并且你很可能授予了超出需要的访问权限。
+
+## 策略变更如何分发
+
+当你创建或更改策略、组、态势检查、DNS 设置、路由或网络资源时，NetBird 会立即将更新后的配置分发给所有已连接的对等节点。对等节点无需重新连接即可接收更改。
+
+分发是事件驱动的。没有周期性的重新分发间隔；更新是对配置更改的响应，而不是按计时器发送。当许多更改快速连续发生时，NetBird 会将它们合并，以便已连接的对等节点接收一次合并后的更新，而不是每次更改都收到一次更新。
+
+态势检查遵循相同的分发模型。关于态势检查如何以及何时针对对等节点进行评估，参见[何时评估态势检查](/manage/access-control/posture-checks#when-posture-checks-are-evaluated)。
+
+## 高级模式与用例
+
+### 模式 1：应用程序套件的端口范围
+
+处理使用多个端口的应用程序时：
+
+```
+Policy: Engineering Kubernetes Access
+Source: engineering-team
+Destination: kubernetes-clusters
+Protocol: TCP
+Ports: 6443, 8080-8090, 10250-10255
+Direction: One-way
+
+```
+
+### 模式 2：承包商的有限访问
+
+对于临时或受限访问的用户：
+
+```
+Policy: Contractor Limited Access
+Source: contractors
+Destination: contractor-resources
+Protocol: TCP
+Ports: 443, 22
+Direction: One-way
+Posture Checks: [NetBird Latest Version]
+
+```
+
+### 模式 3：管理网络分离
+
+创建一个单独的管理网络用于管理访问：
+
+```
+Policy: Admin Management Access
+Source: admin-team
+Destination: management-interfaces
+Protocol: TCP
+Ports: 22, 443, 3389
+Direction: One-way
+
+```
+
+### 模式 4：服务到服务通信
+
+对于微服务或分布式应用程序：
+
+```
+Policy: API Gateway to Backend Services
+Source: api-gateways
+Destination: backend-services
+Protocol: TCP
+Ports: 8080, 8443, 9090
+Direction: One-way
+
+```
+
+## 结论
+
+NetBird 的访问控制系统为实现零信任网络提供了强大、灵活的工具。通过理解用户组与对等节点组之间的区别，遵循用户作为源、基础设施作为目的的原则，并为每个访问需求创建特定的策略，你可以构建一个安全、易管理且遵循安全最佳实践的网络。
+
+**关键要点：**
+
+1. **移除默认策略**并创建与访问需求一致的特定策略
+2. **在概念上将用户组与对等节点组分开**，以保持清晰和安全，即使 NetBird 对它们一视同仁
+3. **通常使用用户组作为源**，基础设施对等节点组作为目的
+4. **使用带有自动分配组的安装密钥**来自动化基础设施部署
+5. **尽可能使用特定协议和端口**，而不是 ALL
+6. **对敏感资源实施态势检查**
+7. **记录策略**并定期审查
+
+通过遵循这些原则，你将创建一个体现零信任安全的网络，同时对你的团队保持可管理和可理解。

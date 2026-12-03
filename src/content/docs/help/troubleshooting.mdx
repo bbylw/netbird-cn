@@ -1,0 +1,166 @@
+---
+title: "故障排查"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "从这里开始排查 NetBird 问题。查看常见问题，或按领域浏览。"
+
+# 故障排查
+
+遇到功能未按预期工作的情况？请查看下面的常见问题，或按领域浏览。
+
+## 常见问题
+
+支持团队最常遇到的问题。
+
+<div className="xl:max-w-none [&_table]:table-fixed [&_th]:w-1/2 [&_th:last-child]:pl-8 [&_td:last-child]:pl-8">
+
+| 症状 | 从这里开始 |
+|---|---|
+| 登录后控制台显示**等待审批** | [待审批与账户邀请](/help/troubleshooting-account-access) |
+| 邀请用户失败并返回 `409`，或 IdP 同步始终未添加该用户 | [用户已属于另一个 NetBird 账户](/help/troubleshooting-user-in-another-account) |
+| 客户端不断要求你重新登录，或某个对等节点显示 `Login required` | [对等节点会话过期](/manage/settings/enforce-periodic-user-authentication) |
+| 杀毒软件或 EDR 产品将 NetBird 客户端标记为恶意软件 | [杀毒软件与 EDR 告警](/help/troubleshooting-client/antivirus-alerts) |
+| 客户端每隔几分钟断开并重新连接 | [每隔几分钟断连](/help/troubleshooting-connection-drops) |
+| 某个对等节点显示 `Relayed` 而非 `P2P` | [排查中继连接](/help/troubleshooting-relayed-connections) |
+| 隧道可用但速度慢，或连接耗时很长 | [排查性能问题](/help/troubleshooting-performance) |
+| 路由对等节点后面的服务无法访问，或新资源始终不显示 | [排查资源连通性](/help/troubleshooting-resource-connectivity) |
+| 网络或主机防火墙阻止 NetBird，或流量被 SASE、SSL 检查服务等安全产品拦截 | [端口与防火墙](/about-netbird/ports-and-firewalls) <br /> 对等节点本身：[主机防火墙问题的症状](/about-netbird/ports-and-firewalls#symptoms-of-host-based-firewall-issues) |
+| 名称无法解析，或 NetBird 断开后 DNS 停止工作 | [DNS 故障排查](/manage/dns/troubleshooting) |
+| NetBird 反向代理服务返回 `502`、超时，或证书始终未签发 | [反向代理故障排查](/manage/reverse-proxy/troubleshooting) <br /> 证书：[验证后证书未签发](/manage/reverse-proxy/custom-domains#certificate-is-not-issued-after-verification) |
+
+</div>
+
+<TroubleshootingTiles
+  title="按领域查找问题"
+  id="find-your-issue-by-area"
+  description="选择你正在使用的 NetBird 部分，然后找到最接近你遇到的问题。"
+  items={[
+    {
+      title: "NetBird 客户端",
+      href: "/help/troubleshooting-client",
+      icon: "laptop",
+      description:
+        "对等节点机器上的桌面、CLI 和移动客户端问题：状态、日志、登录和平台特有问题。",
+      chips: [
+        { label: "客户端状态", href: "/help/troubleshooting-client#net-bird-client-status" },
+        { label: "调试包", href: "/help/troubleshooting-client#debug-bundle" },
+        { label: "调试日志", href: "/help/troubleshooting-client#enabling-debug-logs-on-the-client" },
+        { label: "登录与 SSO", href: "/help/troubleshooting-client#client-login-failures" },
+        { label: "Windows SSO 端口 53000", href: "/help/troubleshooting-client/windows#sso-login-fails-to-bind-tcp-53000" },
+        { label: "卡在 Connecting", href: "/help/troubleshooting-client#debugging-ice-connections" },
+        { label: "主机防火墙回退", href: "/help/troubleshooting-client#when-the-client-cannot-manage-firewall-rules" },
+        { label: "Linux", href: "/help/troubleshooting-client/linux" },
+        { label: "Windows", href: "/help/troubleshooting-client/windows" },
+        { label: "macOS", href: "/help/troubleshooting-client/macos" },
+        { label: "Android", href: "/help/troubleshooting-client/android" },
+        { label: "iOS", href: "/help/troubleshooting-client/ios" },
+        { label: "杀毒软件与 EDR 告警", href: "/help/troubleshooting-client/antivirus-alerts" },
+      ],
+    },
+    {
+      // No dedicated troubleshooting page, so the title is plain text.
+      title: "连接与网络",
+      icon: "firewall",
+      description:
+        "对等节点走中继、始终无法连接或无法访问资源，以及 DNS 和速度问题，无论你使用 NetBird 云版还是自托管。",
+      chips: [
+        { label: "中继连接", href: "/help/troubleshooting-relayed-connections" },
+        { label: "控制平面无法访问", href: "/help/troubleshooting-relayed-connections#step-2-is-the-control-plane-reachable" },
+        { label: "资源连通性", href: "/help/troubleshooting-resource-connectivity" },
+        { label: "路由对等节点转发", href: "/help/troubleshooting-resource-connectivity#step-3-does-the-peer-forward-it" },
+        { label: "路由对等节点检查", href: "/manage/networks/how-routing-peers-work#observability-and-troubleshooting" },
+        { label: "性能", href: "/help/troubleshooting-performance" },
+        { label: "重连延迟", href: "/help/troubleshooting-performance#startup-and-reconnect-delays" },
+        { label: "断连", href: "/help/troubleshooting-connection-drops" },
+        { label: "MTU", href: "/help/troubleshooting-performance#rule-out-packet-size-mtu" },
+        { label: "DNS", href: "/manage/dns/troubleshooting" },
+        { label: "端口与防火墙", href: "/about-netbird/ports-and-firewalls" },
+        { label: "企业防火墙与 SASE", href: "/about-netbird/ports-and-firewalls#corporate-firewalls" },
+        { label: "Linux 上的其它 VPN", href: "/client/environment-variables#networking-and-routing" },
+      ],
+    },
+    {
+      // No dedicated troubleshooting page, so the title is plain text;
+      // chips point to the sections that diagnose policy decisions.
+      title: "访问控制",
+      icon: "shield",
+      description:
+        "流量被某个策略或状态检查意外允许或拒绝。",
+      chips: [
+        { label: "检查匹配的策略", href: "/help/troubleshooting-resource-connectivity#step-2-is-there-a-route-and-a-matching-policy" },
+        { label: "追踪防火墙规则", href: "/help/troubleshooting-client#tracing-firewall-rules" },
+        { label: "状态检查的运行时机", href: "/manage/access-control/posture-checks#when-posture-checks-are-evaluated" },
+        { label: "状态检查的限制", href: "/manage/access-control/posture-checks#known-limitations" },
+      ],
+    },
+    {
+      // No dedicated troubleshooting page, so the title is plain text;
+      // chips point to the relevant management docs.
+      title: "云版与身份",
+      icon: "cloud",
+      description:
+        "审批、进入正确的账户、会话过期、SSO 与用户预配、MSP 租户以及 NetBird 云版套餐。",
+      chips: [
+        { label: "待审批", href: "/help/troubleshooting-account-access" },
+        { label: "等待你自己的审批", href: "/help/troubleshooting-account-access#the-screen-names-your-own-address" },
+        { label: "队友获得了自己的账户", href: "/help/troubleshooting-account-access#a-teammate-got-their-own-account" },
+        { label: "无法邀请或同步用户", href: "/help/troubleshooting-user-in-another-account" },
+        { label: "登录域名", href: "/manage/team/sign-in-domains" },
+        { label: "会话过期", href: "/manage/settings/enforce-periodic-user-authentication" },
+        { label: "SSO 设置指南", href: "/manage/team/single-sign-on" },
+        { label: "用户预配设置", href: "/manage/team/idp-sync" },
+        { label: "MSP 租户", href: "/manage/for-partners/msp-portal#delayed-tenant-domain-verification" },
+        { label: "套餐与账单", href: "/manage/settings/plans-and-billing" },
+      ],
+    },
+    {
+      title: "反向代理",
+      href: "/manage/reverse-proxy/troubleshooting",
+      icon: "globe",
+      description:
+        "你通过 NetBird 反向代理暴露的服务：错误、超时和自定义域名。",
+      chips: [
+        { label: "快速检查清单", href: "/manage/reverse-proxy/troubleshooting#quick-diagnostics-checklist" },
+        { label: "对路由对等节点自身 IP 返回 502", href: "/manage/reverse-proxy/troubleshooting#issue-1-502-errors-when-routing-peer-forwards-to-its-own-ip" },
+        { label: "服务绑定在 localhost", href: "/manage/reverse-proxy/troubleshooting#issue-2-service-bound-to-localhost-is-unreachable" },
+        { label: "TCP 服务无响应", href: "/manage/reverse-proxy/troubleshooting#issue-4-tcp-service-is-active-but-connections-get-no-response" },
+        { label: "域名显示待验证", href: "/manage/reverse-proxy/custom-domains#domain-shows-as-pending-verification" },
+        { label: "证书未签发", href: "/manage/reverse-proxy/custom-domains#certificate-is-not-issued-after-verification" },
+      ],
+    },
+    {
+      title: "自托管",
+      href: "/selfhosted/troubleshooting",
+      icon: "server",
+      description:
+        "你自己的 NetBird 服务器：安装、身份、控制台、证书、连通性和数据库。",
+      chips: [
+        { label: "安装", href: "/selfhosted/troubleshooting/installation" },
+        { label: "内置 IdP", href: "/selfhosted/troubleshooting/identity-provider" },
+        { label: "控制台", href: "/selfhosted/troubleshooting/dashboard" },
+        { label: "证书", href: "/selfhosted/troubleshooting/certificates" },
+        { label: "连通性", href: "/selfhosted/troubleshooting/connectivity" },
+        { label: "管理服务无法访问", href: "/selfhosted/troubleshooting/connectivity#management-service-unreachable" },
+        { label: "数据库", href: "/selfhosted/troubleshooting/database" },
+      ],
+    },
+  ]}
+/>
+
+<StillStuck
+  title="仍未解决？"
+  id="still-stuck"
+  separator="或"
+  actions={[
+    { label: "联系我们的社区", href: "/help/community-support", primary: true, note: "免费，面向所有人。" },
+    { label: "联系 NetBird 支持", href: "/help/netbird-support", primary: true, note: "主要面向付费 NetBird 云版客户和商业许可部署。" },
+  ]}
+  linksLabel="准备报告？请附上你的 NetBird 版本（netbird version）和复现步骤。如果是对等节点上的问题，请附加调试包。"
+  links={[
+    { label: "调试包", href: "/help/troubleshooting-client#debug-bundle" },
+    { label: "录制 HAR 文件", href: "/help/recording-a-har-file" },
+    { label: "支持矩阵", href: "/help/support-matrix" },
+  ]}
+/>

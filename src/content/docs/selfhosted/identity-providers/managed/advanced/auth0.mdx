@@ -1,0 +1,205 @@
+---
+title: "自托管 NetBird 旧版 Auth0 SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 Auth0 SSO（旧版）
+
+[Auth0](https://auth0.com/) 是一个灵活的、可快速接入的解决方案，可为你的应用程序添加身份验证和授权服务。它是一项托管服务，负责处理身份基础设施，让你无需操心。
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 Auth0 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 Auth0 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/auth0#management-setup-recommended)部分。
+
+下面的独立设置会完全替换你的嵌入式 IdP，仅推荐给需要对身份验证和用户管理拥有完全控制权、经验丰富的 Auth0 管理员。
+</Note>
+
+使用 Auth0 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项让你完全控制身份验证和用户管理，推荐给经验丰富的 Auth0 管理员，因为它还需要额外设置和持续维护。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请返回上面的[管理设置（推荐）](#management-setup-recommended)部分。
+
+<Note>
+如果你希望对身份验证拥有完全控制权，可以考虑自托管替代方案，如 [PocketID](/selfhosted/identity-providers/pocketid)。
+</Note>
+
+### 先决条件
+
+- Auth0 账户（在 https://auth0.com/ 注册）
+- 为 NetBird 准备 Docker 和 Docker Compose
+
+### 配置属性
+
+你将在 `setup.env` 中配置这些属性：
+
+- `NETBIRD_AUTH_CLIENT_ID`
+- `NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT`
+- `NETBIRD_USE_AUTH0`
+- `NETBIRD_AUTH_AUDIENCE`
+- `NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID`（可选）
+- `NETBIRD_MGMT_IDP`
+- `NETBIRD_IDP_MGMT_CLIENT_ID`
+- `NETBIRD_IDP_MGMT_CLIENT_SECRET`
+- `NETBIRD_IDP_MGMT_EXTRA_AUDIENCE`
+
+### 第 1 步：创建 Dashboard 应用程序
+
+此应用程序授权访问 NetBird Dashboard。
+
+1. 按照 [Auth0 React SDK 指南](https://auth0.com/docs/quickstart/spa/react/01-login#configure-auth0)操作，直到"Install the Auth0 React SDK"
+2. 设置 **Allowed Callback URLs**：`https://YOUR_DOMAIN` 和 `http://localhost:53000`
+3. 设置 **Allowed Logout URLs**、**Allowed Web Origins**、**Allowed Origins (CORS)**：`https://YOUR_DOMAIN` 和 `http://localhost`
+
+<Note>
+确保 **Token Endpoint Authentication Method** 设置为 **None**。
+</Note>
+
+4. 将 **Client ID** 用于 `NETBIRD_AUTH_CLIENT_ID`
+5. 使用 **Domain** 配置 `NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT`：
+
+```bash
+https://<DOMAIN>/.well-known/openid-configuration
+```
+
+<Note>
+请在浏览器中调用该端点，仔细确认它返回 JSON 响应。
+</Note>
+
+### 第 2 步：创建 API
+
+此 API 用于访问 NetBird 管理服务。
+
+1. 按照 [Auth0 创建 API 指南](https://auth0.com/docs/quickstart/backend/golang#create-an-api)操作
+2. 将 API 的 **Identifier** 用于 `NETBIRD_AUTH_AUDIENCE`
+3. 设置 `NETBIRD_USE_AUTH0=true`
+
+### 第 3 步：启用交互式 SSO 登录（可选）
+
+这允许通过你的身份提供者进行机器授权，作为[安装密钥](/manage/peers/register-machines-using-setup-keys)的替代方案。
+
+1. 转到 **Applications**
+2. 点击 **Create Application**
+3. 填写：
+   - **Name**：`Interactive Login`
+   - **Application type**：`Native`
+4. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/auth0/advanced/auth0-create-interactive-login-app.png" alt="创建交互式登录应用" className="imagewrapper-big"/>
+</p>
+
+5. 点击 **Settings** 选项卡
+6. 将 **Client ID** 复制到 `NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/auth0/advanced/auth0-interactive-login-settings.png" alt="交互式登录设置" className="imagewrapper-big"/>
+</p>
+
+7. 滚动到 **Advanced Settings**
+8. 启用 **Device Code**
+9. 点击 **Save Changes**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/auth0/advanced/auth0-grant-types.png" alt="授权类型" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：创建 Machine to Machine 应用程序
+
+此应用程序授权访问 Auth0 管理 API。
+
+1. 转到 **Applications**
+2. 点击 **Create Application**
+3. 填写：
+   - **Name**：`Netbird API`
+   - **Application type**：`Machine to Machine Applications`
+4. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/auth0/advanced/auth0-create-machine-app.png" alt="创建机器应用" className="imagewrapper-big"/>
+</p>
+
+5. 配置：
+   - **API**：`Auth0 Management API`
+   - **Permissions**：`read:users`、`update:users`、`create:users`、`read:users_app_metadata`、`update:users_app_metadata`、`create:users_app_metadata`
+6. 点击 **Authorize**（授权）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/auth0/advanced/auth0-machine-authorization.png" alt="机器授权" className="imagewrapper-big"/>
+</p>
+
+<Note>
+**可选**：要在从 NetBird 删除用户时自动从 Auth0 删除该用户，请将 `--user-delete-from-idp` 标志添加到管理服务启动命令，并分配 `delete:users` 权限。
+</Note>
+
+7. 点击 **Settings** 选项卡
+8. 复制以下值：
+   - **Client ID** → `NETBIRD_IDP_MGMT_CLIENT_ID`
+   - **Client Secret** → `NETBIRD_IDP_MGMT_CLIENT_SECRET`
+   - **Domain** → `NETBIRD_IDP_MGMT_EXTRA_AUDIENCE`（格式：`https://<DOMAIN>/api/v2/`）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/auth0/advanced/auth0-machine-settings.png" alt="机器设置" className="imagewrapper-big"/>
+</p>
+
+### 第 5 步：配置 NetBird
+
+在 `setup.env` 文件中设置属性：
+
+```shell
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://<DOMAIN>/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=true
+NETBIRD_AUTH_CLIENT_ID="<CLIENT_ID>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email offline_access api email_verified"
+NETBIRD_AUTH_AUDIENCE="<IDENTIFIER>"
+NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID="<INTERACTIVE_CLIENT_ID>"
+
+NETBIRD_MGMT_IDP="auth0"
+NETBIRD_IDP_MGMT_CLIENT_ID="<NETBIRD_API_CLIENT_ID>"
+NETBIRD_IDP_MGMT_CLIENT_SECRET="<NETBIRD_API_CLIENT_SECRET>"
+NETBIRD_IDP_MGMT_EXTRA_AUDIENCE="https://<DOMAIN>/api/v2/"
+```
+
+### 第 6 步：继续 NetBird 设置
+
+你已在 Auth0 中配置所有必需资源。请继续按照 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)操作。
+
+---
+
+## 故障排查
+
+### "Invalid redirect URI"错误
+
+- 确保在 Auth0 中配置了所有回调 URL
+- 检查是否有尾部斜杠
+- 验证 URL 完全匹配
+
+### 管理 API 出现"Unauthorized"错误
+
+- 验证 Machine to Machine 应用程序具有正确的权限
+- 检查 `NETBIRD_IDP_MGMT_EXTRA_AUDIENCE` 是否包含 `/api/v2/`
+
+### 设备授权不工作
+
+- 确保在 Advanced Settings 中启用了 Device Code 授权
+- 验证使用了本机应用程序的 Client ID
+
+### 令牌验证错误
+
+- 验证设置了 `NETBIRD_USE_AUTH0=true`
+- 检查受众是否与 API 标识符匹配
+
+---
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 Auth0 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 Auth0 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/auth0#management-setup-recommended)部分。
+</Note>
+
+## 相关资源
+
+- [Auth0 文档](https://auth0.com/docs/)
+- [Auth0 Dashboard](https://manage.auth0.com/)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

@@ -1,0 +1,41 @@
+---
+title: "身份验证"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '在本指南中，我们将了解身份验证的工作原理。NetBird 提供两种对 API 请求进行身份验证的方式：OAuth2 和个人访问令牌。'
+
+# 身份验证
+
+要访问 NetBird API 中的任何端点，您都需要对请求进行身份验证。在本指南中，我们将了解身份验证的工作原理。NetBird 提供两种对 API 请求进行身份验证的方式：OAuth2 和个人访问令牌（PAT）。 {{ className: 'lead' }}
+
+## 使用 Bearer 令牌的 OAuth2
+
+使用 OAuth2 建立连接时，您需要自己的访问令牌——可以从您的 IdP 管理器获取。以下是使用 cURL 将令牌添加到请求标头的方法：
+
+```bash {{ title: '使用 Bearer 令牌的示例请求' }}
+curl https://api.netbird.io/api/users \
+  -H "Authorization: Bearer {token}"
+```
+
+请始终妥善保管您的令牌，如果怀疑其已泄露，请立即重置。
+
+## 使用个人访问令牌
+
+使用 [PAT](/manage/public-api) 建立连接时，您需要自己的访问令牌——可以在[NetBird 控制台](https://app.netbird.io/users)的用户设置中创建。对于调用 API 的组织级流程，建议使用[服务用户](/manage/public-api)。如果您在 MSP 账户下管理多个租户，请参阅 [MSP API 访问](/api/guides/msp-api-access)了解如何将调用限定到特定租户。以下是使用 cURL 将令牌添加到请求标头的方法：
+
+<Note>
+    对于云版方案，我们将使用限制为每分钟 120 个请求，突发 1200 个请求。如果您的工作负载需要更多请求，请通过 [support@netbird.io](mailto:support@netbird.io) 联系我们。
+</Note>
+
+```bash {{ title: '使用个人访问令牌的示例请求' }}
+curl https://api.netbird.io/api/users \
+  -H "Authorization: Token {token}"
+```
+
+请始终妥善保管您的令牌，如果怀疑其已泄露，请立即重置。
+
+<div className="not-prose mb-16 mt-6 flex gap-3">
+    <Button href="/manage/public-api#creating-an-access-token" arrow="right" children="如何创建令牌" />
+</div>

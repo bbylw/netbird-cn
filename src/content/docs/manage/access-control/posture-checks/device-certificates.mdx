@@ -1,0 +1,165 @@
+---
+title: "要求设备证书"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = "使用证书态势检查，使只有持有你自己 CA 颁发且私钥仍在设备上的证书的设备，才能访问策略保护的资源。"
+
+# 要求设备证书
+
+大多数态势检查读取的是设备报告的关于自身的信息：其客户端版本、操作系统、进程名称。这些检查擅长将非托管设备拒之门外，但一个坚定的用户可以在个人笔记本电脑上满足它们。他们无法伪造的是你自己的证书颁发机构颁发给公司设备的证书，以及与之配套的私钥。**证书**态势检查正是要求这一点：对等节点必须持有一张证书，且该证书可链接到你指定的 CA，并且必须通过对管理服务器发来的挑战进行签名来证明它仍持有私钥。一张没有密钥的复制证书证明不了任何事。
+
+可以把它想象成门口反复进行的证件检查。CA 是你信任的证件印制方，证书是证件，签名则是守卫要求持证者签名而不是只晃一下证件。只要对等节点保持连接，NetBird 每 4 小时重复一次检查，因此从设备中移除密钥或证书过期都会在 4 小时内关闭这扇门。
+
+## 场景
+
+一家公司运行一套 PKI，其根 CA `Corp Root CA` 向每台受管笔记本电脑颁发证书。这些笔记本电脑是 `laptops` 组中的 NetBird 对等节点，一条从 `laptops` 到 `internal-apps` 组的访问策略授予它们内部服务的访问权限。目标是：位于 `laptops` 中但没有公司证书、或已丢失密钥的设备，不得访问 `internal-apps`。以下所有内容都围绕该示例构建。
+
+需要按顺序完成三件事：
+
+1. 创建一项信任 `Corp Root CA` 的证书态势检查。
+2. 将其附加到从 `laptops` 到 `internal-apps` 的策略上。
+3. 确保每台笔记本电脑都在 NetBird 客户端可用的位置持有其证书。
+
+## 前置条件
+
+- 管理端和客户端版本均为 [0.81.0](https://github.com/netbirdio/netbird/releases) 或更高。较旧的客户端永远不会响应挑战，从而检查失败。
+- 颁发设备证书的 CA 的 PEM 编码证书。根 CA 或中间 CA 都可以；你粘贴的任何证书都会成为信任锚，因此中间 CA 会将检查范围缩小到它签名的设备。
+- 设备证书需使用 P-256 或 P-384 ECDSA 密钥，或至少 2048 位的 RSA 密钥，由该 CA 颁发且在检查时有效。Ed25519 密钥也可行，在 Linux 上以 PEM 密钥文件形式提供。私钥必须无需提示即可使用：每次签名都要求输入 PIN 或密码的密钥无法被后台服务使用。
+
+<Warning>
+    该检查接受 CA 下的任何证书，无论其颁发用途是什么，并且不会将证书绑定到用户或主机名。请专门使用一个 CA 或中间 CA 来颁发设备身份，而不要重用为 TLS 服务器签名的那个 CA。
+</Warning>
+
+## 创建态势检查
+
+在 NetBird 控制台中导航到 `Networking`（网络）> `Access Control`（访问控制）> `Posture Checks`（态势检查），然后点击 `Create Posture Check`（创建态势检查）。启用 `Certificate`（证书）。
+
+![带有 CA 证书字段的证书态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-certificate.png)
+
+将 `Corp Root CA` 的 PEM 粘贴到 `CA Certificates`（CA 证书）字段中。`Add CA Certificate`（添加 CA 证书）可添加更多信任锚，例如 CA 轮换期间的第二个根 CA；如果对等节点的证书可链接到其中任何一个，即通过检查。在 `Name & Description`（名称和描述）选项卡上为检查命名，例如 `Company device certificate`（公司设备证书），然后保存。
+
+## 附加到策略
+
+打开从 `laptops` 到 `internal-apps` 的策略，进入其 `Posture Checks`（态势检查）选项卡，选择 `Browse Checks`（浏览检查）并添加 `Company device certificate`（公司设备证书）。从现在起，该策略仅适用于通过检查的 `laptops` 对等节点；设备仍保留其他策略授予它们的权限。
+
+<Note>
+    完全不发送证书的对等节点检查会失败，包括所有 iOS 和 Android 设备：移动应用不支持证书证明。不要将此检查附加到移动设备依赖的策略上。
+</Note>
+
+## 在设备上放置证书
+
+客户端使用操作系统已有的证书存储方式来证明持有证书，因此对于受管设备群，此步骤通常由 MDM 或注册工具完成，而不是手动完成。客户端在各平台读取的内容如下：
+
+| 平台 | 设备证书 | 用户证书 |
+| --- | --- | --- |
+| Windows | `Local Computer`（本地计算机）> `Personal`（个人）存储，Active Directory 和 Intune 在此注册设备证书 | 拥有活动 NetBird 配置文件的登录用户的 `Personal`（个人）存储 |
+| macOS | 系统钥匙串，MDM 在此安装设备身份 | 拥有活动配置文件的登录用户的登录钥匙串 |
+| Linux | `/etc/netbird/certs` 中的 PEM 文件，或 PKCS#11 令牌 | 不适用 |
+
+**配置文件所有者**是创建客户端当前运行的 NetBird 配置文件的用户。仅查询该用户的存储，且仅在该用户有打开的会话时查询，因此在同一台机器上登录的第二个人无法替该配置文件作答，而停留在登录界面的笔记本电脑只能证明设备证书。
+
+### Windows 和 macOS
+
+在 Windows 上无需任何配置。注册到计算机存储的证书会被服务找到；所有者个人存储中的证书会通过 NetBird 在该用户会话内运行的辅助程序找到。受 TPM 保护的密钥工作方式相同，因为客户端只要求操作系统进行签名。
+
+在 macOS 上，系统钥匙串需要一项设置，如下所述。所有者登录钥匙串中的证书会通过辅助程序找到，与 Windows 类似，安全隔区中持有的密钥也可行。
+
+有两个平台细节值得了解。在 macOS 上，来自登录钥匙串的第一次签名会显示标准提示，即 `netbird` 想要使用该密钥；请选择 `Always Allow`（始终允许），否则每次检查都会再次提示。如果用户拒绝，客户端在一小时内不会再向该用户请求。在两个平台上，需要 PIN 或密码的密钥会被跳过，而不是提示输入。
+
+#### macOS：允许 NetBird 使用设备密钥
+
+NetBird 服务在没有用户会话的情况下读取系统钥匙串，因此无法响应钥匙串提示。因此，设备身份只有在允许 NetBird 使用其密钥时才有效。
+
+- 当身份通过 MDM 安装时，在证书负载中将 `AllowAllAppsAccess` 设为 `true`。MDM 无法指定单个应用程序，因此这会让设备上的所有应用程序都能使用该密钥，包括为本次检查生成证明。
+- 手动导入时，明确允许 NetBird 二进制文件。`security import` 会提示输入 `.p12` 密码短语，从而使其不会进入 shell 历史记录：
+
+```bash
+sudo security import device.p12 -k /Library/Keychains/System.keychain \
+  -T /Applications/NetBird.app/Contents/MacOS/netbird
+```
+
+#### 哪个用户算数
+
+其证书算数的用户是活动 NetBird 配置文件的所有者。对于没有所有者的配置文件，则是控制台上登录的用户。用户证书会在该用户登录后不久得到证明。
+
+### Linux：证书文件
+
+将证书及其密钥放入 `/etc/netbird/certs`，或放入服务的 `NB_CERT_STORE_DIR` 环境变量指定的目录。证书文件以 `.pem`、`.crt` 或 `.cer` 结尾，首先是设备证书，其后是任何中间证书。密钥可以在同一文件中，也可以在同名的同级文件中并使用 `.key` 扩展名：
+
+```text
+/etc/netbird/certs/
+├── laptop.pem      # 设备证书，其后为中间证书
+└── laptop.key      # PKCS#8、EC 或 RSA 私钥
+```
+
+目录及文件必须由 root 拥有，且其他任何人都不可写，目录中的任何文件都不能是符号链接。保持明文密钥文件仅 root 可读（`chmod 600 laptop.key`）：客户端不会拒绝全局可读的密钥，但任何本地用户都可以复制它并从另一台机器通过检查。多个证书可以并存，客户端会选择可链接到检查中 CA 的那一个。
+
+### Linux：TPM 中的密钥
+
+保存在 TPM 中的密钥永远不会以明文文件形式存在。支持两种格式。
+
+**TSS2 密钥文件**，即 `tpm2-openssl` 和 `tpm2-tss-engine` 写入的格式，像普通密钥一样放入同一目录：
+
+```bash
+openssl genpkey -provider tpm2 -algorithm EC -pkeyopt group:P-256 -out /etc/netbird/certs/laptop.key
+openssl req -provider tpm2 -provider default -new -key /etc/netbird/certs/laptop.key -subj "/CN=$(hostname)" -out laptop.csr
+# 让 Corp Root CA 签署 laptop.csr，然后将结果存储为 /etc/netbird/certs/laptop.pem
+```
+
+客户端每次挑战都通过 `/dev/tpmrm0` 签名，密钥文件在任何其他机器上都无法使用。
+
+**tpm2-pkcs11 令牌**是另一条路线，也是基于 Red Hat 的发行版所记录的方式。通过服务的环境文件 `/etc/sysconfig/netbird` 将令牌提供给服务。rpm 包安装的文件仅 root 可读；在其他发行版（如 Debian 和 Ubuntu）上，请在使用 PIN 之前自行创建（`sudo install -m 0600 /dev/null /etc/sysconfig/netbird`）：
+
+```bash
+NB_CERT_PKCS11_URI=pkcs11:token=netbird?module-path=/usr/lib64/pkcs11/libtpm2_pkcs11.so
+NB_TPM_PIN=<user PIN of the token>
+```
+
+URI 遵循 RFC 7512：`token` 通过标签选择令牌，`module-path` 指定模块，在 p11-kit 知道该模块的地方可以省略。PIN 只有在同时提供令牌标签时才会被接受，因此输错的 PIN 绝不会拿碰巧插入的智能卡去尝试。令牌拒绝的 PIN 在服务重启前不会再次尝试，因此请更正 `NB_TPM_PIN` 并重启服务。证书可以是令牌上通过 `tpm2_ptool addcert` 添加的对象，也可以是 `/etc/netbird/certs` 中没有相邻密钥文件的 `.pem` 文件：客户端会将此类文件与具有相同公钥的令牌密钥配对。
+
+<Warning>
+    不要用 `netbird service install --service-env` 传递 PIN：命令行最终会进入 shell 历史记录。请将其放入环境文件。
+</Warning>
+
+<Note>
+    PKCS#11 存储是 amd64 和 arm64 的 deb 和 rpm 包的一部分。32 位包、通用 Linux tarball 和容器镜像无法加载 PKCS#11 模块；它们会记录配置的令牌被忽略的信息。TSS2 密钥文件适用于所有 Linux 构建版本。
+</Note>
+
+## 验证
+
+尚未证明证书的设备每五分钟重试一次，因此稍后放置的证书无需重启即可被识别。要观察其工作情况，请使用 `netbird debug log level debug` 提高日志级别并读取客户端日志。在 Linux 上是 `/var/log/netbird/client.log`；Windows 和 macOS 的对应路径列在[故障排除页面](/help/troubleshooting-client)上。通过的笔记本电脑会按以下顺序记录：
+
+```text
+certificate posture: store holds 1 candidate certificates
+certificate posture: challenge 0 proven by "CN=laptop-42" with ecdsa-sha256, signature 71 bytes, chain of 2
+certificate posture: 1 challenges produced 1 proofs
+```
+
+`challenge 0 matched none of the 1 candidates` 表示证书无法链接到检查中的某个 CA，通常是因为文件中或检查中缺少中间证书；它前面的几行会给出每张证书的原因。`certificate store holds no candidates` 表示根本没有找到可用的证书和密钥对。管理服务器对成功的证明不记录任何内容，而对无效的证明会记录一行 `dropping a certificate proof of peer` 并附上原因。
+
+另外两条消息也值得了解：
+
+| 日志消息 | 含义 |
+| --- | --- |
+| `SecKeyCreateSignature: CFError -25308` | macOS：密钥的访问列表不允许 NetBird 使用。参见[允许 NetBird 使用设备密钥](#mac-os-letting-net-bird-use-a-device-key)。 |
+| `rejected the PIN, not retrying it until the daemon restarts` | 令牌拒绝了 PIN。更正 `NB_TPM_PIN` 并重启服务。 |
+
+在控制台中，效果与其他任何态势检查相同：检查失败的对等节点会失去该策略，因此不再看到 `internal-apps` 对等节点，并在通过后下一次同步时重新获得它们。
+
+## 检查如何保持最新
+
+管理服务器每 4 小时向每个已连接的对等节点发送一次新的挑战。客户端对最新的挑战签名，并且仅在其可证明的证书集合发生变化时才报告其证明，因此稳定的设备群不会产生额外流量。密钥消失的设备会在 4 小时内检查失败，证书过期会在下一次评估时失败。这是唯一一项按计时器刷新的态势检查；其他检查完全由配置和元数据更改驱动，如[何时评估态势检查](/manage/access-control/posture-checks#when-posture-checks-are-evaluated)所述。
+
+## 何时不应使用
+
+- 同一策略中包含 iOS 或 Android 设备的设备群：它们始终无法通过检查。请为移动设备提供单独的策略，或使用它们支持的检查进行管控。
+- 无法在没有提示的情况下提供密钥的证书，例如每次签名都要求 PIN 的智能卡。
+- 作为用户身份的替代品。该检查证明设备持有来自你 CA 的密钥；谁在使用该设备由你的身份提供者和策略的组决定。
+
+## 一句话总结
+
+- 证书态势检查信任 `Corp Root CA`；附加到 `laptops` 到 `internal-apps` 的策略后，它会让任何没有公司证书的笔记本电脑都无法看到该策略。
+- 笔记本电脑通过签署来自管理服务器的挑战来证明其持有密钥，连接期间每 4 小时一次。
+- Windows 和 macOS 在系统存储及配置文件所有者的存储中查找证书；Linux 读取 `/etc/netbird/certs` 或 tpm2-pkcs11 令牌。
+- 丢失密钥或让证书过期，策略会在 4 小时内消失。

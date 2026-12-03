@@ -1,0 +1,28 @@
+---
+title: "macOS"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  'NetBird 客户端支持的 macOS 版本和架构。'
+
+# macOS
+
+NetBird 客户端支持下面列出的 macOS 版本。每当 NetBird 升级其 Go 工具链且 Go 放弃某个较旧的 macOS 版本时，下限就会随之提高。
+
+<Warning>
+  下面的版本分界点源自每个 NetBird 版本所用 Go 版本的 [Go 工具链最低操作系统要求](https://go.dev/wiki/MinimumRequirements)。NetBird 的要求可能比 Go 更严格，因此依赖这些要求前请与团队确认。
+</Warning>
+
+## macOS 版本
+
+| 版本 | 架构 | 支持的版本 |
+|---|---|---|
+| macOS 12 Monterey 及更新版本 | x86_64、arm64 | NetBird 最新版本 |
+| macOS 11 Big Sur | x86_64、arm64 | ≤ v0.62.1 |
+| macOS 10.15 Catalina | x86_64 | ≤ v0.29.1 |
+| macOS 10.13 High Sierra、10.14 Mojave | x86_64 | ≤ v0.25.3 |
+
+## 报告兼容性问题
+
+请参阅[报告错误与问题](/help/report-bug-issues)。请附上你的 macOS 版本、硬件架构和 NetBird 客户端版本（`netbird version`）。

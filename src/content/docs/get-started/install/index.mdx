@@ -1,0 +1,103 @@
+---
+title: "安装 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 安装 NetBird
+
+如果您是新用户，请访问[快速入门指南](/get-started)。它将帮助您设置管理控制台并连接第一个客户端。如需快速安装说明（包括桌面应用程序），请通过管理控制台访问[安装提示](https://app.netbird.io/install)。要查看所有客户端安装方法，我们提供了各种特定平台的页面。
+
+<Button href="https://app.netbird.io/install" arrow="right" children="下载 NetBird" />
+
+NetBird 客户端允许对等节点加入现有的 NetBird 部署。如果尚无 NetBird 部署，则有托管版和[自托管](/selfhosted/selfhosted-quickstart)两种选项。
+
+## 安装与更新说明
+* [在 Linux 上安装](/get-started/install/linux)
+* [在 macOS 上安装](/get-started/install/macos)
+* [在 Windows 上安装](/get-started/install/windows)
+* [在 Android 上安装](/get-started/install/android)
+* [在 iOS 上安装](/get-started/install/ios)
+
+## 其他平台
+* [在 Synology 上安装](/get-started/install/synology)
+* [在 TrueNAS 上安装](/get-started/install/truenas)
+* [在 Unraid 上安装](/get-started/install/unraid)
+* [在 pfSense 上安装](/get-started/install/pfsense)
+* [在 OPNsense 上安装](/get-started/install/opnsense)
+* [在 OpenWrt 上安装](/get-started/install/openwrt)
+* [在 MikroTik 上安装](/get-started/install/mikrotik)
+* [在树莓派上安装](/get-started/install/raspberrypi)
+* [在 Proxmox VE 上安装](/get-started/install/proxmox-ve)
+
+## 使用 SSO 登录运行 NetBird
+### 桌面 UI 应用
+启动桌面应用，在主窗口或托盘/菜单栏菜单中点击 **Connect（连接）**。首次启动时，选择云版 NetBird 或输入自托管部署的 URL。NetBird 会打开浏览器以认证设备。完整的界面说明请参见[桌面应用指南](/client/desktop-app)。
+
+### CLI
+或者，您也可以使用命令行。只需运行
+   ```bash
+  netbird up
+   ```
+
+<Note>
+    它将打开浏览器并提示您输入电子邮件和密码。请按照说明操作。
+</Note>
+
+<p>
+    <img src="/docs-static/img/get-started/netbird-sso-login-cmd.gif" alt="整体示意图" className="imagewrapper-big"/>
+</p>
+
+检查连接状态：
+```bash
+  netbird status
+```
+
+## 使用安装密钥运行 NetBird
+如果要激活服务器对等节点，可以使用[安装密钥](/manage/peers/register-machines-using-setup-keys)，步骤如下。
+
+> 当您使用 ansible 和 terraform 等基础设施即代码工具运行多个服务器实例时，这尤其有用。
+
+1. 登录管理服务。您需要手头有一个 `setup key`（安装密钥）（参见[安装密钥](/manage/peers/register-machines-using-setup-keys)）。
+
+适用于所有系统：
+```bash
+  netbird up --setup-key <SETUP KEY>
+```
+
+对于 **Docker**，可以使用以下命令运行：
+```bash
+docker run --network host --privileged --rm -d -e NB_SETUP_KEY=<SETUP KEY> -v netbird-client:/var/lib/netbird netbirdio/netbird:<TAG>
+```
+
+<Note>
+    将 `<TAG>` 替换为高于 0.6.0 的版本。
+</Note>
+
+或者，如果您托管自己的管理服务，请提供指向您的管理服务的 `--management-url` 属性：
+```bash
+  netbird up --setup-key <SETUP KEY> --management-url http://localhost:33073
+```
+
+<Note>
+    您也可以省略 `--setup-key` 属性。在这种情况下，工具会提示您输入密钥。
+</Note>
+
+2. 检查连接状态：
+```bash
+  netbird status
+```
+
+3. 检查您的 IP：
+
+在 **macOS** 上：
+````bash
+  sudo ifconfig utun100
+````
+在 **Linux** 上：
+```bash
+  ip addr show wt0
+     ```
+在 **Windows** 上：
+```bash
+  netsh interface ip show config name="wt0"
+```

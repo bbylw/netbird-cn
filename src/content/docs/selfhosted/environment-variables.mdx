@@ -1,0 +1,335 @@
+---
+title: "环境变量配置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 环境变量配置
+
+本页全面列出了自托管 NetBird 时可用的所有环境变量。环境变量允许你配置管理服务、信令服务、中继服务（包括嵌入式 STUN 服务器）和 Dashboard 服务。
+
+<Note>
+你在 `setup.env` 文件中设置的环境变量由 `configure.sh` 脚本用于生成最终配置文件。对 `setup.env` 的更改需要重新运行 `./configure.sh` 才能生效。
+</Note>
+
+## 概述
+
+NetBird 使用两种类型的环境变量：
+
+1. **设置变量**（`NETBIRD_` 前缀）——用于 docker-compose 模板和 `setup.env` 进行初始配置
+2. **运行时变量**（`NB_` 前缀）——可在运行时覆盖 CLI 标志，命名模式为 `--flag-name` → `NB_FLAG_NAME`
+
+## 核心设置变量
+
+这些变量在运行配置脚本之前在 `setup.env` 文件中设置。
+
+### 域名和网络
+
+| 变量 | 描述 | 示例 |
+|----------|-------------|---------|
+| `NETBIRD_DOMAIN` | 你的 NetBird 域名 | `netbird.example.com` |
+| `NETBIRD_LETSENCRYPT_EMAIL` | 用于 Let's Encrypt 证书的电子邮件 | `admin@example.com` |
+| `NETBIRD_DISABLE_LETSENCRYPT` | 禁用自动 Let's Encrypt | `true` |
+
+### 端口配置
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NETBIRD_MGMT_API_PORT` | `33073` | 管理 API 端口 |
+| `NETBIRD_SIGNAL_PORT` | `10000` | 信令服务器端口 |
+| `NETBIRD_RELAY_PORT` | `33080` | 中继服务器端口 |
+| `NGINX_SSL_PORT` | `443` | Dashboard HTTPS 端口 |
+
+### STUN 配置
+
+<Note>
+默认的快速启动部署使用中继服务的嵌入式 STUN 服务器。下面的变量通过 `relay.env` 配置中继容器内的 STUN 功能。
+</Note>
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NB_ENABLE_STUN` | `true` | 在中继服务中启用嵌入式 STUN 服务器 |
+| `NB_STUN_PORTS` | `3478` | STUN 服务器 UDP 端口 |
+| `NB_STUN_LOG_LEVEL` | `info` | STUN 服务器日志级别 |
+
+## 管理服务变量
+
+### 数据库配置
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NETBIRD_STORE_CONFIG_ENGINE` | `sqlite` | 存储引擎：`sqlite`、`postgres` 或 `mysql`（已弃用） |
+| `NETBIRD_STORE_ENGINE_POSTGRES_DSN` | - | PostgreSQL 连接字符串 |
+| `NETBIRD_STORE_ENGINE_MYSQL_DSN` | - | MySQL 连接字符串。已弃用，请参阅[从 MySQL 迁移到 PostgreSQL](/selfhosted/migration/mysql-to-postgresql) |
+| `NETBIRD_DATASTORE_ENC_KEY` | 自动生成 | 敏感数据的加密密钥 |
+
+<Note>
+PostgreSQL 设置详情请参阅[管理 Postgres 存储](/selfhosted/maintenance/postgres-store)。
+</Note>
+
+### 单账户模式
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NETBIRD_MGMT_SINGLE_ACCOUNT_MODE_DOMAIN` | - | 单账户模式的域名 |
+
+<Note>
+自 v0.10.1 起，NetBird 默认以单账户模式运行。所有加入你自托管实例的用户都将属于同一个账户/网络。
+</Note>
+
+### 中继配置
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NETBIRD_RELAY_ENDPOINT` | 中继服务器端点 URL |
+| `NETBIRD_RELAY_AUTH_SECRET` | 中继服务的共享身份验证密钥 |
+
+### 信令配置
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NETBIRD_SIGNAL_PROTOCOL` | 协议：`http` 或 `https` |
+
+### DNS 配置
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NETBIRD_MGMT_DNS_DOMAIN` | `netbird.selfhosted` | 用于对等节点解析的 DNS 域 |
+
+### TLS/证书
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NETBIRD_MGMT_API_CERT_FILE` | TLS 证书文件路径 |
+| `NETBIRD_MGMT_API_CERT_KEY_FILE` | TLS 证书密钥文件路径 |
+
+### 指标与分析
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NETBIRD_DISABLE_ANONYMOUS_METRICS` | `false` | 禁用匿名使用指标 |
+
+## 运行时环境变量（NB_ 前缀）
+
+这些变量可在运行时覆盖 CLI 标志。命名约定为 `NB_<FLAG_NAME>`，其中标志名大写并将连字符替换为下划线。
+
+### 管理服务运行时
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NB_PORT` | 服务器端口（覆盖 `--port`） |
+| `NB_DATADIR` | 数据目录（覆盖 `--datadir`） |
+| `NB_CONFIG` | 配置文件路径（覆盖 `--config`） |
+| `NB_LOG_LEVEL` | 日志级别：`debug`、`info`、`warn`、`error` |
+| `NB_LOG_FILE` | 日志文件路径 |
+| `NB_METRICS_PORT` | Prometheus 指标端口 |
+| `NB_LETSENCRYPT_DOMAIN` | Let's Encrypt 域名 |
+| `NB_CERT_FILE` | TLS 证书文件 |
+| `NB_CERT_KEY` | TLS 证书密钥文件 |
+| `NB_DNS_DOMAIN` | 对等节点的 DNS 域 |
+| `NB_DISABLE_GEOLITE_UPDATE` | 禁用 GeoLite 数据库更新 |
+| `NB_SETUP_PAT_ENABLED` | 在初始设置期间启用从 `/api/setup` 创建可选的个人访问令牌。请参阅[自动化设置](/selfhosted/automated-setup)。 |
+
+<Note>
+管理服务不读取 `--letsencrypt-listen-address` 的环境变量。请将其作为命令行标志传递。有关该设置的用途，请参阅[信令服务器变量](#signal-server-variables)下的 `NB_LETSENCRYPT_LISTEN_ADDRESS` 条目。
+</Note>
+
+### 高级运行时变量
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NB_PPROF_ADDR` | 在 `host:port` 地址（例如 `127.0.0.1:6060`）启动未经身份验证的 Go pprof HTTP 监听器。未设置则禁用它。绑定到回环地址或其他受信任的接口，并在更改后重启服务器；切勿将 pprof 直接暴露到公共互联网。 |
+| `NB_EVENT_ACTIVITY_LOG_ENABLED` | 启用活动日志事件 |
+| `NB_GET_ACCOUNT_BUFFER_INTERVAL` | 账户缓冲间隔时长 |
+| `NB_SQL_MAX_OPEN_CONNS` | SQL 数据库最大连接数 |
+| `NB_STORE_TRANSACTION_TIMEOUT` | 存储事务超时 |
+| `NB_ACCESS_LOG_STORE_ENGINE` | 访问日志存储引擎：`sqlite` 或 `postgres`。默认为主存储引擎 |
+| `NB_ACCESS_LOG_POSTGRES_DSN` | 专用访问日志 PostgreSQL 数据库的连接字符串。默认为主存储 DSN |
+| `NB_ACCESS_LOG_SQLITE_FILE` | 访问日志 SQLite 文件，相对路径时基于数据目录解析。默认为 `access_logs.db` |
+| `NB_ACCESS_LOG_SQL_MAX_OPEN_CONNS` | 访问日志 PostgreSQL 池的最大连接数。默认为 `NB_SQL_MAX_OPEN_CONNS` |
+| `NB_API_RATE_LIMITING_ENABLED` | 启用 API 速率限制 |
+| `NB_API_RATE_LIMITING_RPM` | 速率限制每分钟请求数 |
+| `NB_API_RATE_LIMITING_BURST` | 速率限制突发大小 |
+| `NETBIRD_METRICS_INTERVAL_IN_SECONDS` | 指标推送间隔 |
+
+### MCP 服务器运行时
+
+在 `netbird-server` 容器上设置这些变量，或在多容器部署中的 `management` 上设置。请参阅[自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server)。
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NB_MCP_ENABLED` | `false` | 在 `/api/mcp` 开启 MCP 服务器。OAuth 登录仅在嵌入式身份提供者或 `PKCEAuthorizationFlow` 下启动。按布尔值读取。 |
+| `NB_MCP_TOOLS` | 所有工具 | 要暴露的 MCP 工具的逗号分隔列表。未知的工具名称会导致管理服务在启动时停止。 |
+| `NB_MCP_OAUTH_KEY` | 数据存储加密密钥 | 至少 32 字节的密钥，用于封装 MCP OAuth 代码和令牌。更改它会让所有 MCP 客户端退出登录。使用 `openssl rand -base64 32` 生成。 |
+| `NB_CACHE_REDIS_ADDRESS` | - | 管理服务共享缓存的 Redis URL，例如 `redis://redis:6379`。设置后，MCP 登录会存储在那里并在重启后保留。如果无法访问 Redis，管理服务不会启动。`NB_IDP_CACHE_REDIS_ADDRESS` 是旧名称。 |
+
+## 信令服务器变量
+
+### 运行时变量
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NB_PORT` | 信令服务器端口 |
+| `NB_METRICS_PORT` | Prometheus 指标端口 |
+| `NB_SSL_DIR` | SSL 证书目录 |
+| `NB_LETSENCRYPT_DOMAIN` | Let's Encrypt 域名 |
+| `NB_LETSENCRYPT_LISTEN_ADDRESS` | 独立的 Let's Encrypt 验证监听器地址（覆盖 `--letsencrypt-listen-address`）。默认 `:443`。仅在启用 Let's Encrypt 且 `NB_PORT` 不是 `443` 时使用。当公共端口 443 被转发到 `NB_PORT` 时，将其设置为空值以禁用独立监听器。 |
+| `NB_CERT_FILE` | TLS 证书文件 |
+| `NB_CERT_KEY` | TLS 证书密钥文件 |
+| `NB_LOG_LEVEL` | 日志级别 |
+| `NB_LOG_FILE` | 日志文件路径 |
+| `NB_PEER_AUTH_PUBLIC_KEYS` | 用于验证对等节点身份验证令牌的管理服务的 base64 Ed25519 公钥，以逗号分隔。未设置时：信令服务忽略对等节点身份验证。请参阅[对等节点身份验证](/selfhosted/maintenance/peer-authentication) |
+| `NB_PEER_AUTH_REQUIRED` | 拒绝不进行身份验证的对等节点。默认 `false`。需要 `NB_PEER_AUTH_PUBLIC_KEYS` |
+| `NB_PEER_AUTH_HOSTNAMES` | 对等节点身份验证证明中接受的主机名，以逗号分隔。未设置时：不进行主机名检查 |
+| `NB_PEER_AUTH_CHECK_TIME` | 拒绝签名时间与本地时钟相差超过 10 分钟的对等节点身份验证证明。默认 `false` |
+
+## 组合式服务器变量
+
+组合式 `netbird-server` 容器从 `config.yaml` 读取其设置。从 NetBird v0.83.0 起，其中两个密钥可以改为来自容器上的环境变量，这样 `config.yaml` 就可以在不包含它们的情况下纳入版本控制。已设置且非空的变量会覆盖 `config.yaml` 中的字段。有关版本要求和例外情况，请参阅[将密钥排除在配置文件之外](/selfhosted/maintenance/configuration-files#keeping-secrets-out-of-the-config-file)。
+
+| 变量 | 覆盖 | 描述 |
+|----------|-----------|-------------|
+| `NB_AUTH_SECRET` | `server.authSecret` | 运行在 `netbird-server` 内部的中继服务的共享密钥。使用外部中继服务时，仅在 `server.relays.secret` 为空时适用 |
+| `NB_STORE_ENCRYPTION_KEY` | `server.store.encryptionKey` | 数据库加密密钥。在自托管企业版上，也是其集成使用的密钥 |
+
+## 中继服务器变量
+
+### 设置变量
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NETBIRD_RELAY_TAG` | Docker 镜像标签 |
+| `NETBIRD_RELAY_PORT` | 中继端口（默认：33080） |
+| `NETBIRD_RELAY_ENDPOINT` | 中继端点地址 |
+| `NETBIRD_RELAY_AUTH_SECRET` | 身份验证密钥 |
+| `NETBIRD_RELAY_DOMAIN` | 中继服务器域名 |
+
+### 运行时变量
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `NB_LOG_LEVEL` | `info` | 日志级别 |
+| `NB_LISTEN_ADDRESS` | `:443` | 监听地址 |
+| `NB_EXPOSED_ADDRESS` | - | 向对等节点暴露的地址 |
+| `NB_AUTH_SECRET` | - | 身份验证密钥。除非设置了 `NB_PEER_AUTH_REQUIRED`，否则为必需项，且不能与该变量同时使用 |
+| `NB_METRICS_PORT` | - | Prometheus 指标端口 |
+| `NB_TLS_CERT_FILE` | - | TLS 证书文件 |
+| `NB_TLS_KEY_FILE` | - | TLS 密钥文件 |
+| `NB_LETSENCRYPT_DATA_DIR` | - | Let's Encrypt 数据目录 |
+| `NB_LETSENCRYPT_DOMAINS` | - | Let's Encrypt 域名 |
+| `NB_LETSENCRYPT_EMAIL` | - | Let's Encrypt 电子邮件 |
+| `NB_HEALTH_LISTEN_ADDRESS` | - | 健康检查监听地址 |
+| `NB_TRUSTED_PROXIES` | - | 直接上游代理的 IP 地址或 CIDR，以逗号分隔，中继服务可以信任这些代理的 `X-Real-Ip` 和 `X-Real-Port` 请求头。为空时不信任任何转发头。 |
+| `NB_ENABLE_STUN` | `false` | 启用嵌入式 STUN 服务器 |
+| `NB_STUN_PORTS` | `3478` | STUN 服务器 UDP 端口（以逗号分隔） |
+| `NB_STUN_LOG_LEVEL` | `info` | STUN 服务器日志级别 |
+| `NB_PEER_AUTH_PUBLIC_KEYS` | - | 用于验证对等节点身份验证令牌的管理服务的 base64 Ed25519 公钥，以逗号分隔。未设置时：拒绝提供令牌的对等节点。在管理服务上启用对等节点身份验证之前设置它。请参阅[对等节点身份验证](/selfhosted/maintenance/peer-authentication) |
+| `NB_PEER_AUTH_REQUIRED` | `false` | 拒绝不进行身份验证的对等节点。需要 `NB_PEER_AUTH_PUBLIC_KEYS`。取代 `NB_AUTH_SECRET`：设置它时请移除该密钥 |
+| `NB_PEER_AUTH_HOSTNAMES` | - | 对等节点身份验证证明中接受的主机名，以逗号分隔。未设置时：不进行主机名检查 |
+| `NB_PEER_AUTH_CHECK_TIME` | `false` | 拒绝签名时间与本地时钟相差超过 10 分钟的对等节点身份验证证明 |
+
+## Dashboard 变量
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NETBIRD_MGMT_API_ENDPOINT` | 管理 API 端点 URL |
+| `NETBIRD_MGMT_GRPC_API_ENDPOINT` | 管理 gRPC 端点 |
+| `LETSENCRYPT_DOMAIN` | Let's Encrypt 域名（如果使用自己的证书，设置为 `none`） |
+| `LETSENCRYPT_EMAIL` | Let's Encrypt 电子邮件 |
+
+<Note>
+使用嵌入式身份提供者时，Dashboard 身份验证会自动配置。Dashboard 连接到管理服务内置的 OAuth2 端点。
+</Note>
+
+## Coturn（TURN 服务器）变量（旧版）
+
+<Note>
+默认的快速启动部署不再使用单独的 Coturn 容器。STUN 功能现在已嵌入中继服务中。下面的变量仅与仍使用 Coturn 的旧版部署或高级配置相关。
+</Note>
+
+Coturn 配置使用这些变量从模板生成：
+
+| 变量 | 默认值 | 描述 |
+|----------|---------|-------------|
+| `TURN_DOMAIN` | - | TURN 服务器域名 |
+| `TURN_USER` | - | TURN 用户名 |
+| `TURN_PASSWORD` | - | TURN 密码 |
+| `TURN_MIN_PORT` | `49152` | 最小中继端口 |
+| `TURN_MAX_PORT` | `65535` | 最大中继端口 |
+| `TURN_EXTERNAL_IP_CONFIG` | - | 外部 IP 配置 |
+
+Coturn 服务使用静态端口：`3478`（STUN/TURN）和 `5349`（TLS TURN）。
+
+## 配置示例
+
+### 基本设置
+
+```bash
+# setup.env
+NETBIRD_DOMAIN="netbird.example.com"
+NETBIRD_LETSENCRYPT_EMAIL="admin@example.com"
+```
+
+### PostgreSQL 数据库
+
+```bash
+# setup.env
+NETBIRD_STORE_CONFIG_ENGINE="postgres"
+NETBIRD_STORE_ENGINE_POSTGRES_DSN="postgres://user:password@localhost:5432/netbird?sslmode=disable"
+```
+
+### 自定义端口（位于反向代理之后）
+
+```bash
+# setup.env
+NETBIRD_DOMAIN="netbird.example.com"
+NETBIRD_DISABLE_LETSENCRYPT="true"
+NETBIRD_MGMT_API_PORT="443"
+NETBIRD_SIGNAL_PORT="443"
+```
+
+### 禁用匿名指标
+
+```bash
+# setup.env
+NETBIRD_DISABLE_ANONYMOUS_METRICS="true"
+```
+
+### 启用 API 速率限制
+
+在你的容器环境或 docker-compose 中设置：
+
+```yaml
+environment:
+  - NB_API_RATE_LIMITING_ENABLED=true
+  - NB_API_RATE_LIMITING_RPM=60
+  - NB_API_RATE_LIMITING_BURST=10
+```
+
+### 启用 MCP 服务器
+
+在你的容器环境或 docker-compose 中设置：
+
+```yaml
+environment:
+  - NB_MCP_ENABLED=true
+  # 可选：仅暴露部分工具
+  - NB_MCP_TOOLS=list_peers,get_peer,list_groups,get_group
+```
+
+## 变量优先级
+
+配置值按以下顺序应用（后面的值覆盖前面的）：
+
+1. 默认值
+2. 配置文件（组合式设置为 `config.yaml`，旧版多容器设置为 `management.json`）
+3. 环境变量
+4. 命令行标志
+
+## 另请参阅
+
+- [自托管快速入门指南](/selfhosted/selfhosted-quickstart)
+- [高级自托管指南](/selfhosted/selfhosted-guide)
+- [配置文件参考](/selfhosted/maintenance/configuration-files)——docker-compose.yml、config.yaml 及其他配置文件的详细文档
+- [管理 SQLite 存储](/selfhosted/maintenance/sqlite-store)
+- [管理 Postgres 存储](/selfhosted/maintenance/postgres-store)
+- [自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server)

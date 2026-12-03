@@ -1,0 +1,118 @@
+---
+title: "为现有自托管部署启用智能体网络"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '为现有的自托管 NetBird 部署启用智能体网络。'
+
+# 为现有自托管部署启用智能体网络
+
+智能体网络让你的 NetBird 对等节点上的 AI 智能体能够通过 NetBird 提供的**智能体网络端点**调用 LLM 提供商（如 Anthropic 或 OpenAI）。提供商的 API 密钥保留在 NetBird 服务器上，而不在对等节点上。请参阅[什么是智能体网络？](/agent-network)。
+
+对于新部署，请遵循[智能体网络快速入门](/agent-network/quickstart)；本指南适用于你已经在运行的自托管部署。你的对等节点、组、访问控制策略、网络和反向代理服务会继续正常工作。
+
+<Note>
+    NetBird 智能体网络目前处于 beta 阶段。
+</Note>
+
+## 你将添加的内容
+
+1. **处于私有模式的 NetBird 反向代理。**智能体网络端点由 `proxy` 容器以 `NB_PROXY_PRIVATE=true` 提供。该代理运行自己的 NetBird 客户端。在私有模式下，它还会在该客户端的地址上接受来自你对等节点的连接，因此智能体可通过 WireGuard 隧道访问端点。
+2. **智能体网络区域。**一项设置即可在仪表板侧边栏中开启可折叠的**智能体网络**区域。
+
+## 开始之前
+
+- 使用[安装脚本](/selfhosted/selfhosted-quickstart)安装的自托管部署：你的 `docker-compose.yml` 包含一个 `netbird-server` 服务，而不是分离的 `management`、`signal` 和 `relay` 服务，并且前面有 Traefik。本指南不涵盖其他布局。
+- `netbird-server` v0.82.0 或更高版本，以及 dashboard v2.90.0 或更高版本。如果 `docker-compose.yml` 固定了镜像标签，请先将其设置为这些版本或更高版本。然后使用 `docker compose pull && docker compose up -d` 升级。
+- 对服务器及存放 `docker-compose.yml` 的目录的 shell 访问权限。
+- 如果你尚未运行反向代理：需满足[启用反向代理](/selfhosted/migration/enable-reverse-proxy#prerequisites)的先决条件，包括代理域名的通配符 DNS 记录以及可访问的 443 端口。
+
+## 第 1 步：添加反向代理
+
+如果你的部署已经运行 `proxy` 容器，请跳到第 2 步。
+
+否则，请按照[启用反向代理](/selfhosted/migration/enable-reverse-proxy)指南操作至**第 6 步：在仪表板中验证**。它会添加 `proxy` 服务及其 `proxy.env` 文件。
+
+## 第 2 步：开启私有模式
+
+在 `proxy.env` 中添加一行：
+
+```bash
+NB_PROXY_PRIVATE=true
+```
+
+私有模式使你的反向代理服务继续在代理的公共监听器上工作。不过，重新创建容器会重启代理，因此在此期间这些服务不可用。请在低峰时段安排此变更，然后重新创建代理容器：
+
+```bash
+docker compose up -d proxy
+```
+
+然后在 API 中检查结果。API 将代理列为**集群**；只有一个代理时，你的集群就是该代理。使用你自己的[个人访问令牌](/ipa/guides/authentication#using-personal-access-tokens)调用它，而不是代理访问令牌：
+
+```bash
+curl -s https://netbird.example.com/api/reverse-proxies/clusters \
+  --header "Authorization: Token <your-personal-access-token>"
+```
+
+代理重新连接后，`address` 为你的代理域名的条目会显示 `"online": true` 和 `"private": true`。
+
+如果希望智能体网络端点运行在不支持反向代理服务的代理上，请为其运行单独的代理集群；请参阅[使用 LEGO 的私有代理](/use-cases/security/private-proxy-with-lego)。
+
+<Note>
+    未开启私有模式时，你无法在第 4 步连接提供商：**连接提供商**会报告需要具有私有能力的反向代理集群，并且不允许你继续。通过 API 设置智能体网络（`POST /api/agent-network/settings`）会返回 `422`。
+</Note>
+
+## 第 3 步：显示智能体网络菜单
+
+在 `dashboard.env` 中添加一行：
+
+```bash
+NETBIRD_AGENT_NETWORK_ENABLED=true
+```
+
+注意后缀：`NETBIRD_AGENT_NETWORK` 是安装脚本的选项，仪表板不会读取它。
+
+重新创建 dashboard 容器：
+
+```bash
+docker compose up -d dashboard
+```
+
+重新加载仪表板。**智能体网络**区域会出现。在其中展开**智能体**，即可找到**连接智能体**、**提供商**和**智能体策略**。
+
+如果你通过 API 管理账户，账户设置 `settings.dashboard_features.agent_network: true` 也会开启该菜单；请参阅[账户 API 参考](/ipa/resources/accounts)。两者只需启用其一。
+
+## 第 4 步：在智能体网络快速入门中完成设置
+
+在智能体网络快速入门中，从[将你的设备添加到网络](/agent-network/quickstart#add-your-device-to-the-network)开始，一直执行到**创建策略**。这些章节会添加运行你的智能体的设备、连接提供商、配置智能体，并创建一条允许某个用户或对等节点源组使用该提供商的策略。然后回到下方的**验证**。
+
+## 验证
+
+向你的智能体网络端点发送测试请求，使用一个你的提供商账户可用的模型。对于 Anthropic：
+
+```bash
+curl https://<your-endpoint>/v1/messages \
+  --header "Content-Type: application/json" \
+  --header "anthropic-version: 2023-06-01" \
+  --data '{"model":"claude-opus-4-8","max_tokens":1024,"messages":[{"role":"user","content":"What is NetBird?"}]}'
+```
+
+以下检查假设按照本指南的设置，一个代理同时服务于你的反向代理服务和智能体网络端点。在单独的代理集群上，跳过第一项检查；那里的 `403` 结果未经验证，且请求到达其他代理时可能得到不同的错误。
+
+- 打开你现有的某个反向代理服务。它仍然可用。
+- 从策略源组中的对等节点发起请求，会返回 `200` 及提供商的回复，而对等节点上没有任何提供商密钥。
+- 从源组之外的对等节点，或从非 NetBird 对等节点的机器发起相同请求，会返回 `403`。
+
+因此，该端点可从互联网访问，但只会被拒绝。其主机名位于公共 DNS 中，来自 NetBird 外部的请求会到达你的服务器并获得 `403`，永远不会得到提供商的回复。只有策略源组中的对等节点能够通过：NetBird DNS 会为它们将该主机名解析为代理的 NetBird 地址。
+
+## 日后迁移到企业版
+
+如果你日后使用[迁移脚本](/selfhosted/enterprise/getting-started#3-migrate-an-existing-community-combined-deployment)将该部署迁移到企业版，智能体网络会继续正常工作：代理、带有私有模式的 `proxy.env`、`dashboard.env` 设置、代理访问令牌、你的智能体网络端点、提供商和策略都会保留下来。
+
+## 回顾
+
+- 如果还没有反向代理，请使用"启用反向代理"指南添加。
+- 在连接提供商之前，将 `NB_PROXY_PRIVATE=true` 写入 `proxy.env`。
+- 将 `NETBIRD_AGENT_NETWORK_ENABLED=true` 写入 `dashboard.env` 并重新创建 dashboard 以显示菜单。
+- 按照智能体网络快速入门连接提供商并创建策略。

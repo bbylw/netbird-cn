@@ -1,0 +1,51 @@
+---
+title: "中继指标"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = 'NetBird 中继服务记录的指标。'
+
+# 中继指标
+
+中继服务在无法建立直接 P2P 连接的对等节点之间转发加密的 WireGuard 流量。其指标涵盖已连接的对等节点、吞吐量，以及每个对等节点的身份验证和记录路径。所有指标名称都以 `relay_` 为前缀。
+
+## 端点
+
+| 设置 | 默认值 |
+| --- | --- |
+| 地址 | `0.0.0.0` |
+| 端口 | `9090` |
+| 路径 | `/metrics` |
+| 标志 | `--metrics-port` |
+
+```bash
+netbird-relay --metrics-port 9090
+```
+
+在组合容器中，指标端口通过 `config.yaml` 中的 `server.metricsPort` 设置，并与管理服务及信令服务共享。请参阅[组合部署](/selfhosted/observability/combined)。
+
+<Note>
+中继还会在 `:9000` 上运行一个独立的健康检查服务器（可通过 `--health-listen-address` / `-H` 配置）。该健康检查服务器**不**暴露指标。
+</Note>
+
+## 对等节点
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `relay_peers` | 仪表 | 当前已连接的对等节点。 |
+| `relay_peers_active` | 仪表 | 在最近 30 秒内交换过流量的对等节点。 |
+| `relay_peers_idle` | 仪表 | 已连接且至少空闲 30 秒的对等节点。 |
+| `relay_peer_authentication_time_milliseconds` | 直方图 | 验证对等节点身份所需时间。单位：毫秒。 |
+| `relay_peer_store_time_milliseconds` | 直方图 | 在内存存储中注册对等节点所需时间。单位：毫秒。 |
+| `relay_peer_reconnections_total` | 计数器 | 对等节点重新连接（已有对等节点 ID 重新注册）。 |
+
+## 流量
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `relay_transfer_sent_bytes_total` | 计数器 | 发送给对等节点的字节数。 |
+| `relay_transfer_received_bytes_total` | 计数器 | 从对等节点接收的字节数。 |
+
+## Grafana 仪表盘
+
+[仪表盘](/selfhosted/observability/dashboards)中提供了现成的中继仪表盘。

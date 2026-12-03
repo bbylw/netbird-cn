@@ -1,0 +1,21 @@
+---
+title: "Android 上的 NetBird 客户端"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "Android 特有的 NetBird 客户端故障排查：启用跟踪日志并使用 ADB 捕获。"
+
+# Android 上的 NetBird 客户端
+
+NetBird 客户端在 Android 上的特有步骤。对于所有跨平台内容（客户端状态、连通性、登录和 DNS），请从[排查客户端问题](/help/troubleshooting-client)开始。
+
+## 启用跟踪日志并使用 ADB 捕获
+
+1. 在设备的开发者选项中启用 **ADB**。
+2. 在 NetBird 应用中，将日志级别设置为 **Trace**（高级菜单中的一个复选框）。
+3. 安装 ADB 平台工具（[SDK platform-tools](https://developer.android.com/tools/releases/platform-tools) 包的一部分），然后捕获日志。在 Linux 上：
+
+```shell
+sudo adb logcat -v time | grep GoLog
+```

@@ -1,0 +1,611 @@
+---
+title: "使用 Acronis Cyber Protect Cloud 部署 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 Acronis Cyber Protect Cloud 部署 NetBird
+
+Acronis Cyber Protect Cloud 是面向托管服务提供商（MSP）和企业 IT 部门的集中管理平台，通过统一平台提供全面的网络安全与数据保护。Acronis 的远程监控与管理（RMM）功能使 IT 专业人员能够高效监管客户网络、自动化维护任务，并在 Windows、macOS 和 Linux 机器上大规模远程部署软件。当 MSP 需要在多个客户环境中安装 NetBird 等安全解决方案而无需在每台终端上人工操作时，这种软件部署能力就显得尤为强大。
+
+NetBird 提供基于 WireGuard 的覆盖网络，具备零信任网络访问能力，可与 RMM 部署工作流无缝集成。一旦 Acronis RMM 完成自动化安装和初始配置，NetBird 便通过对等私有网络基础设施提供安全的网络连通性，后续无需任何人工配置。这种集成形成了一种精简的运维方式：
+
+- **Acronis Cyber Protect Cloud** 自动安装 NetBird、管理更新，并维护各客户网络的部署合规性
+- **NetBird** 建立具有精细访问控制的安全网络路径和直接加密连接
+- **组合方案** 提供自动化的零信任网络部署以及集中管理能力
+
+这种方式让 MSP 能够高效部署全面的零信任安全解决方案，同时对安装流程和持续的网络访问策略保持集中控制。
+
+在这份实操教程中，您将学习如何使用 Acronis Cyber Protect Cloud 的软件部署能力，在 Windows 和 macOS 机器上安装并配置 NetBird，为分布式团队创建安全且易于管理的网络环境。
+
+## 前提条件
+
+开始本教程之前，请确保您已具备以下条件：
+
+- 一个具有管理权限、可创建和管理访问策略的 [NetBird 账户](https://app.netbird.io)。
+- 从 [NetBird 安装文档](/get-started/install/windows)下载的 NetBird Windows 安装程序（`exe` 或 `.msi`）
+- 有效的 [Acronis Cyber Protect Cloud](https://www.acronis.com/en-us/products/cloud/cyber-protect/) 订阅，例如 [Cyber Protect Advanced](https://www.acronis.com/en-us/support/documentation/AcronisCyberProtect_15/index.html#editions-and-licensing.html)。
+- 已在所有目标 Windows 和 macOS 机器上[安装并注册 Acronis Cyber Protect Cloud Agent](https://www.acronis.com/en-us/support/documentation/AcronisCyberProtect_15/index.html#installation-overview.html)。
+- 具有 Acronis Cyber Protect Cloud 控制台的管理访问权限，并[具备管理软件部署和设备策略的权限](https://www.acronis.com/en-us/support/documentation/AcronisCyberProtect_15/index.html#adding-administrators-acronis-account.html)。
+- Acronis Protect Cloud 的**所有设备**屏幕中至少列出一台 Windows 设备和一台 macOS 设备。
+
+## 设置 NetBird 访问策略以实现团队专属权限
+
+[NetBird 的访问控制策略](/manage/access-control/manage-network-access)让您可以在 Acronis Cyber Protect Cloud 旁实施零信任安全方法。它使您能够基于用户组和资源类别定义精确权限，确保团队成员只能访问其特定角色所需的内容。这种精细化方式与 MSP 管理具有不同访问要求的多个客户环境的需求相契合。
+
+这些策略与 Acronis RMM 的监控和管理能力协同工作。Acronis 监控系统合规性并维护设备健康状况，NetBird 则基于预定义的组成员身份强制执行网络级访问限制。
+
+例如，我们来创建一条访问策略。虽然 macOS 的步骤相同，但为简单起见，本演示将使用 Windows 组。我们的目标是让 `IT Administrators` 团队访问 `Windows Workstations` 组：
+
+- 使用管理员凭据登录您的 NetBird 管理控制台
+- 导航到 `Networking > Access Control > Policies`，点击右上角的 `Add Policy` 按钮
+- 将来源组设置为 `IT Administrators`，目标组设置为 `Windows Workstations`
+- 根据所需的访问模式配置协议和端口设置（例如，用于 SSH 访问服务器的 TCP 22、用于 Web 服务器的 TCP 80 等）
+
+![访问控制策略设置](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-01.png)
+
+为该策略提供一个描述性名称，例如 "IT to Windows machines"，以表明其用途，然后点击 `Save` 创建并启用该策略。
+
+这条访问策略会自动应用于由 Acronis Cyber Protect Cloud 管理且属于 `IT Administrators` 组中用户的所有设备，为他们提供对指定资源的安全访问，同时防止向未授权系统进行横向移动。策略强制在网络层面执行，与 Acronis Cyber Protect Cloud 的设备级监控和管理能力形成互补。
+
+此外，用户只有在设备通过 Acronis Cyber Protect Cloud 受到主动监控和维护时才会获得此网络访问权限，从而形成设备健康监控与网络访问控制协同工作的全面安全方案。这确保了只有受到妥善管理和合规的设备才能与受保护资源建立安全网络连接。
+
+<Note>
+    为获得最大安全性，请针对每一项不同的访问需求创建独立的策略，而不是过于宽泛的策略。这种方式通过确保与岗位职责相匹配的精确访问控制，并在多客户 MSP 环境中降低复杂性，从而最小化您的攻击面。
+</Note>
+
+配置好这些访问策略后，您现在可以继续使用 Acronis 的软件部署能力在受管理的 Windows 机器上安装 NetBird，确保所有团队成员都自动部署并配置了所需的安全连接客户端。
+
+## 使用 Acronis 包在 Windows 上安装 NetBird
+
+本节演示如何在 Acronis Cyber Protect Cloud 中创建软件包，并使用自动化安装命令在受管理的 Windows 机器上部署 NetBird。
+
+### 将 NetBird 安装包添加到 Acronis
+
+登录 Acronis Cyber Protect Cloud，导航到 `SOFTWARE MANAGEMENT > My packages`，点击 `Add package` 按钮。
+
+在 `General information` 选项卡中，为软件包提供描述性名称（例如 "NetBird EXE Installer"）并指定供应商名称。可选地添加软件包描述，并从下拉菜单中选择合适的许可类型。点击 `Next` 继续。
+
+在 `Upload package` 选项卡中，输入安装程序版本（必填字段）并选择目标架构类型。点击右上角的 `+ Upload` 按钮上传 NetBird 安装包。
+
+![上传软件包](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-06.png)
+
+从本地系统中选择 NetBird 安装程序文件。上传完成后，点击 `Next` 继续。
+
+在 `Install / Uninstall commands` 选项卡中，输入以下命令以配置静默安装参数：
+
+- **安装选项：** `"{{full_path}}" /S`
+- **卸载选项：** `{{uninstall_cmd}} /S`
+
+`/S` 参数确保 NetBird 的 EXE 安装程序静默安装，不出现用户提示，而 `{{full_path}}` 和 `{{uninstall_cmd}}` 是 Acronis 变量，在部署时会自动解析为正确路径。准备好后点击 `Next`。
+
+<Note>
+    如果您使用 NetBird 的 MSI 安装程序而非 EXE 安装程序，请在**安装选项**字段中使用 `/qn` 代替 `"{{full_path}}" /S`。两种安装程序类型的**卸载选项**字段保持一致（`{{uninstall_cmd}} /S`）。从 v0.75.0 开始，两种安装程序都不会创建机器级的 UI 自动启动项，MSI 也没有 `AUTOSTART` 属性。桌面应用按用户管理**登录时启动 NetBird UI**。使用 [`disableAutostart` MDM 设置](/client/mdm-integration#disableAutostart)在受管终端上禁用它。
+</Note>
+
+![安装 / 卸载命令](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-08.png)
+
+在 `Summary` 选项卡中，检查所有软件包配置细节是否准确。勾选所需复选框以确认设置并接受最终用户许可协议 (EULA) 条款。点击 `Next` 继续。
+
+`Digital signature check` 选项卡为上传的软件包提供安全验证选项。启用数字签名检查以确保软件包的完整性和真实性 —— 这是企业部署的安全最佳实践。点击 `Add package` 完成软件包创建流程。
+
+![数字签名检查](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-10.png)
+
+Acronis 会自动执行数字签名验证。完成后，您会在软件库中看到 NetBird 软件包旁显示 `Verified` 状态。
+
+NetBird 软件包已成功添加到 Acronis 软件库，现在可以继续将其部署到受管理的 Windows 机器上。
+
+### 将 NetBird 软件包部署到 Windows 终端
+
+Acronis Cyber Protect Cloud 提供多种部署方式来在受管理的 Windows 机器上安装 NetBird，让您可以选择最适合自身运维工作流和调度要求的方式。
+
+**方法 1：从软件包库直接安装**
+
+要从可用软件包安装 NetBird，请导航到 `SOFTWARE MANAGEMENT > My packages`，点击 NetBird 软件包旁边的三点菜单。从下拉选项中选择 `Install`。
+
+![从 My packages 安装 NetBird](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-12.png)
+
+在 `Deploy software` 窗口中，点击 `+ Add workloads`，从可用终端中选择目标机器。
+
+在本例中，我们选择了一台名为 `Windows-11` 的终端。点击 `Install now` 按钮开始立即部署。
+
+![Windows-11 工作负载](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-14.png)
+
+通过导航到 `MONITORING > Activities` 监控安装进度，您可以在其中跟踪所有选定机器上的部署状态。
+
+通过导航到 `SOFTWARE MANAGEMENT > Software inventory` 验证安装是否成功，NetBird 应出现在每台目标机器的已安装软件列表中。
+
+![软件清单](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-16.png)
+
+**方法 2：从设备管理批量选择**
+
+或者，导航到 `DEVICES > All devices`，勾选所有要纳入部署的目标终端。点击任意选中的设备打开右侧边栏，然后选择 `Deploy software`。这种方式会打开相同的 `Deploy software` 界面，并已预先选好要部署的工作负载。
+
+![从 All devices 安装 NetBird](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-17.png)
+
+**方法 3：计划部署方案**
+
+要进行更高级的部署控制，请使用 Acronis 的部署计划功能。导航到 `MANAGEMENT > Software deployment plans`，点击右上角的 `+ Create plan`。
+
+在 `Create software deployment plan` 窗口中，点击铅笔图标自定义计划名称，在 Action 下选择 `Install` 或 `Uninstall`，然后点击 `Select software` 添加 NetBird 软件包。通过设置自动执行的具体日期和时间来配置首选部署计划。
+
+配置好计划参数后，点击 `Create` 保存计划以备将来使用，或点击 `+ Add workloads` 立即选择目标终端并执行部署。
+
+![选择工作负载](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-20.png)
+
+部署计划的优势在于能够实现跨多个客户环境的定时、可重复安装，让 MSP 可以在指定维护窗口内标准化 NetBird 部署，同时在所有受管终端上保持一致的配置管理。
+
+## 使用 PowerShell 脚本在 Windows 上安装 NetBird
+
+除软件包外，Acronis Cyber Protect Cloud 还允许您使用 PowerShell 脚本安装 NetBird。这种方法便于在 Windows Server 上自动化安装 NetBird，尤其是当您计划使用[安装密钥](/manage/peers/register-machines-using-setup-keys)时。
+
+### 将 NetBird PowerShell 脚本添加到 Acronis
+
+要添加新的 PowerShell 脚本，请导航到 `MANAGEMENT > Script repository`，点击 `Create script by using AI` 按钮。
+
+将以下脚本粘贴到 IDE 中：
+
+```shell
+# NetBird Windows Installation Script
+# Requires Administrator privileges
+
+param(
+    [string]$SetupKey = "",
+    [string]$ManagementUrl = "",
+    [switch]$Silent = $true
+)
+
+# Check if running as Administrator
+if (-NOT ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
+    Write-Error "This script requires Administrator privileges. Please run as Administrator."
+    exit 1
+}
+
+try {
+    # Define variables
+    $TempDir = $env:TEMP
+    $NetBirdInstaller = "$TempDir\netbird-installer.exe"
+    
+    # Get the latest release URL from GitHub API
+    Write-Host "Fetching latest NetBird release information..."
+    $ReleaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/netbirdio/netbird/releases/latest"
+    
+    # Find Windows installer (look for .exe file)
+    $WindowsAsset = $ReleaseInfo.assets | Where-Object { $_.name -like "*windows*" -and $_.name -like "*.exe" }
+    
+    if (-not $WindowsAsset) {
+        Write-Error "Could not find Windows installer in latest release"
+        exit 1
+    }
+    
+    $DownloadUrl = $WindowsAsset.browser_download_url
+    Write-Host "Found installer: $($WindowsAsset.name)"
+    
+    # Download the installer
+    Write-Host "Downloading NetBird installer..."
+    Invoke-WebRequest -Uri $DownloadUrl -OutFile $NetBirdInstaller
+    
+    # Install NetBird
+    Write-Host "Installing NetBird..."
+    if ($Silent) {
+        $InstallArgs = "/S"  # Silent installation flag for NSIS-based installers
+        Start-Process -FilePath $NetBirdInstaller -ArgumentList $InstallArgs -Wait -NoNewWindow
+    } else {
+        Start-Process -FilePath $NetBirdInstaller -Wait
+    }
+    
+    # Verify installation
+    $NetBirdPath = "C:\Program Files\NetBird\netbird.exe"
+    if (Test-Path $NetBirdPath) {
+        Write-Host "NetBird installed successfully at: $NetBirdPath" -ForegroundColor Green
+        
+        # Start NetBird service if it exists
+        $Service = Get-Service -Name "NetBird*" -ErrorAction SilentlyContinue
+        if ($Service) {
+            Write-Host "Starting NetBird service..."
+            Start-Service $Service.Name
+        }
+        
+        # Connect with setup key if provided
+        if ($SetupKey) {
+            Write-Host "Connecting NetBird with setup key..."
+            $ConnectArgs = @("up", "--setup-key", $SetupKey)
+            if ($ManagementUrl) {
+                $ConnectArgs += @("--management-url", $ManagementUrl)
+            }
+            & $NetBirdPath $ConnectArgs
+        }
+        
+    } else {
+        Write-Error "Installation verification failed. NetBird not found at expected location."
+        exit 1
+    }
+    
+} catch {
+    Write-Error "Installation failed: $($_.Exception.Message)"
+    exit 1
+} finally {
+    # Cleanup
+    if (Test-Path $NetBirdInstaller) {
+        Remove-Item $NetBirdInstaller -Force
+    }
+}
+
+Write-Host "NetBird installation completed successfully!" -ForegroundColor Green
+```
+
+该脚本会自动从官方发布页面下载最新的 `.exe` 安装程序，并使用静默标志进行安装。
+
+接下来，在右侧边栏中：
+
+- 为脚本输入描述性名称（例如 NetBird EXE Script）
+- 确保 `Language` 设置为 `PowerShell`，`Operating system` 设置为 `Windows`。
+- 如有需要，Acronis 允许您向安装程序传递 `Arguments`，例如安装密钥和管理 URL。
+- 完成后，将脚本状态设置为 `Approved` 并点击 `Save`。
+
+按照类似流程，您可以添加以下脚本以使用 MSI 安装程序代替 EXE 安装程序：
+
+```shell
+# NetBird MSI Installation Script
+# Requires Administrator privileges
+
+param(
+    [string]$SetupKey = "",
+    [string]$ManagementUrl = "",
+    [switch]$UseLatestRelease = $true
+)
+
+# Check if running as Administrator
+if (-NOT ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
+    Write-Error "This script requires Administrator privileges. Please run as Administrator."
+    exit 1
+}
+
+try {
+    # Define variables
+    $TempDir = $env:TEMP
+    $NetBirdMSI = "$TempDir\netbird-installer.msi"
+    
+    if ($UseLatestRelease) {
+        # Get the latest release from GitHub API
+        Write-Host "Fetching latest NetBird release information..."
+        $ReleaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/netbirdio/netbird/releases/latest"
+        
+        # Find MSI installer
+        $MSIAsset = $ReleaseInfo.assets | Where-Object { $_.name -like "*windows*" -and $_.name -like "*.msi" }
+        
+        if (-not $MSIAsset) {
+            Write-Error "Could not find Windows MSI installer in latest release"
+            exit 1
+        }
+        
+        $DownloadUrl = $MSIAsset.browser_download_url
+        Write-Host "Found MSI installer: $($MSIAsset.name)"
+    } else {
+        # Use the direct package repository URL
+        $DownloadUrl = "https://pkgs.netbird.io/windows/msi/x64/netbird_installer_windows_amd64.msi"
+        Write-Host "Using direct package repository URL"
+    }
+    
+    # Download the MSI installer
+    Write-Host "Downloading NetBird MSI installer from: $DownloadUrl"
+    try {
+        Invoke-WebRequest -Uri $DownloadUrl -OutFile $NetBirdMSI -UseBasicParsing
+        Write-Host "Download completed successfully"
+    } catch {
+        Write-Error "Failed to download MSI installer: $($_.Exception.Message)"
+        exit 1
+    }
+    
+    # Verify MSI file was downloaded
+    if (-not (Test-Path $NetBirdMSI)) {
+        Write-Error "MSI installer file not found after download"
+        exit 1
+    }
+    
+    # Install NetBird using msiexec
+    Write-Host "Installing NetBird via MSI..."
+    $LogFile = "$TempDir\netbird-install.log"
+    
+    # Build MSI installation arguments
+    $MsiArgs = @(
+        "/i", $NetBirdMSI,
+        "/qn",           # Quiet mode, no user interface
+        "/norestart",    # Do not restart automatically
+        "/L*v", $LogFile # Verbose logging
+    )
+    
+    # Add setup key if provided
+    if ($SetupKey) {
+        $MsiArgs += "SETUP_KEY=$SetupKey"
+    }
+    
+    # Add management URL if provided
+    if ($ManagementUrl) {
+        $MsiArgs += "MANAGEMENT_URL=$ManagementUrl"
+    }
+    
+    Write-Host "Running: msiexec $($MsiArgs -join ' ')"
+    $Process = Start-Process -FilePath "msiexec.exe" -ArgumentList $MsiArgs -Wait -PassThru -NoNewWindow
+    
+    # Check installation result
+    if ($Process.ExitCode -eq 0) {
+        Write-Host "NetBird MSI installation completed successfully" -ForegroundColor Green
+        
+        # Verify installation
+        $NetBirdPath = "C:\Program Files\NetBird\netbird.exe"
+        if (Test-Path $NetBirdPath) {
+            Write-Host "NetBird installed successfully at: $NetBirdPath" -ForegroundColor Green
+            
+            # Start NetBird service
+            $Service = Get-Service -Name "*NetBird*" -ErrorAction SilentlyContinue
+            if ($Service) {
+                Write-Host "Starting NetBird service..."
+                Start-Service $Service.Name -ErrorAction SilentlyContinue
+            }
+            
+            # Connect with setup key if provided and not already configured via MSI properties
+            if ($SetupKey -and -not $MsiArgs.Contains("SETUP_KEY")) {
+                Write-Host "Connecting NetBird with setup key..."
+                $ConnectArgs = @("up", "--setup-key", $SetupKey)
+                if ($ManagementUrl) {
+                    $ConnectArgs += @("--management-url", $ManagementUrl)
+                }
+                & $NetBirdPath $ConnectArgs
+            }
+            
+        } else {
+            Write-Error "Installation verification failed. NetBird not found at expected location."
+            if (Test-Path $LogFile) {
+                Write-Host "Installation log content:"
+                Get-Content $LogFile | Select-Object -Last 20
+            }
+            exit 1
+        }
+        
+    } else {
+        Write-Error "MSI installation failed with exit code: $($Process.ExitCode)"
+        if (Test-Path $LogFile) {
+            Write-Host "Installation log content:"
+            Get-Content $LogFile | Select-Object -Last 20
+        }
+        exit 1
+    }
+    
+} catch {
+    Write-Error "Installation failed: $($_.Exception.Message)"
+    exit 1
+} finally {
+    # Cleanup
+    if (Test-Path $NetBirdMSI) {
+        Remove-Item $NetBirdMSI -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-Host "NetBird MSI installation completed successfully!" -ForegroundColor Green
+```
+
+该脚本会下载官方 `.msi` 安装程序，并使用静默标志在 Windows 机器上安装 NetBird，与 `.exe` 安装程序一样。
+
+同样，您可以添加一个**卸载 NetBird**脚本：
+
+```shell
+# NetBird Windows Uninstall Script
+# Requires Administrator privileges
+
+param(
+    [switch]$Silent = $true,
+    [switch]$Force = $false
+)
+
+# Check if running as Administrator
+if (-NOT ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
+    Write-Error "This script requires Administrator privileges. Please run as Administrator."
+    exit 1
+}
+
+try {
+    Write-Host "Starting NetBird uninstallation..." -ForegroundColor Yellow
+    
+    # Define paths
+    $NetBirdPath = "C:\Program Files\NetBird"
+    $NetBirdUninstaller = "$NetBirdPath\netbird_uninstall.exe"
+    $NetBirdExe = "$NetBirdPath\netbird.exe"
+    
+    # Stop NetBird service first
+    Write-Host "Stopping NetBird services..."
+    try {
+        $NetBirdServices = Get-Service -Name "*NetBird*" -ErrorAction SilentlyContinue
+        foreach ($Service in $NetBirdServices) {
+            if ($Service.Status -eq 'Running') {
+                Write-Host "Stopping service: $($Service.Name)"
+                Stop-Service $Service.Name -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } catch {
+        Write-Warning "Could not stop NetBird services: $($_.Exception.Message)"
+    }
+    
+    # Use NetBird CLI to uninstall service if available
+    if (Test-Path $NetBirdExe) {
+        try {
+            Write-Host "Uninstalling NetBird service via CLI..."
+            & $NetBirdExe service uninstall
+        } catch {
+            Write-Warning "CLI service uninstall failed: $($_.Exception.Message)"
+        }
+    }
+    
+    # Stop all NetBird processes
+    Write-Host "Stopping NetBird processes..."
+    try {
+        Get-Process | Where-Object { $_.Name -like "*netbird*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    } catch {
+        Write-Warning "Could not stop all NetBird processes: $($_.Exception.Message)"
+    }
+    
+    # Run the uninstaller
+    if (Test-Path $NetBirdUninstaller) {
+        Write-Host "Running NetBird uninstaller: $NetBirdUninstaller"
+        
+        if ($Silent) {
+            $UninstallArgs = "/S"  # Silent uninstall flag
+            $Process = Start-Process -FilePath $NetBirdUninstaller -ArgumentList $UninstallArgs -Wait -PassThru -NoNewWindow
+        } else {
+            $Process = Start-Process -FilePath $NetBirdUninstaller -Wait -PassThru
+        }
+        
+        if ($Process.ExitCode -eq 0) {
+            Write-Host "NetBird uninstaller completed successfully" -ForegroundColor Green
+        } else {
+            Write-Warning "Uninstaller exit code: $($Process.ExitCode)"
+        }
+        
+    } else {
+        Write-Warning "NetBird uninstaller not found at: $NetBirdUninstaller"
+        
+        # Alternative: Try using Windows Uninstall via registry/WMI
+        Write-Host "Attempting alternative uninstall method..."
+        try {
+            $UninstallEntry = Get-WmiObject -Class Win32_Product | Where-Object { $_.Name -like "*NetBird*" }
+            if ($UninstallEntry) {
+                Write-Host "Found NetBird in installed programs, removing..."
+                $UninstallEntry.Uninstall()
+            }
+        } catch {
+            Write-Warning "Alternative uninstall method failed: $($_.Exception.Message)"
+        }
+    }
+    
+    # Verify uninstallation
+    Start-Sleep -Seconds 3
+    
+    if (Test-Path $NetBirdPath) {
+        if ($Force) {
+            Write-Host "Force removing remaining NetBird directory..."
+            Remove-Item $NetBirdPath -Recurse -Force -ErrorAction SilentlyContinue
+        } else {
+            Write-Warning "NetBird directory still exists at: $NetBirdPath"
+            Write-Host "Use -Force parameter to remove remaining files"
+        }
+    } else {
+        Write-Host "NetBird directory removed successfully" -ForegroundColor Green
+    }
+    
+    # Check for remaining services
+    $RemainingServices = Get-Service -Name "*NetBird*" -ErrorAction SilentlyContinue
+    if ($RemainingServices) {
+        Write-Warning "Some NetBird services may still be present:"
+        $RemainingServices | ForEach-Object { Write-Host "  - $($_.Name) ($($_.Status))" }
+    } else {
+        Write-Host "All NetBird services removed successfully" -ForegroundColor Green
+    }
+    
+} catch {
+    Write-Error "Uninstallation failed: $($_.Exception.Message)"
+    exit 1
+}
+
+Write-Host "NetBird uninstallation process completed!" -ForegroundColor Green
+```
+
+该脚本使用静默标志执行 `netbird_uninstall.exe`，从 Windows 终端移除 NetBird。
+
+如果您需要编辑或删除任何脚本，可以导航到 `MANAGEMENT > Script repository > My scripts` 完成。
+
+### 将 NetBird 脚本部署到 Windows 终端
+
+与软件包一样，您可以使用不同方式将 NetBird 脚本部署到 Windows 终端：
+
+**方法 1：从 My scripts 快速运行**
+
+导航到 `MANAGEMENT > Script repository > My scripts`，点击要安装的脚本上的三点菜单，选择 `Script quick run`：
+
+![脚本快速运行](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-25.png)
+
+接下来，可以选择要在其中运行脚本的工作负载，然后点击 `Run now` 按钮。
+
+![运行脚本](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-26.png)
+
+与之前一样，可以通过导航到 `MONITORING > Activities` 跟踪安装进度。
+
+**方法 2：计划脚本方案**
+
+导航到 `MANAGEMENT > Scripting plans`，点击 `Create plan`。接下来：
+
+- 点击小"铅笔"图标为方案命名。
+- 选择要运行的脚本、运行计划和最长持续时间
+- 添加所需的工作负载
+- 准备好后，点击 `Create` 按钮。
+
+![创建脚本方案](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-windows-27.png)
+
+在 `MANAGEMENT > Scripting plans` 中，您可以点击任意方案的三点菜单查看其详情、编辑或手动运行。
+
+## 使用 Bash 脚本在 macOS 上安装 NetBird
+
+对于大规模部署，您可以使用 Bash 脚本在多个 macOS 终端上自动化安装 NetBird 客户端。此方法直接从 NetBird 的 GitHub 发布页面下载官方软件包并继续安装。
+
+您可以选择使用 NetBird 的[安装密钥](/manage/peers/register-machines-using-setup-keys)在配置期间预授权设备。该密钥确保机器加入网络后，会自动被放入正确的组并应用所有相应的访问权限。
+
+### 将 NetBird Bash 脚本添加到 Acronis
+
+使用以下命令下载最新的 NetBird macOS 安装脚本：
+
+```shell
+curl -fsSL https://pkgs.netbird.io/install.sh > install.sh
+```
+
+该脚本会从 NetBird 官方发布页面下载最新的 macOS 软件包（`.pkg`），并执行静默、无人值守的安装。
+
+接下来，在 Acronis 控制台中，前往 `MANAGEMENT > Script repository` 为 macOS 设备创建新脚本。选择 `Create script by using AI` 选项，并将脚本代码粘贴到编辑器中。
+
+在右侧边栏中配置以下属性：
+
+* **名称：** 为脚本输入描述性名称（例如 `macOS Install Script`）。
+* **语言设置：** 确保 `Language` 设置为 `Bash`，`Operating system` 设置为 `macOS`。
+* **参数：** 如有需要，您可以通过 `Arguments` 字段向脚本传递参数，例如用于自动注册的安装密钥。
+* 配置完成后，将脚本状态设置为 `Approved` 并点击 `Save`。
+
+如果需要管理脚本，可以导航到 `MANAGEMENT > Script repository > My scripts`。
+
+### 将 NetBird 脚本部署到 macOS 终端
+
+脚本保存后，您可以从 `My scripts` 按需运行它，或将其添加到脚本方案中以安排执行时间
+
+**方法 1：从 My scripts 快速运行**
+
+* 导航到 `MANAGEMENT > Script repository > My scripts`。
+* 找到您创建的 macOS 脚本，点击其旁边的三点菜单图标，选择 `Script quick run`。
+* 在弹出的窗口中，选择用于安装的目标 macOS 设备（工作负载）。
+* 点击 `Run now` 将脚本部署到选定的设备。
+* 要跟踪安装状态，请前往 `MONITORING > Activities`。
+
+![快速运行 NetBird Bash Script 脚本](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-macos-02.png)
+
+**方法 2：计划脚本方案**
+
+此方法可让您按周期自动执行脚本。
+
+首先，导航到 `MANAGEMENT > Scripting plans`，点击 `Create plan`。在配置窗口中，设置以下选项：
+
+* **为方案命名：** 点击铅笔图标，输入描述性名称。
+* **选择运行内容：** 从列表中选择您的 macOS 脚本。
+* **定义计划：** 设置所需的频率、时间和脚本最长允许运行时间。
+* **选择目标：** 添加将纳入该方案的 macOS 设备（工作负载）。
+
+所有设置配置完成后，点击 `Create` 保存并启用方案。
+
+![快速运行 NetBird Bash Script 脚本](/docs-static/img/manage/for-partners/acronis-windows-netbird-integration/acronis-macos-03.png)
+
+提示：您可以在计划之外手动触发任意方案。前往 `MANAGEMENT > Scripting plans`，找到要执行的方案，点击其三点菜单并运行。
+
+## 在 NetBird 中确认终端注册
+
+虽然 Acronis Cyber Protect Cloud 负责将 NetBird 客户端自动部署到您的 Windows 和 macOS 终端，但客户端身份验证是通过 NetBird 的身份提供者集成系统独立进行的。NetBird [支持主流身份提供者（IdP）](/manage/team/add-users-to-your-network#identity-provider-id-p-sync)，包括 Microsoft Entra ID、Google Workspace、Okta 等，使组织能够保留其现有的身份验证基础设施。
+
+例如，使用 Microsoft 365 的组织可以通过 [NetBird-Microsoft Entra ID 集成](/manage/team/idp-sync/microsoft-entra-id-sync#get-started-with-net-bird-entra-id-integration)自动进行身份验证，并将 Entra ID 中的用户和组同步到 NetBird。这种集成通过自动同步组织结构（包括组成员身份和用户访问权限）消除了手动配置用户的需要。同步完成后，用户会自动继承在初始配置部分创建的相应访问控制策略（`IT Administrators` 组可以访问 `Windows Workstations` 组），确保网络访问权限与其组织角色一致。
+
+要确认您通过 Acronis 部署的 Windows（或 macOS）终端已成功加入 NetBird，请在 NetBird 控制台中导航到 `Peers`。成功注册的终端会出现在对等节点列表中，并显示其设备名称、连接状态以及在 NetBird 网络中分配的 IP 地址。
+
+此验证步骤可确保您的自动化部署流程已成功完成，设备已准备好执行为组织安全需求配置的访问控制策略。

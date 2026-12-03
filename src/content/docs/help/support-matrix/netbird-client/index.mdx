@@ -1,0 +1,73 @@
+---
+title: "NetBird 客户端支持矩阵"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  'NetBird 客户端支持的操作系统和 Go 工具链版本。'
+
+# NetBird 客户端支持矩阵
+
+NetBird 客户端可运行在桌面、移动和电视平台上。请在下方选择操作系统系列，查看其发行版、版本和架构。
+
+<Note>
+  在此矩阵完善之前，请同时查阅最新的[兼容 Go 的平台](https://go.dev/wiki/#platform-specific-information)以及 NetBird 自身的指南。
+</Note>
+
+<Tiles
+  title="操作系统"
+  items={[
+    {
+      href: '/help/support-matrix/netbird-client/linux',
+      name: 'Linux',
+      description: '支持的发行版、内核和 libc。',
+    },
+    {
+      href: '/help/support-matrix/netbird-client/windows',
+      name: 'Windows',
+      description: '支持的 Windows 版本和架构。',
+    },
+    {
+      href: '/help/support-matrix/netbird-client/macos',
+      name: 'macOS',
+      description: '支持的 macOS 版本和架构。',
+    },
+    {
+      href: '/help/support-matrix/netbird-client/ios',
+      name: 'iOS',
+      description: '支持的 iOS 版本和设备。',
+    },
+    {
+      href: '/help/support-matrix/netbird-client/android',
+      name: 'Android',
+      description: '支持的 Android API 级别和架构。',
+    },
+    {
+      href: '/help/support-matrix/netbird-client/android-tv',
+      name: 'Android TV',
+      description: '支持的 Android TV API 级别。',
+    },
+    {
+      href: '/help/support-matrix/netbird-client/tvos',
+      name: 'tvOS',
+      description: '支持的 tvOS 版本。',
+    },
+  ]}
+/>
+
+## Go 工具链
+
+客户端使用下面列出的 Go 版本构建。使用不受支持的 Go 版本从源码构建不保证成功。每个 Go 版本都为该 NetBird 版本的操作系统支持设定了下限。具体的分界点请参阅上面的各操作系统页面。
+
+| NetBird 客户端版本 | Go 版本 |
+|---|---|
+| v0.20.0 至 v0.25.3 | 1.20 |
+| v0.25.4 至 v0.29.1 | 1.21 |
+| v0.29.2 至 v0.60.2 | 1.23 |
+| v0.60.3 至 v0.62.1 | 1.24 |
+| v0.62.2 至 v0.77.1 | 1.25 |
+| v0.78.0 至当前版本 | 1.26 |
+
+## 报告兼容性问题
+
+如果你在受支持的平台上遇到问题，请参阅[报告错误与问题](/help/report-bug-issues)。请附上你的客户端版本（`netbird version`）和操作系统详细信息。

@@ -1,0 +1,164 @@
+---
+title: "Windows 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Windows 安装
+
+NetBird 客户端允许对等节点加入现有的 NetBird 部署。如果尚无 NetBird 部署，则有托管版和[自托管](/selfhosted/selfhosted-quickstart)两种选项。
+
+1. 下载最新的 Windows 版本：
+    - <Button href="https://pkgs.netbird.io/windows/x64" variant="text">EXE 安装程序</Button><br />
+    - <Button href="https://pkgs.netbird.io/windows/msi/x64" variant="text">MSI 安装程序</Button><br />
+2. 运行安装程序并按照安装步骤操作
+3. 这会将 UI 客户端安装到 `C:\Program Files\NetBird` 并添加守护进程服务
+4. 安装后，可以按照[使用 SSO 登录运行 NetBird](#running-net-bird-with-sso-login)中的步骤操作。
+<Note>
+    运行 `netbird` 命令前请打开一个新终端。安装程序会将 `C:\Program Files\NetBird` 添加到系统 `PATH`，但已经打开的终端仍保留旧的 `PATH`。
+</Note>
+<Note>
+    要卸载客户端和服务，可以使用"添加/删除程序"
+</Note>
+
+## 静默与自动化安装
+
+两种安装程序都支持静默（无人值守）安装，适用于 RMM 工具、MDM 平台和脚本化部署。
+
+<Note>
+    静默安装会写入 `C:\Program Files` 并注册 Windows 服务，因此需要提升权限的管理员或 `SYSTEM` 上下文。请确保部署作业以提升权限运行：PDQ、Intune 和组策略等工具在以计算机为目标时通常以 `SYSTEM` 身份安装，但配置为在用户上下文中运行的作业未提升权限，会失败并返回退出代码 `1625`（`This installation is forbidden by system policy`）。标准用户以交互方式运行安装程序时，系统会提示提升权限。
+</Note>
+
+### EXE 安装程序 (NSIS)
+
+使用 `/S` 标志运行 EXE 安装程序以进行静默安装：
+
+```bash
+netbird_installer_<VERSION>_windows_amd64.exe /S
+```
+
+安装程序不再写入计算机级的 `HKLM\Software\Microsoft\Windows\CurrentVersion\Run` 条目。从 v0.75.0 开始，桌面应用将登录时启动作为每用户首选项管理。
+
+### MSI 安装程序
+
+使用 `msiexec` 运行 MSI 安装程序以进行静默安装：
+
+```bash
+msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet
+```
+
+MSI 不提供 `AUTOSTART` 属性。在全新桌面安装中，应用会在 UI 首次运行时为当前用户启用 **Launch NetBird UI at Login（登录时启动 NetBird UI）**。升级会保留用户现有的首选项。用户可以在 **设置 → 常规** 中更改它，管理员可以使用 [`disableAutostart` MDM 设置](/client/mdm-integration#disableAutostart) 抑制或移除每用户注册。
+
+<Note>
+    **登录时启动 NetBird UI** 仅影响图形界面。NetBird 后台服务独立启动，即使 UI 未启动也能保持连接。
+</Note>
+
+### 结合安装密钥
+
+对于对等节点无需用户交互即可注册的完全自动化部署，可将静默安装与[安装密钥](/manage/peers/register-machines-using-setup-keys)结合使用：
+
+```bash
+netbird_installer_<VERSION>_windows_amd64.exe /S
+netbird up --setup-key <SETUP KEY>
+```
+
+或者使用 MSI 安装程序：
+
+```bash
+msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet
+netbird up --setup-key <SETUP KEY>
+```
+
+<Note>
+    有关特定于 MDM 的部署指南，请参见[使用 Intune 部署](/manage/peers/mdm-deployment/intune-netbird-integration)或[使用 Acronis 部署](/manage/for-partners/acronis-integration)。
+</Note>
+
+## 更新现有安装
+
+没有单独的更新包。同一个安装程序会就地升级现有安装：运行较新版本，它会替换已安装的版本，并将对等节点的注册和配置保留在 `C:\ProgramData\Netbird` 下。升级后无需重新运行 `netbird up` 或再次传入安装密钥。
+
+```bash
+netbird_installer_<VERSION>_windows_amd64.exe /S
+```
+
+或者使用 MSI 安装程序：
+
+```bash
+msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet /norestart /L*v netbird_upgrade.log
+```
+
+`/L*v` 日志是可选的，但能让静默升级失败更容易诊断。
+
+与初始安装一样，升级需要提升权限的上下文，因此升级作业必须以管理员或 `SYSTEM` 身份运行。升级作业还需要注意以下两点：
+
+- **使用与部署时相同的安装程序类型。** 两种安装程序都无法检测对方完成的安装，因此从 EXE 切换到 MSI（或反之）会产生第二个重叠的安装，而不是升级。
+- **使用即使 NetBird 已安装也会运行安装程序的作业。** 某些安装作业会故意跳过已安装应用程序的机器，这样的作业永远不会进行升级。例如，[组策略部署指南](/manage/peers/mdm-deployment/windows-gpo-deployment)中的脚本会在 NetBird 已安装时提前退出，因此更新时请使用支持升级的作业。
+
+<Note>
+    升级会停止并重启 NetBird 服务，因此对等节点在安装过程中会短暂断开连接。通过 NetBird 隧道本身推送升级时也是如此：会话会在安装中途断开，并在服务重启后恢复。
+</Note>
+
+<Note>
+    或者，管理员可以在 **设置 &raquo; 客户端** 下启用[自动更新](/manage/peers/auto-update)（客户端需要 v0.61.0 或更高版本，自托管时管理服务也需要）。随后客户端会提示用户安装指定版本，由 NetBird 服务执行安装，用户无需管理员权限；**强制自动更新**开关（v0.67.0 或更高版本，客户端和管理服务均需）无需提示即可安装。如果您使用安装程序部署并固定某个特定版本，而自动更新设置为 **最新版本**，客户端会被提示（或在强制更新时直接更新）到您所固定版本之后的版本，因此请改为固定 **自定义版本**。
+</Note>
+
+两种安装程序对降级的处理方式不同：
+
+- **MSI 拒绝降级。** 安装比已安装版本更旧的 MSI 不会有任何变化，并失败并提示 *"已安装较新版本的 NetBird"*。在静默模式下 `msiexec` 以 `1603` 退出，但 `1603` 是 Windows Installer 的通用致命错误代码，也可能因无关失败而触发，因此请通过 `/L*v` 日志而不是仅凭退出代码来确认疑似降级尝试。要回滚 MSI 安装，请卸载 NetBird 然后安装较旧的 MSI；卸载会保留 `C:\ProgramData\Netbird` 下的配置，因此对等节点会保留其身份。
+- **EXE 不检查版本。** 它会移除现有的 EXE 安装并安装压缩包中的版本，即使该版本更旧，因此回滚 EXE 安装只需正常静默运行较旧的安装程序。
+
+## 使用 SSO 登录运行 NetBird
+### 桌面 UI 应用
+启动桌面应用，在主窗口或系统托盘菜单中点击 **Connect（连接）**。首次启动时，选择云版 NetBird 或输入自托管部署的 URL。NetBird 会打开浏览器以认证设备。完整的界面说明请参见[桌面应用指南](/client/desktop-app)。
+
+### CLI
+或者，您也可以使用命令行。只需运行
+   ```bash
+  netbird up
+   ```
+
+<Note>
+    它将打开浏览器并提示您输入电子邮件和密码。请按照说明操作。
+</Note>
+
+<p>
+    <img src="/docs-static/img/get-started/netbird-sso-login-cmd.gif" alt="整体示意图" className="imagewrapper-big"/>
+</p>
+
+检查连接状态：
+```bash
+  netbird status
+```
+
+## 使用安装密钥运行 NetBird
+如果要激活服务器对等节点，可以使用[安装密钥](/manage/peers/register-machines-using-setup-keys)，步骤如下。
+
+> 当您使用 ansible 和 terraform 等基础设施即代码工具运行多个服务器实例时，这尤其有用。
+
+对于跨多台机器的无人值守部署，可预先填充客户端配置，使每个对等节点在首次启动时完成注册。参见[通过配置文件引导对等节点](/manage/peers/bootstrap-via-config-file)。
+
+1. 登录管理服务。您需要手头有一个 `setup key`（参见[安装密钥](/manage/peers/register-machines-using-setup-keys)）。
+
+适用于所有系统：
+```bash
+netbird up --setup-key <SETUP KEY>
+```
+
+或者，如果您托管自己的管理服务，请提供指向您的管理服务的 `--management-url` 属性：
+```bash
+  netbird up --setup-key <SETUP KEY> --management-url http://localhost:33073
+```
+
+<Note>
+    您也可以省略 `--setup-key` 属性。在这种情况下，工具会提示您输入密钥。
+</Note>
+
+2. 检查连接状态：
+```bash
+netbird status
+```
+
+3. 检查您的 IP：
+
+```bash
+netsh interface ip show config name="wt0"
+```

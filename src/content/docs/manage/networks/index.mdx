@@ -1,0 +1,263 @@
+---
+title: "网络"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = "了解 NetBird 网络的工作原理：四个构建块（网络、路由对等节点、资源、策略）、数据包如何到达资源，以及一个完整的示例，展示如何通过默认零信任访问访问内部应用。"
+
+# 网络
+
+每台运行 NetBird 客户端的设备都会加入一个单一的私有**覆盖网络**，使用 [WireGuard](/about-netbird/netbird-vs-traditional-vpn#why-wire-guard-with-net-bird) 进行端到端加密。没有任何内容暴露到公共互联网，您也永远不需要开放入站端口。对等节点发起出站连接，并使用 ICE/STUN 协商 NAT 穿透连接。详情请参阅[端口与防火墙](/about-netbird/ports-and-firewalls)。
+
+但您无法在所有地方都运行客户端。有些设备根本无法运行客户端，例如打印机、IoT 传感器和无法安装软件的设备。而在每个数据库和服务器上都安装客户端，比大多数团队愿意承担的开销更大。**网络**填补了这一空白：少数客户端成为路由对等节点，将整个子网、单个主机和内部域名开放给您的覆盖网络，并且在策略允许之前，任何内容都不可访问。
+
+常见场景是 **VPN 到站点**：您的笔记本电脑访问远程网络，与根本不运行客户端的机器通信。
+
+<Note>
+在本页中，首字母大写的**网络**指的是您在此处创建的配置对象，而不是客户端已经形成的覆盖网络。
+</Note>
+
+## 思维模型
+
+如果您只记住一件事，请记住这个：**NetBird 网络是您基础设施的一部分映射到覆盖网络上的一张地图。** **资源**是目的地，**访问策略**是决定谁可以通过的守门人，而**路由对等节点**是将流量传送到每个目的地的道路。
+
+<p>
+    <img src="/docs-static/img/manage/networks/networks-overview.png" alt="覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点。路由对等节点上的访问策略允许 TCP 5432 上的数据库、TCP 443 上的 Web 应用以及 TCP/UDP 3389 上的 RDP 工作站；没有策略的打印机不可达。" className="imagewrapper-big"/>
+</p>
+
+*从左到右：对等节点通过 WireGuard 隧道到达路由对等节点，路由对等节点上的访问策略决定每个对等节点可以访问其背后的哪些资源。打印机没有策略，因此没有任何设备能访问它。*
+
+## 四个构建块
+
+需要了解四个概念。一个是网络本身；另外三个是它所包含的内容：资源、访问策略和路由对等节点。掌握这些，您就理解了网络。最后，我们将把四者结合到一个真实示例中：一名远程工程师访问办公室 wiki 和仪表板。
+
+### 网络
+
+网络是一个配置容器，将一个环境（办公室 LAN、云 VPC、数据中心）映射到一组逻辑的路由对等节点和资源。您有多少个环境，就可以创建多少个网络。
+
+<div id="resources" />
+
+### 资源
+
+资源是您希望在私有网络内访问的对象。它可以是以下四种类型之一：
+
+- 单个 IP 地址，例如 `10.10.0.5/32`
+- IP 范围 / CIDR，例如 `10.10.0.0/16`
+- 域名，例如 `grafana.berlin.internal`
+- 通配符域名，例如 `*.berlin.internal`
+
+为了零信任最小权限，**优先使用单主机 `/32` 资源，而不是宽泛的范围**。这样策略只授予对一台主机的访问，而不是整个子网。
+
+资源可以收集到**资源组**中。当访问策略的目标是某个组时，它适用于该组中的每个资源。这就是一条策略可以同时覆盖多个应用的方式。
+
+<p>
+    <img src="/docs-static/img/manage/networks/resource-list.png" alt="网络的资源列表，显示地址、资源组和策略" className="imagewrapper-big"/>
+</p>
+
+#### 域名资源
+
+资源可以是域名或通配符域名，而不是 IP。NetBird 客户端通过路由对等节点解析名称，并将流量路由到其返回的任何地址。当服务的 IP 发生变化或您更希望通过名称引用它时，这很有用。有关解析机制和 DNS 故障排除，请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work#dns-and-domain-routing)和[内部 DNS 服务器](/manage/dns/internal-dns-servers#domain-resources-and-routing-peer-dns)。
+
+<Note>
+像 `*.berlin.internal` 这样的通配符资源只匹配子域名，不匹配基础域名。要同时允许 `berlin.internal`，请将其添加为单独的资源。将其分配到同一资源组可复用现有的路由对等节点和策略。
+</Note>
+
+### 访问策略
+
+访问策略是使资源可访问的规则。它授予从**源**到**目标**的访问权限，适用于选定的协议和端口。目标可以是一个或多个组或资源、单个资源，或者是 NetBird 对等节点本身以进行直接的点对点访问。只有当策略允许对等节点的某个组访问该资源或其所在组时，对等节点才能访问该资源。
+
+这是默认的零信任：在策略允许之前，任何内容都不可访问。理想的源是从您的[身份提供者同步](/manage/team/idp-sync)的用户组，这样访问会遵循您现有的组织结构，并随着人员加入、调动或离职自动更新。有关组和策略的工作方式，请参阅[组与策略](/manage/access-control)。
+
+<Warning>
+与 NetBird 对等节点不同，资源**不会**自动成为内置 `All` 组的成员。没有策略的资源对任何人都不可访问。您必须显式授予访问权限。
+</Warning>
+
+<div id="routing-peers" />
+
+### 路由对等节点
+
+路由对等节点是安装在私有网络内部的 NetBird 客户端，将来自覆盖网络的流量转发到不运行客户端的设备。任何 NetBird 客户端都可以充当路由对等节点（Linux、Windows、macOS 等），因此该角色取决于机器所处的位置，而非其运行的操作系统。完整情况请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work)。
+
+一个简单的路由对等节点要求不高：2 个 vCPU 和 4 GB RAM 是一个良好的基线，小型 VM 甚至 Raspberry Pi 就足以应对轻度使用。随着网络吞吐量、链路饱和度和用户数量的增长而扩展；[路由对等节点容量规划](/manage/networks/sizing-routing-peers)提供了高吞吐量部署的方法。
+
+由于路由对等节点通常是无头服务器，请使用[安装密钥](/manage/peers/register-machines-using-setup-keys)注册它们，而不是交互式登录。使用安装密钥注册的对等节点不受[登录会话过期](/manage/settings/enforce-periodic-user-authentication)的约束，因此路由对等节点无需定期重新认证即可保持连接。这正是常开网关所需要的。您可以为一个网络分配多个路由对等节点以实现高可用；请参阅[生产检查清单](#production-checklist)。
+
+<Note>
+网络资源策略授予的是对路由对等节点**后方**网络的访问，而不是对路由对等节点机器本身的访问。要访问直接运行在路由对等节点上的服务（Pi-hole、仪表板、SSH），请参阅[数据包如何到达资源](#how-a-packet-reaches-a-resource)。
+</Note>
+
+## 数据包如何到达资源
+
+以下是完整的端到端路径：
+
+1. 您的客户端加密数据包，并通过隧道将其发送到路由对等节点。
+2. 路由对等节点解密数据包，并将其转发到本地网络上朝向资源的方向。
+3. 默认情况下，路由对等节点对流量**伪装**，将源地址重写为其自身的 LAN IP，因此目标网络无需感知 NetBird。
+4. 回复沿反向路径返回。连接是有状态的，因此返回流量不需要额外策略。
+
+### 穿过对等节点，还是到达对等节点？
+
+一个微妙之处导致了大多数策略错误。网络资源策略允许流量*穿过*路由对等节点到达其背后的资源：即路由对等节点的**转发链**。访问运行在路由对等节点*本身*上的服务（SSH、仪表板）属于**输入链**，这需要一条单独的对等节点到对等节点[访问策略](/manage/access-control)，并将路由对等节点的组作为目标。如果用户两者都需要，请各创建一条策略。
+
+如果资源在策略看起来正确的情况下仍不可达，[资源连通性故障排除](/help/troubleshooting-resource-connectivity)可帮助您找出是哪一层丢弃了流量。
+
+<p>
+    <img src="/docs-static/img/manage/networks/through-or-to-the-routing-peer.png" alt="两条路径对比。穿过路由对等节点：在转发链中评估的网络资源策略允许客户端访问路由对等节点后方 TCP 443 上的 Web 应用。到达路由对等节点：在输入链中评估的对等节点到对等节点策略允许客户端访问路由对等节点 NetBird IP 上 TCP 22 的 SSH。" className="imagewrapper-big"/>
+</p>
+
+<Note>
+有关内核级别的完整流量演练、主机要求（IP 转发、容器能力）、伪装内部机制以及转发链与输入链规则的深入说明，请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work)。
+</Note>
+
+<Note>
+“到达对等节点”还有一个更微妙的之处：对等节点到对等节点策略通过其 **NetBird IP**（其 `100.x` 覆盖地址）到达路由对等节点。要通过其 **LAN IP** 到达它——例如客户端将其名称解析为该地址——您还需要一个覆盖该 IP 的资源（路由），并且在用户空间对等节点上需要 `NB_ENABLE_LOCAL_FORWARDING`。请参阅[访问路由对等节点本身](/manage/networks/how-routing-peers-work#reaching-the-routing-peer-itself)和[访问路由对等节点上的服务](/use-cases/remote-access/reach-services-on-the-routing-peer)用例。
+</Note>
+
+## 演练：访问两个内部应用
+
+`Development` 组中的一名远程工程师需要访问柏林办公室的两个应用：运行在主机 `10.10.0.5` 上的内部 **wiki**，以及位于 `grafana.berlin.internal` 的内部**仪表板**。这两个应用位于不同的主机上，因此它们是独立的资源。办公室内的一台机器运行 NetBird 客户端并充当路由对等节点。
+
+1. **安装路由对等节点。** 在办公室网络内的一台主机上，安装 NetBird 客户端并使用[安装密钥](/manage/peers/register-machines-using-setup-keys)注册它。
+2. **创建网络。** 转到 **网络 → 网络路由 → 网络**，添加一个名为 `Berlin Office` 的网络。
+
+<p>
+    <img src="/docs-static/img/manage/networks/add-network.png" alt="在控制台中创建柏林办公室网络" className="imagewrapper-medium"/>
+</p>
+
+3. **将 wiki 添加为 `/32` 资源。** 添加一个名为 `Internal Wiki` 的资源，地址为 `10.10.0.5/32`，并将其分配到 `Internal Apps` 资源组。添加资源对话框有两个选项卡：**资源**（名称、地址、组）和**访问控制**（策略）。
+
+<p>
+    <img src="/docs-static/img/manage/networks/add-resource.png" alt="将内部 wiki 资源 (10.10.0.5/32) 添加到内部应用组" className="imagewrapper"/>
+</p>
+
+4. **编写策略。** 创建一条访问策略，源为 `Development`，目标为 `Internal Apps`，允许 TCP 443 端口。
+
+<p>
+    <img src="/docs-static/img/manage/networks/add-policy.png" alt="允许 Development 组通过 TCP 443 访问 Internal Apps 组的访问策略" className="imagewrapper"/>
+</p>
+
+5. **将仪表板添加为域名资源。** 添加 `grafana.berlin.internal` 并将其分配到同一个 `Internal Apps` 组，使其被您刚创建的策略覆盖。由于它是仅限内部的名称，路由对等节点必须能够解析它。请参阅[内部 DNS](/manage/dns/internal-dns-servers#domain-resources-and-routing-peer-dns)。
+
+6. **添加路由对等节点。** 将办公室主机分配为 `Berlin Office` 网络的路由对等节点。
+
+<p>
+    <img src="/docs-static/img/manage/networks/add-routing-peer.png" alt="将办公室主机添加为柏林办公室网络的路由对等节点" className="imagewrapper"/>
+</p>
+
+7. **验证。** 在工程师的笔记本上，确认网络处于活动状态并访问应用：
+
+```bash
+netbird networks ls
+```
+
+<Success>
+现在，工程师只能访问 wiki 和仪表板，其他任何内容都访问不了。任何其他组仍默认被拒绝。这就是实践中的零信任访问。
+</Success>
+
+<Note>
+这条策略授予 `Development` 组访问 `Internal Apps` 中**所有**资源的权限，包括 wiki 和仪表板。当一个组应该一起访问一组应用时，这正是您想要的。如果源组只需要其中一部分，请将那些资源放在自己的组中并配置自己的策略，使访问范围严格限制在所需范围内。
+</Note>
+
+## 生产检查清单
+
+在生产环境中依赖网络之前，请完成以下检查：
+
+- **高可用性。** 向同一网络添加多个路由对等节点以实现冗余。单独添加时，每个路由对等节点都有自己的跃点数：最低的是主用，较高的为备用。跃点数相同时，每个对等节点根据连接类型然后选择延迟选择最佳的一个，如果另一个明显更近，之后也会迁移；这不是负载均衡。作为组添加时，路由对等节点共享一个跃点数：它们仍会相互故障转移，但其中任何一个都不能成为主用。将高可用对等节点保持在不同的故障域中。请参阅[高可用性](/manage/networks/how-routing-peers-work#high-availability)。
+- **监控。** 在[通知](/manage/settings/notifications)中启用 **路由对等节点断开连接** 事件，以便在路由对等节点离线时通过电子邮件、webhook 或 Slack 收到告警。
+- **伪装。** 默认开启，是最简单的选项。仅在需要源 IP 可见性时关闭它，并且只能在 Linux 路由对等节点上关闭，因为这是唯一可以禁用它的平台。禁用它需要在目标网络中配置返回路由，并使高可用性成为您需要自行安排而非开箱即用的功能。请参阅[伪装](/manage/networks/masquerade)。
+- **内部 DNS。** 域名资源在路由对等节点上解析，因此它必须能够解析该名称。如果它已经可以，则无需额外操作；如果不行，请向路由对等节点的组分发一个名称服务器。请参阅[内部 DNS 服务器](/manage/dns/internal-dns-servers)。
+- **访问路由对等节点本身。** 如果用户还需要路由对等节点主机上的服务（SSH、仪表板），请如上所述为输入链添加单独的对等节点到对等节点[访问策略](/manage/access-control)。
+
+## 网络还是网络路由？
+
+网络是**所有**远程访问场景的默认选择：VPN 到站点、[站点到站点](/use-cases/remote-access/site-to-site)（两个无客户端网络通过两端的路由对等节点相互访问）和[站点到 VPN](/use-cases/remote-access/site-to-vpn)（无客户端设备主动连接到您的覆盖网络）。
+
+唯一仍需要[路由](/manage/network-routes)的情况是**[出口节点](/use-cases/remote-access/exit-nodes)**，它将一个组的互联网流量通过选定的对等节点发出。其他一切请使用网络：网络默认强制实施访问，而没有 ACL 组的路由则授予不受限制的访问。
+
+## 回顾
+
+一句话总结上面的办公室示例：
+
+- **网络** — *柏林办公室*容器。
+- **资源** — 您访问的 wiki (`10.10.0.5/32`) 和仪表板 (`grafana.berlin.internal`)。
+- **访问策略** — 允许 `Development` 访问它们而不允许其他内容的规则。
+- **路由对等节点** — 转发流量的办公室主机。
+
+在策略允许之前，访问一律被拒绝。正是这一默认值使 NetBird 网络成为零信任。有关在整个组织内全面部署，请参阅[实施零信任](/use-cases/security/implement-zero-trust)。
+
+网络使资源对您的覆盖网络保持私有。如果您需要让服务在公共互联网上可用，NetBird 内置的[反向代理](/manage/reverse-proxy)可以处理，具有自动 TLS 和身份验证，且无需在机器上开放端口。
+
+<Tiles
+    title="更多场景"
+    description="将所学知识应用到真实配置中"
+    items={[
+        {
+            href: '/use-cases/remote-access/access-home-devices',
+            name: '访问家庭设备',
+            description: '从任何地方访问家庭 NAS、媒体服务器或 IoT 设备。',
+        },
+        {
+            href: '/use-cases/remote-access/cloud-to-on-premise',
+            name: '云到本地',
+            description: '将云工作负载连接到本地数据库和服务。',
+        },
+        {
+            href: '/use-cases/remote-access/site-to-site',
+            name: '站点到站点',
+            description: '连接两个网络，使两端的无客户端设备可以通信。',
+        },
+        {
+            href: '/use-cases/remote-access/site-to-vpn',
+            name: '站点到 VPN',
+            description: '让无客户端设备主动连接到您的覆盖网络。',
+        },
+        {
+            href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
+            name: '访问路由对等节点上的服务',
+            description: '当文件服务器本身运行 NetBird 客户端时，访问文件服务器或 SMB/DFS 共享。',
+        },
+        {
+            href: '/use-cases/remote-access/active-directory',
+            name: 'Active Directory 与 Windows 文件共享',
+            description: '从远程对等节点访问域控制器和 SMB 共享。',
+        },
+    ]}
+/>
+
+<Tiles
+    title="深入了解"
+    description="网络背后的机制"
+    items={[
+        {
+            href: '/manage/networks/how-routing-peers-work',
+            name: '路由对等节点的工作方式',
+            description: '深入介绍流量流动、主机要求、高可用和访问控制。',
+        },
+        {
+            href: '/manage/networks/masquerade',
+            name: '伪装',
+            description: '何时在路由对等节点上保留或禁用源 IP 重写。',
+        },
+        {
+            href: '/manage/dns/internal-dns-servers',
+            name: '内部 DNS',
+            description: '通过路由对等节点解析内部域名。',
+        },
+        {
+            href: '/manage/peers/register-machines-using-setup-keys',
+            name: '安装密钥',
+            description: '无需交互式登录即可注册无头路由对等节点。',
+        },
+    ]}
+/>
+
+## 开始使用
+
+<div className="text-center">
+    <Button name="button" className="button-5" href="https://netbird.io/pricing">使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

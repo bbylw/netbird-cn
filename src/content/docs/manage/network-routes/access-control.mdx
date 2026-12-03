@@ -1,0 +1,120 @@
+---
+title: "使用访问控制配置路由"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用访问控制配置路由
+
+<Note>
+    此功能需要 NetBird 0.30.0 或更高版本。
+</Note>
+
+默认情况下，当未分配访问控制组时，路由允许不受限制的访问。当您为路由分配访问控制组后，只有匹配已定义策略的流量才能访问被路由的网络。
+
+<Note>
+关于思维模型——请参阅[路由对等节点的工作方式 — 访问控制行为](/manage/networks/how-routing-peers-work#access-control-behavior)。
+</Note>
+
+## 路由访问策略如何工作
+
+路由访问策略是单向的，仅适用于从路由客户端到路由对等节点的流量。访问控制组只有在策略中用作目标组时才会生效。
+
+如果您将一个空组（不包含任何对等节点）分配为访问控制组，则只有被路由的网络受该策略影响，路由对等节点本身不受影响。
+
+<Note>
+    如果您为路由分配了访问控制组，但不存在或未启用任何路由访问策略，则所有被路由的流量都将被丢弃。这与未分配访问控制组的路由不同，后者允许所有流量。
+</Note>
+
+## 创建带访问控制的路由
+
+要创建带访问控制组的路由，请导航到 **网络** → **网络路由** → **路由**，然后点击 **添加路由**。
+
+在本示例中，我们创建一个具有以下设置的路由（字段说明请参阅[关键概念](/manage/network-routes#key-concepts)）：
+
+- **网络标识符：** `aws-eu-central-1-vpc`
+- **描述：** `Production VPC in Frankfurt`
+- **网络范围：** `10.10.0.0/16`
+- **路由对等节点：** `server`
+- **分发组：** `devs`
+- **访问控制组：** `servers`
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/access-control/network-route-acl.png" alt="带访问控制的路由配置" className="imagewrapper-big"/>
+</p>
+
+点击 **继续** 以继续。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/access-control/network-route-acl-group-settings.png" alt="路由组设置" className="imagewrapper-big"/>
+</p>
+
+完成配置并点击 **添加路由** 保存。
+
+由于您分配了访问控制组，系统将提示您创建策略：
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/access-control/network-route-acl-prompt.png" alt="策略创建提示" className="imagewrapper"/>
+</p>
+
+点击 **创建策略** 以继续。
+
+## 创建访问控制策略
+
+如果您跳过了提示，请导航到 **网络** > **访问控制** > **策略**，然后点击 **添加策略**。
+
+指定源组和目标组，配置协议设置，并根据需要添加状态检查。流量方向仅在选中 TCP 或 UDP 时适用。
+
+在本示例中，我们创建一个具有以下设置的策略：
+
+- **名称：** `Devs to Servers`
+- **描述：** `Devs are allowed to access servers`
+- **协议：** `TCP`
+- **端口：** `80`
+- **源组：** `devs`
+- **目标组：** `servers`
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/access-control/network-acl-create-policy.png" alt="创建访问控制策略" className="imagewrapper"/>
+</p>
+
+您可以通过在源或目标输入字段中键入名称来创建新组。
+
+点击 **添加策略** 保存。该策略将显示在表格中。
+
+通过此配置，连接到路由对等节点的对等节点只能访问被路由网络上的 80 端口。
+
+## 站点到站点流量配置
+
+对于两个方向都存在路由的站点到站点流量（每个对等节点同时充当分发组成员和路由对等节点），配置取决于伪装（masquerading）：
+
+### 启用伪装时
+
+启用伪装以将路由访问策略应用于站点到站点流量。创建两条策略，每个方向一条。
+
+### 未启用伪装时
+
+禁用伪装时，不需要访问控制组。流量在两个方向上自由流动。
+
+请选择符合您安全要求的配置。
+
+## 0.30.0 版本中的行为变化
+
+在 0.30.0 版本之前，路由客户端接受从被路由网络发起的任何流量。从 0.30.0 版本开始，路由客户端仅接受其自身发起的连接的返回流量。
+
+**示例：**
+
+```mermaid
+graph LR
+    A[NetBird Peer A<br>Routing Client] --- B[NetBird Peer B<br>Routing Peer]
+    B --- C[Routed Network]
+```
+
+- **0.30.0 之前：** 对等节点 A 接受通过对等节点 B 从被路由网络发起的连接。
+- **0.30.0 之后：** 对等节点 A 仅接受其自身发起的连接的返回流量。
+
+要在 0.30.0 及更高版本中允许从被路由网络发起的流量：
+
+1. 为路由启用伪装。
+2. 添加一条对等节点访问策略，允许从路由对等节点到路由客户端的流量（对等节点 B 到对等节点 A）。无论是否存在路由访问策略，此步骤都是必需的。
+
+这允许路由客户端（对等节点 A）接受来自路由对等节点（对等节点 B）的、源自被路由网络的入站流量。

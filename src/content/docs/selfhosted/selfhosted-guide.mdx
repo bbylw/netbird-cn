@@ -1,0 +1,292 @@
+---
+title: "高级指南"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 高级指南
+
+NetBird 是开源的，可以在你的服务器上自托管。
+
+它依赖于由 NetBird 作者开发的组件：[管理服务](https://github.com/netbirdio/netbird/tree/main/management)、[管理界面控制面板](https://github.com/netbirdio/dashboard)、[信令服务](https://github.com/netbirdio/netbird/tree/main/signal)、第三方开源 STUN/TURN 服务 [Coturn](https://github.com/coturn/coturn)，以及一个身份提供者（IdP）。
+
+如果你想了解更多架构信息，请参阅[架构部分](/about-netbird/how-netbird-works)。
+
+<Warning>
+本指南使用**较旧的多容器架构**，其中 `management`、`signal`、`relay` 和 `coturn` 容器相互独立，通过 `management.json` 配置。对于新部署，[快速入门指南](/selfhosted/selfhosted-quickstart)使用**组合部署**，即单个 `netbird-server` 容器和 `config.yaml`。如果你使用的是较旧的设置，请参阅[迁移指南](/selfhosted/migration/combined-container)进行升级。
+</Warning>
+
+<Note>
+**首次自托管？** [快速入门指南](/selfhosted/selfhosted-quickstart)使用内置身份提供者，是上手最快的方式。本高级指南适用于需要与现有 IdP 集成或有特定企业需求的用户。
+</Note>
+
+<Note>
+在服务器上自托管之前，不妨先试用 NetBird。我们在云端运行 NetBird，只需几次点击即可开始使用我们的托管版本。[立即体验！](https://netbird.io/pricing)
+</Note>
+
+## 何时使用本指南
+
+如果你符合以下情况，请使用本高级指南：
+
+- 需要与**现有身份提供者**集成（Okta、Azure AD、Auth0 等）
+- 需要 **SCIM 配置**以同步用户/组（企业版）
+- 有**合规要求**，必须使用特定的 IdP
+- 希望对身份验证基础设施拥有**完全控制**
+
+对于更简单的部署，推荐使用[使用内置 IdP 的快速入门](/selfhosted/selfhosted-quickstart)。
+
+## 使用自定义身份提供者的高级自托管指南
+
+### 要求
+
+- 任意云服务商提供的虚拟机（例如 AWS、DigitalOcean、Hetzner、Google Cloud、Azure 等）。
+- 任意 Linux 操作系统。
+- 已安装 Docker Compose（请参阅[安装 Docker Compose](https://docs.docker.com/compose/install/)）。
+- 已安装 [jq](https://jqlang.github.io/jq/)。在大多数发行版中通常可从官方仓库获取，可通过 `sudo apt install jq` 或 `sudo yum install jq` 安装
+- 指向你服务器公网 IP 地址的域名。
+- **防火墙端口**（请参阅下文中与你的部署类型对应的部分）。
+- 也许再来一杯咖啡或茶 :)
+
+#### 端口要求
+
+从 0.29 版本开始，NetBird 使用整合的端口架构，管理服务和信令服务通过 HTTP/2 协议协商共享端口。这大大减少了你需要开放的端口数量。
+
+**使用反向代理（推荐）：**
+| 端口 | 协议 | 描述 |
+|------|----------|-------------|
+| 80   | TCP      | HTTP（Let's Encrypt 证书验证、重定向到 HTTPS） |
+| 443  | TCP      | HTTPS（控制面板、管理 API/gRPC、信令 gRPC、中继 WebSocket） |
+| 3478 | UDP      | Coturn STUN/TURN 服务器 |
+
+**不使用反向代理（直接暴露）：**
+| 端口  | 协议 | 描述 |
+|-------|----------|-------------|
+| 80    | TCP      | HTTP（重定向到 HTTPS） |
+| 443   | TCP      | HTTPS（控制面板、管理 HTTP API） |
+| 33073 | TCP      | 管理 gRPC API |
+| 10000 | TCP      | 信令 gRPC API |
+| 33080 | TCP      | 中继（WebSocket/QUIC） |
+| 3478  | UDP      | Coturn STUN/TURN 服务器 |
+
+<Note>
+默认设置脚本会配置一个 Traefik 反向代理，将所有服务整合到端口 80 和 443 之后。如果你在自己的反向代理后面运行 NetBird，请参阅[高级配置](#advanced-running-net-bird-behind-an-existing-reverse-proxy)部分。
+</Note>
+
+<Note>
+**旧版端口要求（v0.29 之前）：** TCP `80, 443, 33073, 10000, 33080`，外加 UDP `3478` 和 UDP `49152-65535`（Coturn TURN 中继端口范围）。如果有客户端运行低于 v0.29 的版本，即使服务器已升级，也必须保持这些旧端口开放 —— 旧客户端无法使用整合后的端口。
+</Note>
+
+在本教程中，我们将使用域名 ```demo.netbird.io```，它指向我们在 Hetzner 上托管的 Ubuntu 22.04 机器。
+
+### 步骤 1：获取最新的 NetBird 稳定版代码
+
+```bash
+#!/bin/bash
+REPO="https://github.com/netbirdio/netbird/"
+# this command will fetch the latest release e.g. v0.8.7
+LATEST_TAG=$(basename $(curl -fs -o/dev/null -w %{redirect_url} ${REPO}releases/latest))
+echo $LATEST_TAG
+
+# this command will clone the latest tag
+git clone --depth 1 --branch $LATEST_TAG $REPO
+```
+
+然后切换到包含 docker-compose 文件的 infra 文件夹：
+
+```bash
+cd netbird/infrastructure_files/
+```
+### 步骤 2：准备配置文件
+
+为简化设置，我们准备了一个脚本，用于替换 [docker-compose.yml.tmpl](https://github.com/netbirdio/netbird/tree/main/infrastructure_files/docker-compose.yml.tmpl) 和 [management.json.tmpl](https://github.com/netbirdio/netbird/tree/main/infrastructure_files/management.json.tmpl) 文件中所需的属性。
+
+[setup.env.example](https://github.com/netbirdio/netbird/tree/main/infrastructure_files/setup.env.example) 文件包含多个需要填写的属性。在更新之前，你需要将示例文件复制为 `setup.env`。
+
+```bash
+## example file, you can copy this file to setup.env and update its values
+##
+# Dashboard domain. e.g. app.mydomain.com
+NETBIRD_DOMAIN=""
+# OIDC configuration e.g., https://example.eu.auth0.com/.well-known/openid-configuration
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT=""
+NETBIRD_AUTH_AUDIENCE=""
+# e.g. netbird-client
+NETBIRD_AUTH_CLIENT_ID=""
+# indicates whether to use Auth0 or not: true or false
+NETBIRD_USE_AUTH0="false"
+NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"
+# enables Interactive SSO Login feature (Oauth 2.0 Device Authorization Flow)
+NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID=""
+# e.g. hello@mydomain.com
+NETBIRD_LETSENCRYPT_EMAIL=""
+```
+
+<Note>
+    对 `setup.env` 所做的更改只有在你运行 `configure.sh`（下文会提到）之后才会生效。
+</Note>
+
+- 将 ```NETBIRD_DOMAIN``` 设置为你的域名，例如  `demo.netbird.io`
+- 配置 ```NETBIRD_LETSENCRYPT_EMAIL``` 属性。
+这可以是任意电子邮件地址。[Let's Encrypt](https://letsencrypt.org/) 会在生成新证书时创建一个账户。
+
+<Note>
+    使用 Let's Encrypt 时，NetBird 默认支持自动续期。
+</Note>
+
+<Note>
+    如果你想使用自己的反向代理来设置 NetBird，而不使用集成的 Let's Encrypt，请改为按照[此步骤](#advanced-running-net-bird-behind-an-existing-reverse-proxy)操作。
+</Note>
+
+### 步骤 3：配置身份提供者（IdP）
+
+NetBird 支持通用 OpenID（OIDC）协议，可与任何遵循该规范的 IdP 集成。
+
+NetBird 的管理服务与一些最流行的 IdP API 集成，使服务能够缓存并显示用户名和电子邮件地址，而无需存储敏感数据。
+
+选择适合你需求的一种，按照每份指南中的**独立设置（高级）**部分操作（Google 除外，请参阅下方注释），然后继续阅读本指南：
+
+**自托管选项**
+- [Zitadel](/selfhosted/identity-providers/zitadel) —— 此前在快速入门脚本中使用
+- [Keycloak](/selfhosted/identity-providers/keycloak) —— 流行的开源 IAM
+- [Authentik](/selfhosted/identity-providers/authentik) —— 灵活的开源 IdP
+- [PocketID](/selfhosted/identity-providers/pocketid) —— 轻量级的自托管选项
+
+**托管选项**
+- [Microsoft Entra ID](/selfhosted/identity-providers/managed/microsoft-entra-id) —— Azure AD / Microsoft 365
+- [Google Workspace](/selfhosted/identity-providers/managed/google-workspace#management-setup-recommended) —— Google 账户。不建议作为独立 IdP 使用；请改用管理设置（推荐）
+- [Okta](/selfhosted/identity-providers/managed/okta) —— 企业 SSO
+- [Auth0](/selfhosted/identity-providers/managed/auth0) —— 灵活的身份验证平台
+- [JumpCloud](/selfhosted/identity-providers/managed/jumpcloud) —— 云目录
+
+<Note>
+每个提供者页面都包含“管理设置（推荐）”（与内置 IdP 一起使用）和“独立设置（高级）”两部分。对于本指南，请遵循**独立设置（高级）**部分。
+
+Google 是例外：不推荐其独立设置。请使用[快速入门指南](/selfhosted/selfhosted-quickstart)（使用内置 IdP）进行部署，并通过[管理设置（推荐）](/selfhosted/identity-providers/managed/google-workspace#management-setup-recommended)部分添加 Google，而不要继续阅读本指南。
+</Note>
+
+### 步骤 4：禁用单账户模式（可选）
+
+自 v0.10.1 版本起，NetBird 管理服务默认以单账户模式运行。在 v0.10.1 之前，管理服务会为每个注册用户创建单独的账户。单账户模式确保注册你的自托管安装的所有用户都加入同一个账户/网络。在大多数情况下，这正是所需的行为。
+
+如果要禁用单账户模式，请在 [docker-compose.yml.tmpl](https://github.com/netbirdio/netbird/tree/main/infrastructure_files/docker-compose.yml.tmpl) 中 `management` 服务的 `command` 部分设置 `--disable-single-account-mode` 标志。
+
+### 步骤 5：运行配置脚本
+确保 ```setup.env``` 文件中已设置所有必需的属性，然后运行：
+
+```bash
+./configure.sh
+```
+
+这会将所有属性导出为环境变量，并生成 ```artifacts/docker-compose.yml```、```artifacts/management.json``` 和 ```artifacts/turnserver.conf``` 文件，其中已替换所需的变量。
+
+<Note>
+    对 `setup.env` 所做的更改只有在你再次运行 `configure.sh` 之后才会生效
+</Note>
+
+<Note>
+有关所有配置文件选项的详细文档，请参阅[配置文件参考](/selfhosted/maintenance/configuration-files)。
+</Note>
+
+### 步骤 6：运行 docker compose：
+
+```bash
+cd artifacts
+docker compose up -d
+```
+### 步骤 7：检查 Docker 日志（可选）
+
+```bash
+cd artifacts
+docker compose logs signal
+docker compose logs management
+docker compose logs coturn
+docker compose logs relay
+docker compose logs dashboard
+```
+
+## 高级：在现有反向代理后面运行 NetBird
+
+如果你已有反向代理（Nginx、Caddy 等），可以配置 NetBird 与其配合使用，而不使用内置的 Traefik。
+
+<Note>
+并非所有反向代理都受支持，因为 NetBird 的各个组件使用 *gRPC*。你的反向代理必须支持 HTTP/2 和 gRPC 代理。
+</Note>
+
+**新部署：** `getting-started.sh` 脚本可通过生成 drop-in 配置或定制说明，简化将 NetBird 集成到现有反向代理设置的过程。
+
+**现有部署：** 使用专门的反向代理页面上的配置模板。
+
+请参阅[外部反向代理配置](/selfhosted/external-reverse-proxy)页面，了解：
+- [Traefik](/selfhosted/external-reverse-proxy#traefik)、[Nginx](/selfhosted/external-reverse-proxy#nginx)、[Caddy](/selfhosted/external-reverse-proxy#caddy-external) 和 [Nginx Proxy Manager](/selfhosted/external-reverse-proxy#nginx-proxy-manager) 的完整配置模板
+- 必需的路由端点和端口映射
+- 外部代理的 Docker Compose 示例
+- 故障排查提示
+
+## 高级：云服务商的额外配置
+
+### Hetzner
+Hetzner 使用无状态[防火墙](https://docs.hetzner.com/robot/dedicated-server/firewall/)，这意味着它不会“跟踪”传入数据包是否属于已建立的连接。在这种情况下，你可以在该服务器防火墙中添加一个 UDP 端口范围，其值等于以下命令的结果：
+```bash
+sudo cat /proc/sys/net/ipv4/ip_local_port_range
+```
+更多信息请参阅这个 GitHub [issue](https://github.com/netbirdio/netbird/issues/390#issuecomment-1185298689)。
+
+### Oracle Cloud Infrastructure (OCI)
+Oracle Cloud 提供的 Linux 镜像包含一些默认[防火墙规则](https://docs.oracle.com/en-us/iaas/Content/Compute/References/bestpracticescompute.htm#Essentia)，这些规则会阻止端口 3478 的入站 UDP 流量。Coturn 需要此端口，否则只有同一 LAN 内的对等节点能够相互通信，不同网络中的对等节点则无法通信。除了在_安全规则_中开放[所需端口](#port-requirements)外，你还需要在虚拟机上运行以下命令。
+```bash
+sudo iptables -I INPUT -p udp -m udp --dport 3478 -j ACCEPT
+```
+<Note>
+Oracle Cloud 不建议使用 UFW。你必须改用 IPTABLES。
+</Note>
+
+## 备份
+要备份你的 NetBird 安装，你需要复制配置文件和管理服务数据库。
+
+配置文件位于你运行安装脚本的文件夹中。要进行备份，请将文件复制到备份位置：
+```bash
+cd netbird/infrastructure_files/artifacts/
+mkdir backup
+cp docker-compose.yml turnserver.conf management.json openid-configuration.json backup/
+```
+
+要保存管理服务数据库，你需要停止管理服务，并使用如下 docker compose 命令从存储目录复制文件：
+```bash
+docker compose stop management
+docker compose cp -a management:/var/lib/netbird/ backup/
+docker compose start management
+```
+
+## 升级
+<Note>
+管理服务版本低于 [v0.15.3](https://github.com/netbirdio/netbird/releases/tag/v0.15.3) 的用户应先将系统升级到 [v0.25.9](https://github.com/netbirdio/netbird/releases/tag/v0.25.9)，运行管理服务以正确地将规则迁移为策略，然后再升级到 **0.26.0+**。
+</Note>
+
+要将 NetBird 升级到最新版本，你需要查看[发布说明](https://github.com/netbirdio/netbird/releases)中是否有破坏性变更，并按照以下升级步骤操作：
+1. 执行[备份](#backup-net-bird)部分中描述的备份步骤。
+2. 拉取最新的 NetBird Docker 镜像：
+   ```bash
+   cd netbird/infrastructure_files/artifacts/
+   docker compose pull
+    ```
+3. 使用新镜像重启 NetBird 容器：
+   ```bash
+   docker compose up -d --force-recreate
+    ```
+
+## 迁移到内置 IdP
+
+如果你已使用本高级指南部署了 NetBird，并希望通过迁移到内置 IdP 来简化设置：
+
+1. 你的现有 IdP 可以直接在 NetBird 管理控制面板中添加为内置 IdP
+2. 用户可以继续使用其现有凭据登录
+3. 你可以逐步过渡到本地用户管理
+
+详细操作说明请参阅[迁移指南](/selfhosted/identity-providers#migration-guide)。
+
+## 联系我们
+
+如果你有任何问题，欢迎通过 [Slack](/slack-url) 或 [Discord](/discord-url) 联系我们
+
+- NetBird 托管版本：[https://app.netbird.io](https://app.netbird.io)
+- 别忘了在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X](https://x.com/netbird) 上关注我们

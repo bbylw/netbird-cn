@@ -1,0 +1,51 @@
+---
+title: "在 NetBird Cloud 上使用 Auth0"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 NetBird Cloud 上使用 Auth0
+
+你可以将 Auth0 用作 NetBird 的身份提供者，但这需要一些额外的配置步骤。Auth0 是一个灵活的、可直接接入的解决方案，可为你的应用程序添加身份验证和授权服务。它是一项托管服务，提供广泛的自定义选项、开发者友好的 API、通用登录、社交身份提供者，以及异常检测和泄露密码检测等高级安全功能。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。免费套餐支持 Google、Microsoft 和社交登录。
+</Note>
+
+1. 访问 [Auth0 控制台](https://manage.auth0.com/)并导航到 Applications > Applications
+
+2. 点击 **+ Create Application**（创建应用程序）
+
+3. 输入 **NetBird** 作为名称，选择 **Regular Web Applications**（常规 Web 应用程序）作为应用类型，然后点击 **Create**（创建）
+
+<Note>
+    NetBird 在服务端使用客户端密钥 (Client Secret) 交换授权码。请选择 **Regular Web Applications** 来配置支持此身份验证方法的[机密客户端](https://auth0.com/docs/get-started/applications/confidential-and-public-applications)。
+</Note>
+
+4. 在 New Application 屏幕上，进入 Settings 选项卡，在 Application URIs 下设置以下值：
+- **Application Login URI**：`https://app.netbird.io`
+- **Allowed Callback URLs**：`https://login.netbird.io/login/callback`
+- **Allowed Logout URLs**：`https://app.netbird.io`
+- **Allowed Web Origins**：`https://app.netbird.io`
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/auth0-idp/application-configure.png" alt="Auth0 应用程序 URI 部分，已填写 NetBird 登录、回调、注销和 Web 源 URL" className="imagewrapper-big"/>
+</p>
+
+5. 记录 Auth0 为你的应用生成的 **Client ID**（客户端 ID）和 **Client Secret**（客户端密钥）。
+
+6. 从 **Basic Information** 选项卡检索应用程序的 **Domain**（域名）
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/auth0-idp/application-domain.png" alt="Auth0 基本信息选项卡，显示应用程序域名" className="imagewrapper-big"/>
+</p>
+
+7. 将以下内容分享给我们的团队。请使用安全的方式分享其中的敏感信息：
+   1. 应用程序的 **Domain**，
+   2. （敏感）**Client ID** 和 **Client Secret**，
+   3. 要为此 SSO 配置注册的电子邮件域名列表，
+
+<Note>
+我们建议使用安全渠道分享客户端密钥。你可以发送单独的电子邮件，并使用类似以下的密钥分享服务：<br/>
+- https://onetimesecret.com/en/ <br/>
+- https://password.link/en <br/>
+</Note>

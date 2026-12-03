@@ -1,0 +1,284 @@
+---
+title: "JumpCloud SSO 与 NetBird 自托管（旧版）"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# JumpCloud SSO 与 NetBird 自托管（旧版）
+
+[JumpCloud](https://jumpcloud.com/) 是一个基于云的目录平台，提供身份、访问和设备管理服务。它支持单点登录（SSO）、多因素身份验证（MFA）以及集中式用户管理。
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置由嵌入式身份提供者驱动的[本地用户管理](/selfhosted/identity-providers/local)，你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户并存地添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置方式，直接在 NetBird 管理控制台中将 JumpCloud 添加为外部身份提供者。这种方式所需配置极少，可与本地用户共存，且无需替换你的嵌入式身份提供者。请参阅 JumpCloud 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/jumpcloud#management-setup-recommended)一节。
+
+以下独立设置会完全替换你的嵌入式身份提供者，仅推荐给需要对身份验证和用户管理拥有完全控制权的资深 JumpCloud 管理员。
+</Note>
+
+使用 JumpCloud 作为你的主要身份提供者，以替代 NetBird 的嵌入式身份提供者。此选项让你完全掌控身份验证和用户管理，推荐给经验丰富的 JumpCloud 管理员，因为它还需要额外的设置和持续维护。
+
+对于大多数部署，[嵌入式身份提供者](/selfhosted/identity-providers/local)是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。如果采用此方案，请返回上方的[管理设置（推荐）](#management-setup-recommended)一节。
+
+### 前提条件
+
+- 具有管理员权限的 JumpCloud 账户（在 https://jumpcloud.com/ 注册）
+- 用于 NetBird 的 Docker 和 Docker Compose
+
+### 第 1 步：创建并配置 SSO 应用
+
+1. 导航到[管理门户](https://console.jumpcloud.com/)
+2. 在**用户身份验证**下点击 **SSO Applications**
+3. 点击 **Add New Application** → **Custom Application**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-new-sso-app.png" alt="新建 SSO 应用" className="imagewrapper-big"/>
+</p>
+
+4. 确认选中 **Custom application** 并点击 **Next**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-new-sso-app-confirm-selection.png" alt="确认选择" className="imagewrapper-big"/>
+</p>
+
+5. 选择 **Manage Single Sign-On (SSO)** 并勾选 **Configure SSO with OIDC**
+6. 点击 **Next**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-new-sso-app-features.png" alt="SSO 功能" className="imagewrapper-big"/>
+</p>
+
+7. 输入**显示标签**：`NetBird`
+8. 点击 **Next**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-new-sso-app-general-info.png" alt="常规信息" className="imagewrapper-big"/>
+</p>
+
+9. 检查后点击 **Configure Application**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-new-sso-app-confirmation.png" alt="确认" className="imagewrapper-big"/>
+</p>
+
+10. 在 **SSO** 选项卡上配置：
+    - **重定向 URI**：
+      - `https://<domain>/silent-auth`
+      - `https://<domain>/auth`
+      - `http://localhost:53000`
+    - **客户端身份验证类型**：`Public (None PKCE)`
+    - **登录 URL**：`https://<domain>`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-sso-configuration.png" alt="SSO 配置" className="imagewrapper-big"/>
+</p>
+
+11. 在**属性映射（可选）**下：
+    - **标准作用域**：`Email`、`Profile`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-sso-atributes-configuration.png" alt="属性配置" className="imagewrapper-big"/>
+</p>
+
+12. 点击 **User Groups** 选项卡并选择可以访问该应用的用户组
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-user-groups.png" alt="用户组" className="imagewrapper-big"/>
+</p>
+
+13. 点击 **Activate**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-oidc-app.png" alt="OIDC 应用" className="imagewrapper-big"/>
+</p>
+
+14. 记下 **Client ID**
+
+### 第 2 步：创建集成管理员
+
+NetBird 管理系统需要一个 API 令牌来从 JumpCloud 获取用户信息。
+
+<Note>
+如果你已有集成用户，请确认其具备所需角色，然后跳到第 3 步。
+</Note>
+
+1. 导航到[管理门户](https://console.jumpcloud.com/)
+2. 进入 **Settings** 并点击添加按钮（+）
+3. 填写：
+   - **First Name**：`NetBird`
+   - **Last Name**：`Integration`
+   - **Administrator Email**：`netbird-user@<yourdomain>`
+   - **Role**：`Read Only`
+4. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-add-admin-user.png" alt="添加管理员用户" className="imagewrapper-big"/>
+</p>
+
+<Note>
+**可选**：若要在从 NetBird 删除用户时自动从 JumpCloud 中删除该用户，请在管理服务启动命令中添加 `--user-delete-from-idp` 标志，并改为分配 `Help Desk` 角色。
+</Note>
+
+5. 查看邮件中的登录说明并设置密码
+
+### 第 3 步：生成 API 令牌
+
+1. 使用该集成用户登录[管理门户](https://console.jumpcloud.com/)
+2. 点击账户首字母缩写（右上角）→ **My API Key**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-profile.png" alt="个人资料" className="imagewrapper-big"/>
+</p>
+
+3. 如果尚无密钥，点击 **Generate New API Key**
+4. 复制 API 令牌
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/jumpcloud/advanced/jumpcloud-api-key-generation.png" alt="API 密钥生成" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：配置 NetBird
+
+在 `setup.env` 文件中设置以下属性：
+
+```shell
+NETBIRD_DOMAIN="<YOUR_DOMAIN>"
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://oauth.id.jumpcloud.com/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_DASH_AUTH_USE_AUDIENCE=false
+NETBIRD_AUTH_AUDIENCE="<CLIENT_ID>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email offline_access"
+NETBIRD_AUTH_CLIENT_ID="<CLIENT_ID>"
+NETBIRD_AUTH_REDIRECT_URI="/auth"
+NETBIRD_AUTH_SILENT_REDIRECT_URI="/silent-auth"
+NETBIRD_TOKEN_SOURCE="idToken"
+
+NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"
+
+NETBIRD_MGMT_IDP="jumpcloud"
+NETBIRD_IDP_MGMT_EXTRA_API_TOKEN="<API_TOKEN>"
+```
+
+### 第 5 步：继续 NetBird 设置
+
+你已在 JumpCloud 中配置好所有必需资源。继续执行 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-5-run-configuration-script)。
+
+---
+
+## 故障排查
+
+### “Issuer did not match”或“Unauthenticated”错误
+
+如果你看到如下错误：
+
+```
+FATL ... oidc: issuer did not match the issuer returned by provider, expected "https://oauth.id.jumpcloud.com" got "https://oauth.id.jumpcloud.com/"
+```
+
+这意味着 Issuer URL 存在尾部斜杠不匹配的问题。OIDC 验证是严格逐字符进行的。
+
+**原因：**
+- **在 NetBird 中配置的**：`https://oauth.id.jumpcloud.com`（缺少尾部斜杠）
+- **JumpCloud 返回的**：`https://oauth.id.jumpcloud.com/`（带有尾部斜杠）
+
+由于该服务无法初始化身份提供者管理器，管理容器通常会崩溃或陷入重启循环，因此无法通过网页界面修复此问题。
+
+**解决方法：**
+
+如果你仍能访问 NetBird 控制台：
+1. 导航到**设置** → **身份提供者**
+2. 编辑 JumpCloud 身份提供者
+3. 将 **Issuer** 字段改为完全一致的 `https://oauth.id.jumpcloud.com/`（带尾部斜杠）
+4. 点击 **Save**
+5. 重启管理容器：`docker restart netbird-management`
+
+如果你无法访问控制台（被锁在门外），则必须直接在 SQLite 数据库中修复：
+
+1. **定位卷：**
+   ```bash
+   docker volume inspect root_netbird_management
+   # Look for "Mountpoint", e.g., /var/lib/docker/volumes/root_netbird_management/_data
+   ```
+
+2. **访问数据库：**
+   ```bash
+   cd /var/lib/docker/volumes/root_netbird_management/_data
+   
+   # Backup the database first!
+   cp idp.db idp.db.bak
+   
+   # Open the database
+   sqlite3 idp.db
+   ```
+
+3. **更新 Issuer URL：**
+   在 SQLite 提示符中运行以下命令：
+   ```sql
+   -- Check current config to confirm missing slash
+   SELECT config FROM connector;
+   
+   -- Update the config to add trailing slash to match JumpCloud
+   UPDATE connector 
+   SET config = replace(config, 'jumpcloud.com"', 'jumpcloud.com/"') 
+   WHERE config LIKE '%jumpcloud.com"%';
+   
+   -- Verify the change
+   SELECT config FROM connector;
+   
+   -- Exit
+   .quit
+   ```
+
+4. **重启服务：**
+   ```bash
+   docker restart netbird-management
+   ```
+
+现在服务应该可以成功启动，错误也应随之解决。
+
+
+### “Connector failed to initialize”错误
+
+- 确保**属性映射**同时启用了 **Email** 和 **Profile** 作用域
+- 在激活前，确认至少有一个**用户组**被分配给该应用
+- 检查**重定向 URI** 与 NetBird 提供的 URL 完全一致（不带尾部斜杠）
+- 确保**客户端身份验证类型**设置为 `Client Secret POST`
+- 确认**登录 URL** 与你的 NetBird 域名完全一致
+- 确保应用已**激活**，并且你拥有正确的 **Client ID** 和 **Client Secret**
+- 删除**属性映射**中的任何重复属性（例如 `email` 和 `email_verified`）
+
+### “Invalid redirect URI”错误
+
+- 确保所有重定向 URI 都已在 JumpCloud 中配置
+- 检查是否存在尾部斜杠
+- 确认 URL 完全匹配
+
+### 用户无法访问 NetBird
+
+- 确认用户属于某个已分配的用户组
+- 检查该用户组是否已分配给 NetBird 应用
+
+### API 令牌不起作用
+
+- 确认集成用户拥有相应权限
+- 如果当前令牌无效，请生成新的 API 令牌
+
+### 设备授权不可用
+
+- JumpCloud 对设备授权的支持有限
+- 设置 `NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"`
+
+---
+
+<Note>
+NetBird 内置由嵌入式身份提供者驱动的[本地用户管理](/selfhosted/identity-providers/local)，你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户并存地添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置方式，直接在 NetBird 管理控制台中将 JumpCloud 添加为外部身份提供者。这种方式所需配置极少，可与本地用户共存，且无需替换你的嵌入式身份提供者。请参阅 JumpCloud 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/jumpcloud#management-setup-recommended)一节。
+</Note>
+
+## 相关资源
+
+- [JumpCloud 文档](https://jumpcloud.com/support)
+- [JumpCloud 管理控制台](https://console.jumpcloud.com/)
+- [嵌入式身份提供者概览](/selfhosted/identity-providers/local)

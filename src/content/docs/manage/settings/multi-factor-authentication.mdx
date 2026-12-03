@@ -1,0 +1,101 @@
+---
+title: "多因素身份验证 MFA"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 多因素身份验证 (MFA)
+
+NetBird 支持多因素身份验证 (MFA)，通过在登录时要求第二种验证形式来增强账户安全性。
+如果你在 SSO 提供者（Google、Microsoft 等）中启用了 MFA 并使用 NetBird 的**交互式 SSO 登录**功能，这将自动生效。
+
+NetBird MFA 主要面向使用**电子邮件/密码登录**的用户。它对所有用户可用，可在控制台的 **[Settings](https://app.netbird.io/settings)** 下启用。
+
+<Note>
+    你可能不需要 NetBird MFA。你的 SSO 提供者（Google、Microsoft 等）可能已经启用了 MFA。启用此设置可能导致重复的 MFA 验证。
+</Note>
+<Note>
+    此功能仅适用于 NetBird 云版。<br />自托管用户可以使用自己的身份提供者进行 MFA，或者在使用嵌入式身份提供者时为[本地用户启用 MFA](/selfhosted/identity-providers/enable-local-mfa)。
+</Note>
+
+## 启用和禁用 MFA
+在控制台中前往 **Settings → Authentication**（设置 → 身份验证）并启用或禁用 MFA。<br />
+启用后，你可以 `Logout`（退出登录）并重新登录以查看 MFA 提示。
+
+<Note>
+    使用 NetBird 嵌入式身份提供者管理本地用户的账户会在同一选项卡中看到一个额外的 `Enable Local MFA`（启用本地 MFA）开关（目前处于 beta 阶段）。这会对所有本地（电子邮件/密码）用户强制要求 TOTP 验证。请参阅[为本地用户启用 MFA](/selfhosted/identity-providers/enable-local-mfa)。
+</Note>
+
+- 禁用 MFA 时，所有用户当前活跃的 MFA 设备不会被移除，再次启用 MFA 时会重新使用。要移除用户的 MFA 设备，请参阅下面的[重置 MFA](#reset-mfa)部分。
+- 如果用户不属于该账户且 MFA 已启用，首次 `Sign Up`（注册）不需要 MFA。<br />只有后续登录才需要 MFA。
+
+<p>
+    <img src="/docs-static/img/manage/settings/mfa/mfa-settings.png" alt="MFA 设置" className="imagewrapper-big"/>
+</p>
+
+
+### 为 MFA 记住浏览器
+启用 MFA 时，你可以选择记住浏览器 30 天。这意味着你只需每 30 天输入一次 MFA 代码。
+禁用时，你每次登录都需要输入 MFA 代码。<br />
+启用后，在登录时输入 MFA 代码期间，你会看到一个复选框，用于记住浏览器 30 天。
+
+
+## 检查用户 MFA 状态
+你可以通过控制台的 `Users`（用户）页面检查单个用户的 MFA 状态。<br />
+点击特定用户即可查看其 MFA 状态。
+- `Active`（活跃）- MFA 已启用且用户**已完成** MFA 设置。
+- `Not Enrolled`（未注册）- MFA 已启用但用户**尚未完成** MFA 设置。
+
+<p>
+    <img src="/docs-static/img/manage/settings/mfa/mfa-not-enrolled.png" alt="MFA 状态" className="imagewrapper-big"/>
+</p>
+
+## 恢复代码
+当你无法使用身份验证器应用时（例如手机丢失或更换后），恢复代码可让你登录。
+
+你会在设置 MFA 时获得一次恢复代码。扫描二维码并输入第一个一次性代码后，NetBird 会在 **Almost There!**（即将完成！）屏幕上显示恢复代码：
+
+1. 点击 `Copy code`（复制代码）并将代码存储在手机之外的安全位置，例如密码管理器。
+2. 勾选 `I have safely recorded this code`（我已安全记录此代码）。
+3. 点击 `Continue`（继续）完成 MFA 设置。
+
+<Note>
+    NetBird 每个恢复代码只显示一次，之后无法再次显示。如果你在恢复代码功能推出之前设置了 MFA，则你没有恢复代码。请让 `Owner`（所有者）或 `Admin`（管理员）[重置你的 MFA](#reset-mfa-for-a-user)。下次登录重新设置 MFA 时，你会获得一个恢复代码。
+</Note>
+
+## 重置 MFA
+如果你无法访问身份验证器应用，有两种方式重新登录：自己使用恢复代码登录，或请求 `Owner`（所有者）或 `Admin`（管理员）为你重置 MFA。
+
+### 使用恢复代码登录
+1. 像往常一样使用电子邮件和密码登录。
+2. 在 **Verify Your Identity**（验证你的身份）屏幕上，点击 `Try another method`（尝试其他方法）并选择恢复代码选项。
+3. 输入你的恢复代码并点击 `Continue`（继续）。
+4. NetBird 会显示一个**新的**恢复代码。复制它，安全存储，确认你已记录，然后点击 `Continue`。
+
+<Warning>
+    每个恢复代码只能使用一次。使用后，旧代码即失效，只有第 4 步中的新代码有效。在点击 `Continue` 之前请先保存新代码。
+</Warning>
+
+恢复代码可以让你登录，但它不能替代你的身份验证器应用。丢失的应用仍保持注册状态，因此下次登录仍会要求你输入它生成的一次性代码。要设置新的身份验证器应用，请请求 `Owner` 或 `Admin` [重置你的 MFA](#reset-mfa-for-a-user)。
+
+### 为用户重置 MFA
+`Owner` 和 `Admin` 可以为账户中的任何用户重置 MFA。前往 `Users`（用户）页面，点击该用户，然后点击 `Reset MFA`（重置 MFA）按钮。<br />
+这会移除用户的 MFA 设置。下次登录时，他们会使用身份验证器应用扫描新的二维码并获得新的恢复代码。
+
+<p>
+    <img src="/docs-static/img/manage/settings/mfa/mfa-reset-mfa.png" alt="NetBird 控制台中的用户详情页及重置 MFA 按钮" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    如果你同时丢失了身份验证器应用和恢复代码，请请求账户的 `Owner` 或 `Admin` 重置你的 MFA。
+    如果所有 `Owner` 和 `Admin` 都被锁定在外，请联系 [support@netbird.io](mailto:support@netbird.io)。为避免这种情况，请在账户中保留多名管理员。
+</Note>
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上为我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 查看 NetBird 在 GitHub 上的[最新版本](https://github.com/netbirdio/netbird/releases)

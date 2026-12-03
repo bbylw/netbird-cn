@@ -1,0 +1,98 @@
+---
+title: "在 NetBird Cloud 上使用 AWS Cognito"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 NetBird Cloud 上使用 AWS Cognito
+
+你可以将 [AWS Cognito](https://aws.amazon.com/cognito/) 用作 NetBird 的身份提供者，但这需要一些额外的配置步骤。Amazon Cognito 是完全托管的客户身份和访问管理 (CIAM) 服务，为 Web 和移动应用提供身份验证、授权和用户管理，原生支持 OpenID Connect、OAuth 2.0 和 SAML 2.0。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。
+    免费套餐支持 Google、Microsoft 和社交登录。
+    自托管部署在开源社区版和[企业商业许可证](/selfhosted/enterprise)中都支持符合 OIDC 标准的 IdP。请参阅[自托管身份提供者](/selfhosted/identity-providers)。
+</Note>
+
+## 先决条件
+
+在开始之前，请确保你满足以下要求：
+
+- 一个有权管理 Amazon Cognito 的 AWS 账户
+- 一个现有的 Cognito **User Pool**（用户池）。如果你还没有，请按照 [AWS 创建用户池指南](https://docs.aws.amazon.com/cognito/latest/developerguide/getting-started-user-pools.html)操作
+- 用户池上已**禁用自助注册**（推荐）
+
+<Note>
+    禁用自助注册可防止未经授权的用户通过 Cognito 托管 UI 注册。关闭此设置后，只有管理员可以添加用户（通过 AWS 控制台、AWS CLI 或你的配置工作流），从而确保只有经过批准的身份才能向 NetBird 进行身份验证。
+</Note>
+
+## 第 1 步：创建应用客户端
+
+登录 [AWS 管理控制台](https://console.aws.amazon.com/)并打开 **Amazon Cognito** 服务。选择你的用户池所在的 AWS 区域，点击左侧边栏中的 **User pools**，然后打开你要使用的用户池。
+
+在左侧导航中，展开 **Applications** 并点击 **App clients**。在 **App clients and analytics** 页面上，点击 **Create app client**。
+
+使用以下值填写表单：
+
+- **Application type**：`Traditional web application`
+- **Name your application**：`NetBird`
+- **Add a return URL**：`https://login.netbird.io/login/callback`
+
+点击 **Create app client** 保存。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/aws-cognito-idp/app-client.png" alt="Amazon Cognito 创建应用客户端表单，包含 NetBird 客户端设置" className="imagewrapper-big"/>
+</p>
+
+## 第 2 步：验证托管登录页面配置
+
+在同一个应用客户端中，打开 **Login pages** 选项卡，找到 **Managed login pages configuration** 部分，然后点击 **Edit**。这些值会根据你创建应用客户端时输入的内容预填充。确认它们与以下内容一致，如有不同请更新：
+
+- **Allowed callback URLs**：`https://login.netbird.io/login/callback`
+- **Identity providers**：`Cognito user pool`
+- **OAuth 2.0 grant types**：`Authorization code grant`
+- **OpenID Connect scopes**：`openid`、`email`、`profile`
+
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/aws-cognito-idp/callback-urls.png" alt="Amazon Cognito 登录页面设置，包含 NetBird 回调和注销 URL" className="imagewrapper-big"/>
+</p>
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/aws-cognito-idp/oauth-settings.png" alt="Amazon Cognito OAuth 设置，已选择授权码授权以及 openid、email 和 profile 范围" className="imagewrapper-big"/>
+</p>
+
+点击 **Save changes**（保存更改）应用配置。
+
+## 第 3 步：复制客户端凭据和颁发者 URL
+
+从应用客户端概览页面，复制以下值：
+
+- **Client ID**（客户端 ID）
+- **Client secret**（客户端密钥，点击 **Show client secret** 显示）
+
+你的 Cognito **Issuer URL**（颁发者 URL）遵循以下格式：
+
+```
+https://cognito-idp.<region>.amazonaws.com/<user-pool-id>
+```
+
+例如，`us-east-1` 区域中 ID 为 `us-east-1_AbCdEfGhI` 的用户池，其颁发者 URL 为 `https://cognito-idp.us-east-1.amazonaws.com/us-east-1_AbCdEfGhI`。OIDC 发现文档位于 `<issuer-url>/.well-known/openid-configuration`。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/aws-cognito-idp/client-credentials.png" alt="Amazon Cognito 应用客户端页面，显示客户端 ID 和客户端密钥" className="imagewrapper-big"/>
+</p>
+
+## 第 4 步：与 NetBird 分享配置
+
+将以下信息发送到 support@netbird.io 的 NetBird 支持团队：
+
+- **Client ID**
+- **Client Secret**
+- **Issuer URL**（例如 `https://cognito-idp.us-east-1.amazonaws.com/us-east-1_AbCdEfGhI`）
+- **你的用户的电子邮件域名**
+
+<Note>
+我们建议使用安全渠道分享客户端密钥。你可以发送单独的电子邮件，并使用类似以下的密钥分享服务：<br/>
+- https://onetimesecret.com/en/ <br/>
+- https://password.link/en <br/>
+</Note>

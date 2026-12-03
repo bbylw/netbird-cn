@@ -1,0 +1,205 @@
+---
+title: "以高可用方式路由到 Kubernetes 服务"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 以高可用方式路由到 Kubernetes 服务
+
+本指南完整演示整个过程：创建 Operator 不会自动生成的 NetBird 侧对象（自定义 DNS 区域、组、访问策略），部署一个冗余的路由对等节点池，将集群内 Service 暴露为 NetBird 资源，并从 NetBird 客户端按名称访问它。由于路由对等节点以高可用池的方式运行，当某个路由对等节点 Pod 或节点故障时，访问仍能持续。
+
+## 你将实现的目标
+
+NetBird 客户端（例如你的笔记本）通过稳定的 DNS 名称访问私有 Kubernetes `ClusterIP` 服务，流量经过分布在各节点上的路由对等节点 Pod 池。失去一个 Pod 或节点时，客户端会自动故障转移到健康的对等节点。
+
+<p>
+  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/topology.svg" alt="NetBird 客户端通过三个路由对等节点 Pod 访问 Kubernetes 服务，每个节点一个" className="imagewrapper-big"/>
+</p>
+
+## 前置条件
+
+- 一个 Kubernetes 集群（建议多节点，以便路由对等节点分布在不同节点上）。
+- 已安装 NetBird Operator —— 参见[入门指南](/use-cases/kubernetes)。
+- 一个 NetBird 账户和一个[个人访问令牌](/manage/public-api#creating-a-service-user)。
+- 已加入你账户的 NetBird 客户端（即要访问服务的设备）。
+
+本指南中的示例对象命名为 `k8s.company.internal`（DNS 区域）、`kubernetes-clients` / `kubernetes-services`（组）、`kubernetes`（网络）和 `nginx`（Service）。请替换为你自己的名称。
+
+## 第 1 步：创建自定义 DNS 区域
+
+Operator 会将每个暴露的 Service 作为 DNS 记录发布到自定义区域中，因此客户端按名称而非其（临时的）ClusterIP 访问它。区域必须在部署路由对等节点**之前**存在。
+
+在控制台中，进入**网络 > DNS > 区域 > 添加区域**：
+
+- **名称**：`k8s.company.internal`
+- **分发组**：`kubernetes-clients` —— 只有这些组中的对等节点可以解析该区域的记录。
+
+<p>
+  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/01-dns-zone.png" alt="k8s.company.internal 自定义 DNS 区域，分发给 kubernetes-clients 组，并带有 Operator 创建的 nginx 记录" className="imagewrapper"/>
+</p>
+
+<Note>
+只创建区域——**让其记录保持为空**。你无需在此输入主机名、IP 或 TTL。当你在[第 4 步](#step-4-expose-your-service)暴露 Service 时，Operator 会自动添加 `A` 记录（名称为 `<service>.<namespace>.<zone>`，例如 `nginx.default.k8s.company.internal`，指向 Service 的 ClusterIP，TTL 为 5 分钟）——即上图所示的记录。
+</Note>
+
+详情请参阅[自定义区域](/manage/dns/custom-zones)。
+
+## 第 2 步：创建组和访问策略
+
+NetBird 默认拒绝访问：在策略允许之前，任何内容都不可达，而且 Operator **不会**为你创建组或策略。请在**访问控制**下设置两个组和一个策略。
+
+通过**组**创建组：
+
+- `kubernetes-clients` —— 应访问你服务的对等节点（将你的客户端设备放入其中）。
+- `kubernetes-services` —— 暴露的 Service 将放入的目标组。
+
+然后通过**网络 > 访问控制 > 策略 > 添加策略**创建策略：
+
+- **名称**：`kubernetes-access`
+- **来源**：`kubernetes-clients`
+- **目标**：`kubernetes-services`
+- **协议/端口**：`TCP` `80`（与你的 Service 端口一致）
+
+<p>
+  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/02-access-policy.png" alt="kubernetes-access 策略允许 kubernetes-clients 通过 TCP 80 访问 kubernetes-services" className="imagewrapper"/>
+</p>
+
+请参阅[管理网络访问](/manage/access-control/manage-network-access)。
+
+<Note>
+在第 4 步创建 `NetworkResource` **之前**，请先创建组**和**策略。在两者都存在之前，即使 DNS 可以解析，流量仍会被拒绝。
+</Note>
+
+## 第 3 步：部署路由对等节点（高可用）
+
+`NetworkRouter` 创建一个 NetBird 网络并部署路由对等节点 Pod。设置 `spec.workloadOverride.replicas` 以运行冗余池：
+
+```yaml
+apiVersion: netbird.io/v1alpha1
+kind: NetworkRouter
+metadata:
+  name: kubernetes
+  namespace: netbird
+spec:
+  dnsZoneRef:
+    name: k8s.company.internal
+  workloadOverride:
+    replicas: 3
+```
+
+```shell
+kubectl apply -f networkrouter.yaml
+```
+
+Operator 会以相同 metric 将全部副本注册到一个路由对等节点组中，因此每个客户端通过其延迟最低的对等节点连接，并在该对等节点不可达时自动故障转移（即[路由对等节点的工作原理——高可用](/manage/networks/how-routing-peers-work#high-availability)中的等 metric 行为）。当 `replicas > 1` 时，它还会创建一个 **PodDisruptionBudget**，设置 `maxUnavailable: 1`，因此节点排空和滚动更新不会同时下线超过一个路由对等节点。
+
+<Note>
+Operator 默认已是 **3** 个副本——显式设置该字段是为了表明意图，或提高该值以获得更多冗余。完整的 `NetworkRouter` 参考请参阅[路由对等节点](/use-cases/kubernetes/routing-peer)页面。
+</Note>
+
+在多节点集群上，Operator 默认将这些副本分散到各节点，因此你已具备节点级高可用：节点故障只会下线一个路由对等节点，客户端会故障转移到其余节点。
+
+## 第 4 步：暴露你的 Service
+
+`NetworkResource` 将 Kubernetes `ClusterIP` Service 映射为 NetBird 资源，并在路由器区域中为其创建 DNS 记录。将其放入第 2 步创建的 `kubernetes-services` 组：
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx
+  namespace: default
+  labels: { app: nginx }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: nginx } }
+  template:
+    metadata: { labels: { app: nginx } }
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:stable
+          ports: [{ containerPort: 80 }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx
+  namespace: default
+spec:
+  type: ClusterIP
+  selector: { app: nginx }
+  ports:
+    - { name: http, port: 80, targetPort: 80, protocol: TCP }
+---
+apiVersion: netbird.io/v1alpha1
+kind: NetworkResource
+metadata:
+  name: nginx
+  namespace: default
+spec:
+  networkRouterRef:
+    name: kubernetes
+    namespace: netbird
+  serviceRef:
+    name: nginx
+  groups:
+    - name: kubernetes-services
+```
+
+Service 必须是 `ClusterIP` 类型。Operator 会创建记录 `nginx.default.k8s.company.internal`（`<service>.<namespace>.<zone>`），指向 Service 的 ClusterIP。`kubernetes` 网络现在显示其路由对等节点和该资源：
+
+<p>
+  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/03-network.png" alt="kubernetes 网络及其路由对等节点和 nginx 资源" className="imagewrapper"/>
+</p>
+
+## 第 5 步：验证并测试故障转移
+
+确认路由对等节点 Pod 正在运行、分布在不同节点上，并受 PodDisruptionBudget 保护：
+
+```shell
+kubectl -n netbird get pods -l app.kubernetes.io/name=networkrouter -o wide
+kubectl -n netbird get pdb
+```
+
+<p>
+  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/04-pods-across-nodes.png" alt="kubectl get pods -o wide 显示路由对等节点位于不同节点上" className="imagewrapper"/>
+</p>
+
+从 `kubernetes-clients` 中的 NetBird 客户端解析并访问该服务：
+
+```shell
+curl http://nginx.default.k8s.company.internal/
+```
+
+然后在循环执行 curl 的同时删除一个路由对等节点 Pod（或排空其节点）——连接会持续可用，由另一个对等节点接管，Deployment 会重新调度缺失的 Pod：
+
+```shell
+kubectl -n netbird delete pod <routing-peer-pod>
+```
+
+## 后续步骤
+
+- [路由对等节点](/use-cases/kubernetes/routing-peer) —— `NetworkRouter` / `NetworkResource` 参考。
+- [路由对等节点的工作原理](/manage/networks/how-routing-peers-work) —— 故障转移、metric 和访问控制。
+
+## 附录：友好的 DNS 名称
+
+每个 `NetworkResource` 都以 `<service>.<namespace>.<zone>` 发布——此处为 `nginx.default.k8s.company.internal`。Operator 始终使用这种形式，且无法在 `NetworkResource` 上自定义。
+
+要以更简洁的名称暴露服务，可在[自定义 DNS 区域](/manage/dns/custom-zones)中添加一条指向 Operator 记录的 **CNAME**：
+
+```text
+app.k8s.company.internal   CNAME   nginx.default.k8s.company.internal
+```
+
+在控制台中，即**网络 > DNS > 区域 >** 相应区域的**添加**按钮：创建一条 `CNAME` 记录，主机名为 `app`，目标为 Operator 的记录。
+
+<p>
+  <img src="/docs-static/img/manage/integrations/kubernetes/use-cases/route-to-a-kubernetes-service/friendly-dns-cname.png" alt="在 k8s.company.internal 区域中添加主机名为 app、目标为 nginx.default.k8s.company.internal 的 CNAME 记录" className="imagewrapper"/>
+</p>
+
+由于它指向 Operator 管理的记录，当服务的 ClusterIP 变化时，别名仍会持续解析。直接指向 ClusterIP 的静态 `A` 记录也可行，但 ClusterIP 变化时会失效——首选 CNAME。
+
+<Note>
+友好名称只是 DNS 别名——流量仍通过 `NetworkResource` 路由，因此请勿删除它。NetBird 只提供你添加到区域中的特定记录；同一域名下的其他名称仍通过你现有的 DNS 解析，因此复用真实的内部域名是安全的——只需避免使用公司 DNS 中已存在的名称。这些手动记录不由 Operator 管理，需要你自己维护。
+</Note>

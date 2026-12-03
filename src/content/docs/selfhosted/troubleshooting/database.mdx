@@ -1,0 +1,42 @@
+---
+title: "数据库问题"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "自托管 NetBird 数据库故障排查：升级后管理服务无法启动，以及断电后的恢复。"
+
+# 数据库问题
+
+自托管部署中的数据库和迁移问题。有关其他方面，请从[故障排查](/selfhosted/troubleshooting)开始。
+
+## 升级后管理服务无法启动
+
+**症状**：升级后，netbird-server 容器（v0.65.0 之前安装的版本中为 `management`）无法启动或反复崩溃重启。
+
+**可能的原因和修复方法**（按常见程度排序）：
+
+1. **模式迁移失败。** 查看 `docker compose logs netbird-server`（v0.65.0 之前安装的版本中为 `docker compose logs management`）中的迁移错误。这是常见原因，日志会指明失败的步骤。
+2. **跳过了中间版本。** 跨大版本升级可能需要逐个经过中间版本。请按照您版本的[升级路径](/selfhosted/maintenance/upgrade)操作。
+3. **数据库损坏或迁移不完整。** 如果迁移无法完成，请从升级前的备份恢复并重试升级。
+
+**确认**：`docker compose ps` 显示 `netbird-server`（或 `management`）为 `Up`，且其日志以服务开始监听结束，而不是迁移错误。
+
+## 断电后的数据损坏
+
+**症状**：意外关机后服务无法正常启动。
+
+**可能的原因和修复方法**（按常见程度排序）：
+
+1. **写入被中断。** 查看所有服务日志以找出哪个存储出现问题。使用默认的 SQLite 存储时，文件位于 `netbird_data` 卷（容器内为 `/var/lib/netbird`）中的 `store.db`、`events.db` 和 `idp.db`。netbird-server 镜像不包含 `sqlite3`，因此请用 `docker compose down` 停止技术栈，并从临时容器中检查这些文件。使用 `docker volume ls` 查找卷名（以 `netbird_data` 结尾），然后运行：
+
+   ```bash
+   docker run --rm -v VOLUME_NAME:/data:ro alpine sh -c \
+     "apk add -q sqlite && for f in store.db events.db idp.db; do echo \$f; if [ -f /data/\$f ]; then cp /data/\$f* /tmp/ && sqlite3 /tmp/\$f 'PRAGMA integrity_check;'; else echo MISSING; fi; done"
+   ```
+
+   健康的文件会打印 `ok`。该检查在临时容器内对副本运行，因此不会更改卷。如果中断的写入在存储文件旁留下了 `-journal` 文件，检查会将其应用到副本上，与 netbird-server 启动时的做法相同。`MISSING` 表示该存储文件在卷中不存在。完成后使用 `docker compose up -d` 重新启动技术栈。
+
+2. **无法恢复的文件。** 如果存储文件无法修复，请从最近的备份恢复。
+
+**确认**：所有服务在 `docker compose ps` 中均显示为 `Up`，且对等节点重新连接，`netbird status` 显示 `Management: Connected`。

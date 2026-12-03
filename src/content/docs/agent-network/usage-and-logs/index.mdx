@@ -1,0 +1,25 @@
+---
+title: "用量与日志"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '运营智能体网络：令牌与成本仪表盘、逐请求访问日志以及日志收集控制。'
+
+# 用量与日志
+
+一旦有流量经过，智能体网络就会为你提供带真实调用者身份、成本归因和令牌用量的逐请求审计。
+
+## 本节内容
+
+- [用量概览](/agent-network/usage-and-logs/usage-overview)：随时间变化的令牌和成本趋势。
+- [访问日志](/agent-network/usage-and-logs/access-logs)：支持服务端筛选的逐请求日志。
+- [日志收集与保留](/agent-network/usage-and-logs/log-collection)：启用／禁用日志、设置保留期限以及控制提示词捕获。
+
+## 用量与日志的区别
+
+令牌和成本的**用量**始终会被收集，因此即使关闭访问日志收集，仪表盘和限制也能保持准确。完整的**访问日志**（请求详情和可选提示词）则根据你的日志收集设置进行保留。
+
+## 谁可以看到什么
+
+`Owner`、`Admin`、`Auditor`、`Agent Network Admin` 和 `Usage Viewer` 可以看到所有调用者的用量和访问日志。其他所有用户只能看到自己的。当启用提示词收集时，访问日志会包含捕获的提示词，因此这些角色可以读取其他用户的提示词。参见[用户角色](/manage/team/user-roles#agent-network-permissions)。

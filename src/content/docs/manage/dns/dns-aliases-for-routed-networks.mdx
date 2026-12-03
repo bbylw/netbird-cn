@@ -1,0 +1,251 @@
+---
+title: "路由网络的 DNS 别名"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '通过将自定义 DNS 区域与网络配对，为 NetBird 路由对等节点后面的资源提供友好的 DNS 名称：区域记录、路由、策略和验证。'
+
+# 路由网络的 DNS 别名
+
+本指南说明如何将[自定义 DNS 区域](/manage/dns/custom-zones)与 NetBird 的网络功能结合使用，为私有网络中的资源提供易于记忆的 DNS 名称。
+
+
+自定义 DNS 区域可以与 NetBird 的[网络](/manage/networks)功能无缝协作，为路由对等节点后面的资源提供友好的 DNS 名称。这消除了访问私有网络资源时记住 IP 地址的需要，营造出专业级的企业体验。
+
+<Note>
+在此设置中，NetBird 自己托管 DNS 记录。如果你已经运行内部 DNS 服务器（Active Directory、BIND、Unbound），请改为让 NetBird 指向它们：参见[内部 DNS 服务器](/manage/dns/internal-dns-servers)。
+</Note>
+
+## 工作原理
+
+### 挑战
+
+想象你是一名开发人员，需要连接到公司数据中心的一台 PostgreSQL 数据库。数据库位于 IP 地址 `192.168.0.68`，可通过 NetBird 路由对等节点访问。你可能会这样写连接字符串：
+
+```bash
+psql -h 192.168.0.68 -U admin
+```
+
+这可行，但存在问题：
+- **难以记忆**：哪个 IP 是数据库？哪个是 API？哪个是预发布环境，哪个是生产环境？
+- **难以更新**：如果数据库迁移到新 IP，每个开发人员都需要更新其配置
+- **不利于团队协作**：新团队成员需要维护一份内部服务的 IP 地址列表
+
+### 解决方案
+
+带有自定义 DNS 区域的 DNS 别名通过为私有网络资源提供友好、易记的 DNS 名称解决了这个问题。开发人员不再连接 `192.168.0.68`，而是连接 `postgres.netbird.internal` 或直接使用 `postgres`。
+
+### DNS 解析的工作原理
+
+以下是设置 DNS 别名后，开发人员尝试连接 `postgres.netbird.internal` 时发生的情况：
+
+**设置（一次性）：**
+
+1. **管理员在 NetBird 控制台中创建一个名为** `netbird.internal` **的自定义 DNS 区域**
+2. **管理员添加一条 A 记录**：`postgres` → `192.168.0.68`（私有网络上的实际数据库 IP）
+3. **区域被分发**到开发人员的分发组（例如 dev）
+
+**当开发人员连接时：**
+
+1. **开发人员的笔记本电脑**查询 `postgres.netbird.internal`
+2. **笔记本电脑上的 NetBird DNS 解析器**接收到查询
+3. **自定义区域记录匹配**：NetBird 找到 A 记录：`postgres.netbird.internal` → `192.168.0.68`
+4. **返回 DNS 响应**：将 IP `192.168.0.68` 返回给应用程序
+5. **路由生效**：发往 `192.168.0.68` 的流量会自动通过可访问 `192.168.0.0/24` 网络的 NetBird 路由对等节点路由
+6. **连接建立**：应用程序成功连接到数据库
+
+## 分步指南
+
+本指南将带你完成一个常见用例：为私有数据中心中的 PostgreSQL 数据库和内部 Wiki 提供 DNS 名称。
+
+**网络设置：**
+
+- **NetBird 对等节点**：组织成组的设备，例如开发人员的 `dev` 组。
+- **路由对等节点**：数据中心中的网关服务器。
+- **私有网络**：子网 `192.168.0.0/24`，包含内部服务：
+  - PostgreSQL 数据库：`192.168.0.68`
+  - 内部 Wiki：`192.168.0.78`
+
+### 步骤 1：创建自定义 DNS 区域
+
+首先，创建一个自定义 DNS 区域来管理私有服务的 DNS 记录。
+
+1.  在 NetBird 控制台中导航到 **网络** > **DNS** > **区域**。
+2.  点击 **Add Zone**（添加区域）。
+3.  配置区域：
+    - **域名**：`netbird.internal`。
+    - **分发组**：选择应对此 DNS 区域具有访问权限的组（例如 `dev`、`internal-services`）。还要包括**路由对等节点的组**：启用[路由对等节点 DNS 解析](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution)（默认启用）后，客户端会将对路由域名的查询转发给路由对等节点，而路由对等节点只能从其接收的区域中作答。
+    - **启用搜索域**：将其开启（默认关闭）以允许使用短名称（例如用 `postgres` 代替 `postgres.netbird.internal`）。
+4.  点击 **Add Zone**（添加区域）。
+
+有关区域设置、记录类型和限制的完整参考，参见[自定义区域](/manage/dns/custom-zones)。
+
+<img src="/docs-static/img/manage/dns/dns-aliases/zone-config.png" alt="自定义 DNS 区域配置" className="imagewrapper-big"/>
+
+### 步骤 2：添加 DNS 记录
+
+接下来，为每个服务添加 DNS 记录。
+
+1.  点击新创建的区域以查看详情。
+2.  点击 **Add Record**（添加记录）并创建以下记录：
+
+    **PostgreSQL 数据库（A 记录）：**
+    - **名称**：`postgres`
+    - **类型**：`A`
+    - **值**：`192.168.0.68`
+
+    **内部 Wiki（A 记录）：**
+    - **名称**：`wiki`
+    - **类型**：`A`
+    - **值**：`192.168.0.78`
+
+<img src="/docs-static/img/manage/dns/dns-aliases/records-created.png" alt="DNS 记录已创建" className="imagewrapper-big"/>
+
+### 步骤 3：配置网络路由
+
+要启用对私有资源的访问，你需要设置一个网络，其中包含能够访问 PostgreSQL 数据库和 Wiki 所在私有网络的路由对等节点。
+
+#### 创建网络
+
+1. 在 NetBird 控制台中导航到 **网络** > **网络路由** > **网络**。
+2. 点击 **Add Network**（添加网络）以启动网络创建向导。
+3. 填写网络详细信息：
+   - **名称**：`Internal Network`
+   - **描述**：`Provides access to internal service resources`
+4. 点击 **Add Network**（添加网络）。
+
+<img src="/docs-static/img/manage/dns/dns-aliases/create-network.png" alt="创建网络" className="imagewrapper-big"/>
+
+#### 添加网络资源
+
+为 DNS 区域中的每个服务添加一个域名资源。
+
+1. 点击 **Add Resource**（添加资源）并配置：
+   - **名称**：`Internal Wiki`
+   - **地址**：`wiki.netbird.internal`
+   - **组**：分配到资源组（例如 `internal-services`）
+2. 点击 **Add Resource**（添加资源）。
+
+<img src="/docs-static/img/manage/dns/dns-aliases/add-resource.png" alt="添加网络资源" className="imagewrapper-big"/>
+
+<Note>
+    重复相同步骤，添加地址为 `postgres.netbird.internal` 的 **Internal Postgres** 资源。
+</Note>
+
+#### 创建访问控制策略
+
+创建一条策略以允许开发人员访问这些资源。
+
+1. 点击 **Add Policy**（添加策略）并配置：
+   - **名称**：`Internal Services Policy`
+   - **源**：选择 `dev` 组
+   - **目的**：选择 `internal-services` 组
+   - **协议**：`TCP`
+   - **端口**：`All`
+2. 点击 **Continue**（继续）两次，然后点击 **Add Policy**（添加策略）。
+
+<img src="/docs-static/img/manage/dns/dns-aliases/create-policy.png" alt="创建访问控制策略" className="imagewrapper-big"/>
+
+
+#### 添加路由对等节点
+
+接下来，添加一个有权访问私有网络的路由对等节点。
+
+1. 点击 **Add Routing Peer**（添加路由对等节点）并选择运行在你的数据中心或 VPC 中的对等节点。
+2. 点击 **Continue**（继续），然后点击 **Add Routing Peer**（添加路由对等节点）以确认。
+
+<img src="/docs-static/img/manage/dns/dns-aliases/add-routing-peer.png" alt="添加路由对等节点" className="imagewrapper-big"/>
+
+完成向导后，网络路由即配置完成，你创建的 DNS 名称现在将与路由无缝协作。
+
+你可以在网络控制台中查看完全配置好的网络：
+
+<img src="/docs-static/img/manage/dns/dns-aliases/network-overview.png" alt="完全配置的网络" className="imagewrapper-big"/>
+
+### 步骤 4：验证设置
+
+配置好 DNS 区域和记录后，你的开发人员现在可以使用友好的 DNS 名称访问服务。
+
+#### 验证网络路由
+
+首先，确认 `dev` 组中的对等节点已收到 `wiki.netbird.internal` 和 `postgres.netbird.internal` 的路由。
+
+在 `dev` 组中的对等节点设备上运行：
+
+```bash
+netbird networks ls
+```
+
+你应该会看到类似如下的输出：
+
+```bash
+Available Networks:
+
+  - ID: Internal Wiki
+    Domains: wiki.netbird.internal
+    Status: Selected
+    Resolved IPs: -
+    Routes:
+
+  - ID: Internal Postgres
+    Domains: postgres.netbird.internal
+    Status: Selected
+    Resolved IPs: -
+```
+
+#### 访问你的服务
+
+现在你的开发人员可以使用 DNS 名称访问服务：
+
+```bash
+# 使用完整 DNS 名称连接数据库
+psql -h postgres.netbird.internal -U admin
+
+# 使用完整 DNS 名称访问内部 Wiki
+curl http://wiki.netbird.internal
+```
+
+启用搜索域后，你可以使用短名称：
+
+```bash
+# 连接数据库
+psql -h postgres -U admin
+
+# 访问内部 Wiki
+curl http://wiki
+```
+
+## 优势
+
+- **简化访问**：不再需要记忆 IP 地址。
+- **集中管理**：在一个地方更新 IP 地址，不影响客户端。
+- **提高安全性**：通过独立的区域和分发组隔离环境和团队。
+- **提升生产力**：开发人员可以更快地发现并连接到服务。
+
+## 高级用例
+
+### 环境隔离
+
+你可以为不同环境（例如生产、预发布）创建单独的 DNS 区域以隔离资源。
+
+- **生产**：
+  - 网络路由到 `10.0.1.0/24`。
+  - DNS 区域 `prod.netbird.internal` 分发给 `SRE Team`。
+- **预发布**：
+  - 网络路由到 `10.0.2.0/24`。
+  - DNS 区域 `staging.netbird.internal` 分发给 `Developers` 和 `QA`。
+
+### 多站点架构
+
+对于拥有多个数据中心的组织，你可以为每个位置创建单独的网络和 DNS 区域。
+
+- **US East**：
+  - 网络到 `10.1.0.0/16`。
+  - DNS 区域 `us-east.netbird.internal` 供 `US Team` 使用。
+- **EU West**：
+  - 网络到 `10.2.0.0/16`。
+  - DNS 区域 `eu-west.netbird.internal` 供 `EU Team` 使用。
+
+### 故障转移和负载均衡
+
+使用 CNAME 记录创建别名，这些别名可在故障转移场景中快速更新，而无需更改客户端配置。

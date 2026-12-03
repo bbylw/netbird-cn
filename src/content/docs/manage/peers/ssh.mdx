@@ -1,0 +1,698 @@
+---
+title: "SSH 访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# SSH 访问
+
+NetBird 通过其内置 SSH 服务器提供对对等节点的 SSH 访问。与需要将 22 端口暴露到互联网的传统 SSH 设置不同，NetBird SSH 完全在您的私有网络上运行。您可以使用 `netbird ssh` 命令或原生 OpenSSH 客户端进行连接。
+
+NetBird SSH 支持细粒度访问控制，允许您指定哪些 NetBird 用户可以访问目标机器上的哪些本地操作系统用户。
+
+<Note>
+    SSH 访问默认禁用，必须在目标
+    对等节点和 NetBird 控制台中都启用。
+</Note>
+
+## 概念
+
+### SSH 服务器
+
+每个 NetBird 对等节点都可以通过启用 `--allow-server-ssh` 运行嵌入式 SSH 服务器。从对等节点的角度看，会话到达其普通端口 (TCP 22)；在内部它被重新路由到端口 22022 上的 NetBird 客户端。
+
+当策略显式允许端口 22（或包含 22 的范围）且对等节点通告支持原生 SSH（NetBird v0.60.0+）时，管理服务可能会自动确保网状网络访问策略允许对等节点使用 22022。该访问策略由管理平面分发；强制实施和转发由对等节点上的 NetBird 客户端执行。
+
+### 认证方式
+
+- **JWT 认证（默认）**：通过您配置的身份提供者 (OIDC) 将 SSH 会话映射到用户身份。每个新会话都需要完成 OIDC 流程以生成用于 SSH 认证的 JWT（除非启用了 JWT 缓存，在这种情况下 JWT 令牌会缓存可配置的时长）。结合细粒度访问控制，这使您可以精确控制哪些经过身份验证的用户可以访问目标机器上的哪些本地操作系统用户。
+- **机器身份 (`--disable-ssh-auth`)**：禁用 SSH 认证时，SSH 访问由 NetBird 网络 ACL（机器级访问）而非按用户的 JWT 身份管理。
+
+### OpenSSH 集成
+
+NetBird 可以提供配置，使远程对等节点的 OpenSSH 客户端透明地工作。远程对等节点的 NetBird 客户端执行拦截和 JWT 处理；NetBird 可能会在客户端上安装 OpenSSH 配置片段以简化使用。拦截和转发逻辑位于远程对等节点的 NetBird 客户端中，而非管理服务。
+
+### 端口 22 重定向
+
+管理服务不会编辑您的主机操作系统防火墙或执行操作系统级端口重定向。该模型是：
+
+- **22** - SSH 客户端和本地 SSH 守护进程使用的标准 SSH 端口。
+- **22022** - 远程对等节点上的 NetBird 客户端使用的 NetBird 原生端点。当为对等节点启用 NetBird SSH 时，标准 SSH 流量被重定向到这里。
+
+**行为：**
+
+- 现代 NetBird 客户端可以拦截 `ssh user@remote`（目标是 remote:22）并将 SSH 流重定向到端口 22022 上的 NetBird 客户端。
+- 当策略允许 22（或包含 22 的范围）且对等节点支持原生 SSH（v0.60.0+）并且在 NetBird 控制台中为该对等节点启用了 SSH 时，管理服务会自动添加一条针对 22022 的 NetBird 访问策略规则。
+
+## 要求
+
+要通过 NetBird 使用 SSH 访问，您需要：
+
+1. 所有使用 SSH 的对等节点（客户端和服务器）上都需要 **NetBird v0.61.0 或更高版本**。细粒度访问控制功能需要 v0.61.0。
+2. **目标对等节点上启用 SSH** - 该对等节点必须使用 `--allow-server-ssh` 运行。
+3. **访问控制策略** - 在控制台中配置一条 `NetBird SSH` 策略
+4. **（可选）** 对于 JWT 认证：在 NetBird 中配置身份提供者。
+
+<Note>
+    管理服务分发 NetBird 访问策略对象 (FirewallRule) - 它不会
+    直接打开主机操作系统端口或编辑主机级防火墙。强制实施和
+    转发由运行在每个对等节点上的 NetBird 客户端处理。
+</Note>
+
+## 启用 SSH
+
+### 第 1 步：在目标对等节点上启用 SSH 服务器
+
+在您要通过 SSH 访问的机器上，启用 NetBird SSH 服务器。
+
+**使用 GUI：**
+
+1. 打开 NetBird 桌面应用。
+2. 转到 **设置 → SSH**。
+3. 切换 **启用 SSH 服务器**。仅在需要时配置本地转发、远程转发、SFTP 或 root 访问。
+
+<Note>
+  **启用 SSH 服务器**、**启用 Root 登录** 以及关闭 SSH 认证
+  在每个平台上都需要权限，因为后台服务以 root 或 LocalSystem 身份运行，
+  而桌面应用以您的身份运行。应用将这些开关显示为
+  不可用，并在它们旁边放置等效命令，在 Linux 和 macOS 上用
+  `sudo` 运行，在 Windows 上从提权提示符运行。
+
+  在您没有这些权限的机器上（受管工作站的常见情况），您无法自行启用 SSH 服务器：
+  必须由管理员运行该命令。管理员也可以通过 MDM 策略设置它们，
+  客户端会自动应用而无需您做任何事：
+  [`allowServerSSH`](/client/mdm-integration#allowServerSSH) 用于 SSH 服务器，
+  [`enableSSHRoot`](/client/mdm-integration#enableSSHRoot) 用于 root 登录，
+  [`disableSSHAuth`](/client/mdm-integration#disableSSHAuth) 用于 SSH 认证。已处于安全
+  状态的开关仍可操作：您可以关闭 SSH 服务器、关闭 root 登录，或
+  重新启用 SSH 认证而无需权限。只有可能授予 shell 的更改才需要权限。
+</Note>
+
+<p>
+    <img src="/docs-static/img/manage/peers/ssh/ssh-client.png" alt="NetBird 桌面应用中的 SSH 服务器设置"
+         className="imagewrapper"/>
+</p>
+
+**使用 CLI：**
+
+```bash
+sudo netbird down  # 如果 NetBird 已经在运行
+sudo netbird up --allow-server-ssh
+```
+
+对于额外的 SSH 服务器功能，使用这些标志：
+
+```bash
+sudo netbird down
+sudo netbird up --allow-server-ssh \
+  --enable-ssh-local-port-forwarding \
+  --enable-ssh-remote-port-forwarding \
+  --enable-ssh-sftp \
+  --enable-ssh-root
+```
+
+<Note>
+  启用 SSH 服务器、启用 root 登录和禁用 SSH
+  认证在 Linux 和 macOS 上需要 root 权限，在
+  Windows 上需要管理员权限。守护进程读取本地调用者的身份并拒绝
+  其他人的这些更改，因为它们决定谁可以在
+  机器上获得 shell。关闭其中任何一项都不需要权限。使用
+  `sudo` 运行命令，或在 Windows 上从提权提示符运行。
+</Note>
+
+**标志参考：**
+
+- `--allow-server-ssh`：启用 SSH 服务器
+- `--enable-ssh-local-port-forwarding`：允许客户端通过服务器转发本地端口
+- `--enable-ssh-remote-port-forwarding`：允许客户端请求远程端口转发
+- `--enable-ssh-sftp`：启用 SFTP 子系统用于文件传输
+- `--enable-ssh-root`：允许 root 用户登录（谨慎使用）
+- `--disable-ssh-auth`：禁用 JWT 认证（允许任何具有网络访问权的对等节点）
+- `--ssh-jwt-cache-ttl <seconds>`：启用 JWT 令牌缓存，指定以秒为单位的 TTL（默认：0，禁用）
+
+### 第 2 步：创建访问控制策略
+
+创建 ACL 策略以允许 SSH 访问：
+
+1. 登录您的 NetBird 控制台
+2. 导航到 **访问控制**
+3. 创建新策略：
+- **源**：选择将通过 SSH 连接的对等节点或组
+- **目标**：选择运行 SSH 服务器的对等节点或组
+- **协议**：选择 `NetBird SSH` 用于具有细粒度访问控制的 SSH 专用策略，或使用 `TCP` 配合端口 22 进行基本网络级 SSH 访问
+- **授权组**（使用 NetBird SSH 协议时）：配置哪些用户组可以访问目标机器上的哪些本地操作系统用户
+4. 保存策略
+
+<p>
+    <img src="/docs-static/img/manage/peers/ssh/ssh-access-policy.png" alt="NetBird SSH 访问策略" className="imagewrapper"/>
+</p>
+
+## 使用 NetBird SSH
+
+### NetBird CLI 客户端
+
+最简单的连接方式是使用 `netbird ssh` 命令：
+
+```bash
+netbird ssh user@100.119.230.104
+```
+
+**执行单条命令：**
+
+```bash
+netbird ssh user@100.119.230.104 "uptime"
+```
+
+**端口转发：**
+
+```bash
+# 本地端口转发：将本地端口 8080 转发到远程端口 80
+netbird ssh -L 8080:localhost:80 user@100.119.230.104
+
+# 远程端口转发：将远程端口 8080 转发到本地端口 3000
+netbird ssh -R 8080:localhost:3000 user@100.119.230.104
+```
+
+有关详细的 CLI 用法，请参阅 [CLI 文档](/get-started/cli#ssh)。
+
+### 原生 SSH 客户端 (OpenSSH)
+
+NetBird 通过 drop-in 配置文件自动配置 OpenSSH。
+
+<Note>
+    目前仅支持 OpenSSH 客户端。其他 SSH 客户端（PuTTY
+    等）不兼容。
+</Note>
+
+**先决条件：**
+
+NetBird 创建 `/etc/ssh/ssh_config.d/99-netbird.conf`（或您操作系统上的等效文件），它会自动：
+1. 检测目标是否为 NetBird SSH 服务器
+2. 透明处理 JWT 认证
+3. 处理服务器主机密钥验证
+
+**使用 OpenSSH：**
+
+```bash
+# 使用标准 SSH 连接
+ssh user@100.119.230.104
+
+# 端口转发
+ssh -L 8080:localhost:80 user@100.119.230.104
+
+# SFTP
+sftp user@100.119.230.104
+
+# SCP
+scp file.txt user@100.119.230.104:/path/to/destination
+```
+
+**工作原理：**
+
+当您运行 `ssh user@<netbird-peer>` 时：
+
+1. OpenSSH 从 `99-netbird.conf` 读取 NetBird 配置
+2. NetBird 检测目标是否为 NetBird SSH 服务器
+3. 如果检测到，NetBird 自动处理 JWT 认证（如需则执行 OIDC 流程）
+4. SSH 连接以您的用户身份建立
+
+### 浏览器客户端
+
+要直接从 Web 浏览器进行 SSH 访问而无需安装任何软件，请参阅[浏览器客户端文档](/manage/peers/browser-client#ssh-connection)。
+
+## 认证
+
+### JWT 认证（默认）
+
+默认情况下，NetBird SSH 使用基于 JWT 的认证与配置的身份提供者。这提供用户身份验证而非机器身份。
+
+NetBird 支持细粒度的用户映射，允许您指定哪些 OIDC 用户或组可以连接到目标系统上的哪些本地操作系统用户。详情请参阅[细粒度访问控制](#fine-grained-access-control)。
+
+<Note type="warning">
+    **需要时间同步**：SSH 服务器的系统时钟必须与 IdP 同步以进行 JWT 验证。时钟偏差可能导致
+    认证失败。
+</Note>
+
+**工作原理：**
+
+1. 当您通过 SSH 连接时，NetBird 客户端请求 JWT 令牌
+2. 如果没有缓存的令牌或令牌已过期：
+- NetBird 发起 OIDC 流程
+- 显示一个 URL，您必须在浏览器中打开它以向 IdP 认证
+- 登录成功后，NetBird 接收并缓存 JWT 令牌
+3. 客户端将 JWT 发送到 SSH 服务器
+4. 服务器使用管理服务中配置的 JWKS 端点验证 JWT
+5. 如果有效，SSH 会话以 JWT 中的用户身份建立
+
+**优势：**
+
+- **用户身份**：SSH 会话与实际用户关联，而非机器
+- **集中认证**：利用配置的 IdP（Okta、Google、Microsoft 等）
+- **审计记录**：准确知道哪个用户访问了哪台机器
+- **令牌过期**：令牌过期时自动重新认证
+
+**令牌缓存：**
+
+默认情况下，JWT 令牌**不缓存**，这意味着每个新的 SSH 连接都需要认证。要在 **SSH 客户端机器**上启用令牌缓存并减少认证提示，请使用 `--ssh-jwt-cache-ttl` 标志：
+
+```bash
+# 在 SSH 客户端上：启用缓存，TTL 为 1 小时
+netbird up --ssh-jwt-cache-ttl 3600
+
+# 在 SSH 客户端上：禁用缓存（默认）
+netbird up --ssh-jwt-cache-ttl 0
+```
+
+**禁用缓存时（默认）：**
+- 每个新的 SSH 连接都需要通过 OIDC 认证
+- 更安全但不太方便
+- 推荐用于高安全环境
+
+**启用缓存时：**
+- JWT 令牌在客户端缓存指定的 TTL 秒数
+- 减少重复的认证提示
+- 缓存的令牌在配置的 TTL 后或 NetBird 守护进程重启时过期
+
+### 机器身份 (--disable-ssh-auth)
+
+如果您希望允许任何具有网络访问权的对等节点进行 SSH 访问（类似 v0.60 之前的行为），可以禁用 JWT 认证：
+
+```bash
+netbird up --allow-server-ssh --disable-ssh-auth
+```
+
+**重要注意事项：**
+
+- **安全性较低**：任何具有网络访问权（ACL 策略）的对等节点都可以连接
+- **机器身份**：连接按对等节点/机器标识，而非按用户
+- **无审计记录**：您无法跟踪哪个用户访问了系统
+- **用例**：自动化脚本、服务账户、没有 IdP 的环境
+
+<Note type="warning">
+    禁用 JWT 认证时，SSH 访问仅由网络级 ACL 策略控制。请确保您的策略具有适当的
+    限制。
+</Note>
+
+## 细粒度访问控制
+
+NetBird SSH 允许您配置细粒度访问控制，将 NetBird 用户映射到目标机器上的特定本地操作系统用户。这提供了对谁可以访问基础设施中什么内容的精确控制。
+
+### 工作原理
+
+当您使用 `NetBird SSH` 协议创建 SSH 策略时，可以配置定义以下内容的**授权组**：
+
+1. **源用户组**：允许哪些 NetBird 用户组连接
+2. **本地用户映射**：每个组可以访问目标机器上的哪些本地操作系统用户
+
+例如，您可以配置：
+- “Developers”组的成员可以以 `developer` 或 `deploy` 用户身份 SSH
+- “DBAs”组的成员可以以 `postgres` 用户身份 SSH
+- “SysAdmins”组的成员可以以 `root` 用户身份 SSH
+
+### 配置细粒度访问控制
+
+在控制台中创建或编辑 SSH 策略时：
+
+1. 导航到 **访问控制** 并点击 **创建策略**
+2. 选择 **NetBird SSH** 作为协议
+3. 配置 **源** - 选择将通过 SSH 连接的用户组
+4. 配置 **目标** - 选择运行 SSH 服务器的对等节点或组
+5. 在 **SSH 访问** 下，选择访问级别：
+   - **完全访问**：允许以目标机器上的任何本地用户身份 SSH
+   - **受限访问**：指定每个源组可以访问哪些本地用户
+6. 如果您选择了 **受限访问**，请配置用户映射：
+   - 对于每个源组，指定允许他们以哪些本地操作系统用户身份 SSH
+   - 根据需要为每个组添加多个本地用户（例如 `ashley`、`root`）
+7. 启用策略并点击 **继续**
+
+<p>
+    <img src="/docs-static/img/manage/peers/ssh/ssh-fine-grained-access-policy.png" alt="NetBird SSH 细粒度访问策略" className="imagewrapper"/>
+</p>
+
+**示例配置：**
+
+| 源组 | 允许的本地用户 |
+|--------------|---------------------|
+| Developers   | developer, deploy   |
+| DBAs         | postgres            |
+| SysAdmins    | root, admin         |
+
+<Note>
+    选择 **完全访问** 时，源组中的用户可以以目标机器上的任何本地用户身份 SSH。使用 **受限访问** 以强制实施最小权限原则。
+</Note>
+
+### 授权流程
+
+当用户尝试 SSH 到对等节点时：
+
+1. 用户通过 OIDC 认证以获取 JWT 令牌
+2. JWT 包含用户身份（默认来自 `sub` 声明的用户 ID）
+3. NetBird 检查用户 ID 是否在该对等节点的授权用户列表中
+4. NetBird 根据策略的授权组配置验证用户是否被允许访问请求的本地操作系统用户
+5. 如果获得授权，SSH 会话以指定的本地用户身份建立
+
+<Note>
+    细粒度访问控制需要启用 JWT 认证（默认）。使用 `--disable-ssh-auth` 时不可用。
+</Note>
+
+### 安全注意事项
+
+- **默认拒绝**：如果没有操作系统用户的映射，默认拒绝访问
+- **用户身份验证**：访问决策基于经过认证的 OIDC 用户身份
+- **审计记录**：所有 SSH 访问尝试都记录了经过认证的用户身份
+- **最小权限**：为每个组配置最低必要的本地用户访问权限
+
+## 高级功能
+
+### 端口转发
+
+NetBird SSH 支持本地和远程端口转发，允许您通过 SSH 连接创建安全隧道。
+
+**本地端口转发：**
+
+通过 SSH 服务器将您机器上的本地端口转发到远程地址：
+
+```bash
+# 将本地端口 8080 转发到远程 localhost:80
+netbird ssh -L 8080:localhost:80 user@100.119.230.104
+
+# 将本地端口 5432 转发到从远程对等节点可访问的数据库
+netbird ssh -L 5432:database.internal:5432 user@100.119.230.104
+```
+
+用例：访问运行在远程对等节点或其网络上的 Web 服务或数据库。
+
+**远程端口转发：**
+
+将远程 SSH 服务器上的端口转发到您的本地机器：
+
+```bash
+# 将远程端口 8080 转发到本地端口 3000
+netbird ssh -R 8080:localhost:3000 user@100.119.230.104
+```
+
+用例：允许远程对等节点访问运行在您本地机器上的服务。
+
+<Note>
+    必须在 SSH 服务器上使用
+    `--enable-ssh-local-port-forwarding` 和
+    `--enable-ssh-remote-port-forwarding` 标志启用端口转发。
+</Note>
+
+### SFTP 和 SCP
+
+使用原生 SFTP 或 SCP 客户端安全传输文件：
+
+**SFTP：**
+
+```bash
+sftp user@100.119.230.104
+```
+
+**SCP：**
+
+```bash
+# 上传文件
+scp file.txt user@100.119.230.104:/path/to/destination
+
+# 下载文件
+scp user@100.119.230.104:/path/to/file.txt .
+
+# 复制目录
+scp -r directory/ user@100.119.230.104:/path/to/destination
+```
+
+<Note>
+    必须在 SSH 服务器上使用 `--enable-ssh-sftp` 标志启用 SFTP。
+    SFTP 和 SCP 需要原生 OpenSSH 客户端。
+</Note>
+
+### 非交互式命令执行
+
+无需交互式 shell 即可在远程对等节点上执行命令：
+
+```bash
+netbird ssh user@100.119.230.104 "uptime"
+```
+
+## 平台支持与限制
+
+### 支持的平台
+
+NetBird SSH 在以下平台上受支持：
+
+- **Linux**：完全支持（所有功能）
+- **macOS**：完全支持（所有功能）
+- **Windows**：完全支持，有特定于平台的注意事项（见下文）
+- **FreeBSD**：完全支持（所有功能）
+- **Android**：仅服务器支持（SSH 客户端不可用）
+
+### 特定于平台的注意事项
+
+#### Windows
+
+- **不支持端口转发**：Windows 上的 SSH 服务器无法接受端口转发请求
+- **支持其他功能**：SFTP、非交互式命令完全可用
+
+#### Linux/Unix
+
+- **用户切换**：以 root 身份运行时可用
+- SSH 服务器以 root 权限运行时可以切换到任何用户
+- 非 root NetBird（例如 rootless 容器）将在给定账户下运行会话
+- **支持所有功能**：这些平台上的功能完全对等
+
+#### Android
+
+- **仅服务器**：SSH 客户端功能不可用
+- **服务器功能**：可以运行 NetBird SSH 服务器（通过 GUI 配置）
+
+## 已知限制
+
+### 端口转发
+
+端口转发有以下限制：
+
+- **原生 SSH 客户端不支持**：端口转发（本地 `-L` 和远程 `-R`）**仅**在使用 `netbird ssh` 命令时可用
+- 原生 OpenSSH 客户端**不能**使用端口转发
+- 这是当前的实现限制
+- 请使用 `netbird ssh -L` 或 `netbird ssh -R`，而不是 `ssh -L` 或 `ssh -R`
+- **Windows 服务器不支持**：运行在 Windows 上的 SSH 服务器无法接受端口转发请求
+- **端口转发时无法切换用户**：端口转发仅在以运行 NetBird 进程的用户身份连接时有效
+
+### 用户映射
+
+NetBird 现在通过 `NetBird SSH` 协议和授权组配置支持细粒度用户映射。详情请参阅[细粒度访问控制](#fine-grained-access-control)。
+
+**用户切换的要求：**
+- NetBird SSH 服务器必须以 root/管理员权限运行才能在本地用户之间切换
+- 非 root NetBird 安装（例如 rootless 容器）将在 NetBird 进程账户下运行所有会话
+- 在 Windows 上，会话以管理员等效用户身份连接
+
+### 功能可用性
+
+某些功能需要在 SSH 服务器上启用特定标志：
+
+- **SFTP**：需要 `--enable-ssh-sftp`
+- **本地端口转发**：需要 `--enable-ssh-local-port-forwarding`
+- **远程端口转发**：需要 `--enable-ssh-remote-port-forwarding`
+- **Root 登录**：需要 `--enable-ssh-root`（谨慎使用）
+
+## 安全注意事项
+
+### 访问控制
+
+SSH 访问由多层控制：
+
+1. **网络 ACL 策略**：使用专用的“NetBird SSH”协议策略控制哪些对等节点可以访问 SSH
+2. **JWT 认证**（如果启用）：通过 IdP 进行用户身份验证
+3. **细粒度访问控制**（使用 NetBird SSH 协议时）：控制哪些经过身份验证的用户可以访问目标机器上的哪些本地操作系统用户
+
+## 禁用 SSH 服务器
+
+要禁用 NetBird SSH 服务器，请运行 `netbird down && netbird up --allow-server-ssh=false`
+
+## 故障排除
+
+### 连接问题
+
+**“未检测到 SSH 服务器”** 或 **“权限被拒绝 (publickey)”** 或 **“没有更多可用的认证方法”**
+
+- 确保目标对等节点使用 `--allow-server-ssh` 运行
+- 验证控制台中为目标对等节点启用了 SSH
+- 检查目标对等节点是否在线且已连接
+
+**“认证失败”**（JWT 认证）
+
+- 出现提示时完成 OIDC 流程
+- 验证 IdP 配置正确
+- 检查您的 JWT 令牌是否过期（NetBird 会请求新的）
+- 确保 SSH 服务器的系统时钟已同步（时间偏差会导致 JWT 验证失败）
+- 对于 `--disable-ssh-auth`：确保 ACL 策略允许访问
+
+**“连接超时”**
+
+- 验证 ACL 策略允许 SSH 访问
+- 检查对等节点是否相互连接：`netbird status -d`
+- 测试基本连通性：`ping <peer-ip>`
+
+### 端口转发问题
+
+**“端口转发不可用”**
+
+- 确保 SSH 服务器使用适当的标志启动：
+- `--enable-ssh-local-port-forwarding` 用于本地转发
+- `--enable-ssh-remote-port-forwarding` 用于远程转发
+
+**“无法绑定到端口”**
+
+- 对于本地转发：确保本地端口未被占用
+- 对于远程转发：确保远程端口可用
+
+### SFTP 问题
+
+**“SFTP 子系统不可用”**
+
+- 确保 SSH 服务器使用 `--enable-ssh-sftp` 启动
+
+**“权限被拒绝”**
+
+- 检查目标对等节点上的文件系统权限
+- 验证您使用正确的用户连接
+
+### 细粒度访问控制问题
+
+**“用户无权访问此对等节点”**
+
+- 验证用户的组包含在 SSH 策略的源组中
+- 检查策略是否使用 `NetBird SSH` 协议
+- 确保用户已通过 OIDC 认证
+
+**“用户无权以操作系统用户身份登录”**
+
+- 检查 SSH 策略中的授权组配置
+- 验证用户的组已映射到请求的本地操作系统用户
+- 确保目标机器上存在该本地操作系统用户
+
+**“没有操作系统用户的授权映射”**
+
+- 请求的本地操作系统用户未在任何授权组映射中配置
+- 在策略中将该本地操作系统用户添加到适当组的允许用户列表
+
+## CLI 参考
+
+有关完整的 CLI 命令参考（包括所有 SSH 相关命令和标志），请参阅 [CLI 文档](/get-started/cli#ssh)。
+
+## 版本历史
+
+### v0.61.0
+
+0.61.0 版本引入了细粒度 SSH 访问控制。
+
+<Note type="warning">
+    **破坏性变更**：管理服务 v0.61.0 将导致所有运行低于 v0.61.0 版本的对等节点的 NetBird SSH 中断。在升级管理服务/控制台之前，您必须将所有使用 SSH 的对等节点更新到 v0.61.0 或更高版本。
+</Note>
+
+#### 新功能
+
+- **NetBird SSH 协议**：策略中专门用于 SSH 访问控制的新协议类型
+- **细粒度用户映射**：将 NetBird 用户组映射到特定本地操作系统用户
+- **授权组**：按策略配置哪些用户可以访问哪些本地账户
+- **完全访问与受限访问**：在本地用户无限制访问或按组细粒度映射之间选择
+- **增强的安全性**：默认拒绝的授权模型，带细粒度审计记录
+
+#### 破坏性变更
+
+- 当管理服务升级到 v0.61.0 时，运行低于 v0.61.0 版本的对等节点将失去 SSH 功能
+
+#### 升级步骤
+
+1. **更新 SSH 服务器**（运行 `--allow-server-ssh` 的对等节点）
+
+2. **更新 SSH 客户端**（使用 `netbird ssh` 的对等节点）
+
+3. **将管理服务更新**到 v0.61.0
+
+4. **将控制台更新**到 v0.61.0
+
+5. **创建 NetBird SSH 策略**：
+   - 源：SSH 客户端用户组
+   - 目标：SSH 服务器对等节点/组
+   - 协议：NetBird SSH
+   - SSH 访问：完全访问或受限访问
+   - 如果是受限访问：为每个源组配置本地用户映射
+
+---
+
+### v0.60.0
+
+0.60.0 版本是对 NetBird SSH 的完全重写，带有破坏性变更。
+
+<Note>
+    本节仅在您从 NetBird v0.59.x 或更早版本升级时相关。
+</Note>
+
+#### 新功能
+
+- 通过自动代理配置支持 OpenSSH 客户端
+- Windows 客户端和服务器支持
+- 用于文件传输的 SFTP 子系统
+- 本地和远程端口转发（仅限 `netbird ssh`）
+- 非交互式命令执行
+- 可配置的 JWT 令牌缓存
+
+#### 破坏性变更
+
+- 服务器端口从 44338 更改为 22（内部为 22022）
+- 认证从机器公钥更改为 JWT 令牌（用户身份）
+- 端口 22 自动重定向到 22022 用于 NetBird 流量
+- 移除了旧的隐式防火墙规则 - 端口 22 需要显式 ACL 策略
+- 客户端不再需要 `sudo` 进行认证
+- **不向后兼容**：v0.60.0+ 客户端无法连接到较旧的服务器，反之亦然
+
+#### 升级步骤
+
+<Note type="warning">
+    **更新顺序很重要** - SSH 服务器必须在 SSH 客户端之前更新。
+</Note>
+
+1. **将管理服务更新**到 v0.60.0 或更高版本
+   - 验证服务器正常运行
+   - 确认 JWKS 端点可访问
+
+2. **更新控制台**（可选）
+   - 仅在您使用基于浏览器的 SSH 客户端时才需要
+
+3. **为端口 22 创建 ACL 策略**：
+   - 源：SSH 客户端对等节点/组
+   - 目标：SSH 服务器对等节点/组
+   - 协议：TCP
+   - 端口：22
+
+4. **先更新 SSH 服务器**（运行 `--allow-server-ssh` 的对等节点）
+   - 从非关键对等节点开始测试
+
+5. **最后更新 SSH 客户端**（使用 `netbird ssh` 的对等节点）
+   - 更新后的客户端无法连接到旧服务器
+
+#### 可选配置
+
+在 SSH 服务器上禁用 JWT 认证（允许无需用户认证的网络级访问）：
+```bash
+netbird up --allow-server-ssh --disable-ssh-auth
+```
+
+在 SSH 客户端上启用 JWT 令牌缓存（减少认证提示）：
+```bash
+netbird up --ssh-jwt-cache-ttl 3600  # 1 小时
+```
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5"
+            onClick={() => window.open("https://netbird.io/pricing")}>使用
+        NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

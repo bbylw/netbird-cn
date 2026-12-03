@@ -1,0 +1,247 @@
+---
+title: "保持自托管控制台和 API 的私密性"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 保持自托管控制台和 API 的私密性
+
+快速入门会使 NetBird 服务器的每个端点都可以从互联网访问。NetBird 客户端需要其中大多数端点，但有些仅供管理使用。本页介绍如何通过以下方式增加一层安全性：让管理端点只能从您在内网中列入白名单的地址或通过 NetBird 访问：
+
+- **客户端端点保持公开：** 管理服务、信令服务、`/relay`、`/oauth2`、STUN，以及企业版中的 `/flow.FlowService/`。NetBird 客户端可从任意位置连接到这些端点。
+- **管理端点只能从列入白名单的地址或通过 NetBird 访问：** 控制台、REST API（`/api`）、`/ws-proxy/`（控制台的浏览器 SSH、RDP 和 VNC）以及 `/management.ProxyService/`（NetBird Proxy，即 NetBird 自带的反向代理功能，所连接的位置）。
+
+本页适用于单台主机上的 NetBird 服务器，且通过快速入门安装时使用 Traefik 作为反向代理：即当快速入门询问使用哪种反向代理时，您选择了 Traefik 或 Existing Traefik。如果您选择了 Nginx、Nginx Proxy Manager 或 External Caddy，则本页中关于 Traefik 的步骤不适用。如果该主机前面还有负载均衡器，也请阅读[负载均衡器部分](#if-a-load-balancer-sits-in-front-of-traefik)。[高可用部署](/selfhosted/maintenance/scaling/high-availability)（管理服务和信令服务以多个副本运行）不在本页讨论范围内。
+
+示例场景：服务器 `netbird.example.com` 的公网地址为 `203.0.113.10`，私网地址为 `10.0.2.10`。办公室局域网为 `10.0.1.0/24`，管理员工作站地址为 `10.0.1.20` 和 `10.0.1.21`。其中一位管理员 Dana 在家办公，并安装了 NetBird 客户端。
+
+## 必须保持公开的内容
+
+| 路径或端口 | 用途 | 如果从互联网封锁 |
+|---|---|---|
+| `/flow.FlowService/`（企业版） | 客户端发送流量事件 | 新连接的客户端无法发送流量事件 |
+| `/management.ManagementService/`（gRPC） | 每个客户端的登录和更新 | 没有客户端能登录，已连接的客户端会丢失与管理服务的连接 |
+| `/oauth2` | 通过内置身份提供者进行 SSO 登录（包括其转发到外部身份提供者的情况）；客户端本身在此请求其登录码 | 在浏览器打开之前 SSO 登录即失败；使用安装密钥加入的对等节点不受影响 |
+| `/relay` | 无法直连的连接 | 这些连接会失败；直连不受影响 |
+| `/signalexchange.SignalExchange/`（gRPC） | 建立对等节点之间的连接 | `netbird up` 超时，对等节点之间无法建立连接 |
+| UDP `3478`（STUN） | 对等节点获知自己的公网地址，用于直连 | 位于不同 NAT 之后的对等节点将通过中继服务而非直连方式连接 |
+
+本页将所有这些端点保持公开。如果您能接受相应代价，可以封锁其中两个：如果能接受中继连接，可以封锁 STUN；如果每个客户端都使用安装密钥加入，可以封锁 `/oauth2`。
+
+要将 `/relay` 和 STUN 从此服务器移除，请将它们迁移到启用了 STUN 的外部中继服务器；本段末尾的两个指南都以这种方式进行设置。在服务器的 `config.yaml` 中设置 `relays` 会关闭其自身的中继服务和 STUN 服务器，因此还需在 `stuns` 下列出外部服务器，否则客户端会继续在此服务器上尝试 STUN，而那里已没有任何响应。在 `relays` 和 `stuns` 都设置好之前，请保持 `/relay` 和 UDP `3478` 公开。每个外部中继服务器都需要在其中继服务监听的端口上开放 TCP 和 UDP（指南中为 `443`；TCP 上使用 WebSocket，UDP 上使用 QUIC），并开放 UDP `3478`（STUN）。社区版：[设置外部中继服务器](/selfhosted/maintenance/scaling/set-up-external-relays)。企业版：[商业许可证下的外部中继服务](/selfhosted/enterprise/external-relays)。
+
+快速入门的内置 Traefik 通过端口 `443` 获取和更新其 Let's Encrypt 证书（TLS-ALPN-01 挑战），因此 TCP `80` 无需公开。封锁端口 `80` 不会影响任何客户端；只是 HTTP 到 HTTPS 的明文重定向不再工作。使用 Existing Traefik 时，如果您的证书解析器使用 HTTP-01 挑战，请保持 TCP `80` 公开，否则证书颁发和更新会失败。
+
+## 可以仅限内部访问的内容
+
+| 路径 | 用途 | 限制后从互联网访问时 |
+|---|---|---|
+| 控制台（`https://netbird.example.com/` 的 Web 界面及其页面） | 管理员的浏览器 | 来自不在[白名单](#allowlist-exact-sources-not-subnets)中的任何地址都会得到 `403`；其他位置的管理员可[通过 NetBird](#reach-the-private-dashboard-by-name)访问它 |
+| `/api` | 控制台、脚本和其他 API 工具 | 从互联网调用 API 的工具会得到 `403`，即使持有有效的访问令牌 |
+| `/management.ProxyService/` | NetBird Proxy | 除非地址在白名单中，否则另一台主机上的 NetBird Proxy 会被拒绝 |
+| `/ws-proxy/` | 控制台浏览器 SSH、RDP 和 VNC 背后的浏览器客户端 | 浏览器 SSH、RDP 和 VNC 仅对能打开控制台的管理员可用 |
+
+您安装的 NetBird 客户端从不使用 `/ws-proxy/`。只有浏览器客户端会使用：这是控制台在浏览器标签页中为浏览器 SSH、RDP 和 VNC 运行的一个 NetBird 客户端。管理员的浏览器默认从 `pkgs.netbird.io` 下载浏览器客户端，因此需要该出站访问。要从其他位置提供浏览器客户端，请在控制台容器的环境中将 `NETBIRD_WASM_PATH` 设置为该 URL。
+
+在快速入门的布局中，NetBird Proxy 通过 Docker 网络（`http://netbird-server:80`）连接到服务器，而非通过 Traefik，因此同一主机上的 Proxy 无需白名单条目。另一台主机上的 NetBird Proxy 则通过 Traefik 访问服务器：必须将其地址加入白名单，否则其连接会被拒绝（日志中显示 `PermissionDenied`）。
+
+## 为何在 Traefik 中进行拆分
+
+客户端端点管理服务、信令服务、`/relay` 和 `/oauth2`，以及管理端点 `/api`、`/ws-proxy/` 和 `/management.ProxyService/`，都运行在同一个 `netbird-server` 进程中，该进程没有按源地址限制端点的设置。控制台运行在自己的容器中，与 API 不在同一进程。除 STUN（UDP `3478`）外，每个端点（包括控制台）都通过 TCP `443` 访问，因此端口防火墙也无法将它们分开；TCP `443` 必须向所有人开放。Traefik 在 `netbird-server` 或控制台之前接收 TCP `443` 上对 `netbird.example.com` 的每个请求，并且它可以按路径和源地址匹配每个请求，因此拆分必须在 Traefik 中完成。
+
+## 何时不应这样做
+
+如果管理员必须从无法运行 NetBird 客户端的设备管理 NetBird，或者您需要从任意位置使用控制台的浏览器 SSH、RDP 和 VNC，请保持控制台公开：采用此拆分后，这两者都无法从互联网使用。从互联网调用 API 的脚本、CI 流水线和其他工具也是如此：即使持有有效的访问令牌，它们仍会得到 `403`，因此请从列入白名单的地址或通过 NetBird 运行它们。
+
+## 白名单应列出精确来源，而非子网
+
+白名单（下面 Traefik 配置中的 `sourceRange`）决定谁被视为内部地址。其中的每个地址都可以访问[可以仅限内部访问的内容](#what-can-be-internal-only)中的所有内容；控制台和 API 仍会要求登录。您为某个路径列入白名单的主机，例如您网络内向 `/api` 推送 SCIM 更新的身份提供者，或另一台主机上的 NetBird Proxy，会获得与管理工作站相同的访问权限。
+
+办公室管理员通过服务器的私网地址访问它：他们的 DNS 将 `netbird.example.com` 解析为 `10.0.2.10`，如[发夹 NAT 与分离 DNS](/selfhosted/maintenance/scaling/hairpin-nat-and-split-dns)中所述。随后 Traefik 看到每个工作站自身的地址 `10.0.1.20` 或 `10.0.1.21`，这些精确地址会列入白名单。如果没有该 DNS 解析结果，来自办公室的请求会访问公网地址，并可能通过站点防火墙的发夹 NAT，以公网地址作为源地址到达，从而得到 `403`。
+
+<Warning>
+请确保除管理员和您添加的主机外，没有其他人从白名单中的地址到达。启用了伪装的 NetBird 路由对等节点（包括充当出口节点的节点）会将其所路由的每个用户的源地址替换为自己的地址，因此 Traefik 会将这些用户视为内部用户。有两类白名单条目会让他们进入：
+
+- **NetBird 路由进入的整个子网。** 通过该子网中的 NetBird 网络资源访问服务器的远程用户会得到控制台（`200`）以及 API（直到登录为止，`401`）。
+- **运行路由对等节点或出口节点的主机的精确地址。** 通过该对等节点访问服务器私网地址 `10.0.2.10` 的远程用户会得到控制台（`200`）以及 API（直到登录为止，`401`），无论他们是通过网络资源访问，还是仅将该对等节点用作出口节点。
+
+仅当路由对等节点专用于管理员访问且不路由其他任何内容时，才将其地址列入白名单。切勿将其他设备共享的地址（例如办公室 NAT 地址）列入白名单：这会允许其后的所有设备进入。
+</Warning>
+
+## 可选路径
+
+仅为需要这些路径的功能将其设为公开；每一条都是对内部 `/api` 和控制台的小范围例外。其他唯一无需登录的 API 路径是 `/api/instance` 和 `/api/setup`，它们在首次设置时使用；这些保持内部访问。相关路由器见下面的[第 3 步](#set-up-the-split-in-traefik)。
+
+- **本地用户的邀请链接**（即在内置身份提供者处使用密码登录的用户）。如果受邀者从内网接受邀请，请保持此路径为内部访问。否则，邀请链接会打开控制台的邀请页面 `/invite?token=…`（邀请令牌以 `nbi_` 开头），以下内容必须公开：
+  - 该页面调用的两条无需登录的 API 路径：`/api/users/invites/nbi_…` 和 `/api/users/invites/nbi_…/accept`（路由器 `public-invite-api`）；
+  - 页面及其加载的文件：`/invite`、`/_next/` 和 `/assets/`（路由器 `public-invite-page`，它也匹配 `/invite.*`）。
+
+  控制台和 API 的其余部分保持内部访问。控制台的静态文件会变为公开。使用内置身份提供者时，快速入门会将 `AUTH_CLIENT_SECRET` 留空。运行 `docker compose config dashboard`：其输出会显示控制台容器获得的 `AUTH_CLIENT_SECRET`，即使 `dashboard` 服务是在 `environment:` 下而非 `dashboard.env` 中设置它。如果输出显示 `AUTH_CLIENT_SECRET` 非空，请勿将邀请链接设为公开：控制台会将该密钥写入其静态文件，而邀请链接会使这些文件公开，这样互联网上的任何人都能读取它。
+- **通过 NetBird Proxy 发布的服务上的 SSO。** 用户登录后，身份提供者会将浏览器发送至 `/api/reverse-proxy/callback`。仅将该路径设为公开（路由器 `public-proxy-callback`）。它的变体（尾部斜杠、编码或 `..` 段、不同大小写）以及 `/api` 的其余部分保持 `403`。受密码保护的服务无需额外设置：Proxy 通过 Docker 网络与服务器校验密码。
+- **来自云身份提供者的 SCIM。** SCIM 位于 `/api/scim/v2` 下。云身份提供者需要该前缀公开（路由器 `public-scim`），且无需白名单条目：SCIM 令牌是其唯一的检查手段，而该令牌在 API 的其他任何地方都会被拒绝（`401`），因此这不会开放管理 API。您网络内部的身份提供者则应保持 SCIM 内部访问：让它把 `netbird.example.com` 解析为 `10.0.2.10`，原因与办公室管理员相同（hosts 条目即可），并将其私网地址加入 `sourceRange`。
+
+## 在 Traefik 中设置拆分
+
+快速入门通过 Docker 标签配置 Traefik。当多个路由器匹配某个请求时，Traefik 使用优先级最高的那个。此拆分会在 Traefik 文件提供者中添加路由器，并相对于快速入门的设置设定其优先级：
+
+| 路由器 | 优先级 | 原因 |
+|---|---|---|
+| `relay-exact-only` | `260` | 高于一切，以阻止 `/relay…` 旁路径 |
+| 可选公开路由器 | `250` | 高于 `private-api`，以开放单个路径 |
+| `private-api`、`private-proxy-service` | `200` | 高于快速入门的 NetBird 路由器（`100`） |
+| 快速入门的 NetBird 路由器 | `100` | 公开路径继续使用它们。内置 Traefik：由快速入门设置。Existing Traefik：`netbird-grpc` 和 `netbird-backend` 从第 2 步末尾的标签中获取 |
+| `private-dashboard` | `50` | 高于快速入门的控制台（`1`），低于公开路径 |
+
+1. 为 Traefik 提供一个受监控的文件提供者目录。在 `docker-compose.yml` 中，向 `traefik` 服务的 `command` 添加：
+
+   ```yaml
+   - "--providers.file.directory=/etc/traefik/dynamic"
+   - "--providers.file.watch=true"
+   ```
+
+   并向其 `volumes` 添加：
+
+   ```yaml
+   - ./traefik-dynamic:/etc/traefik/dynamic:ro
+   ```
+
+   Traefik 的文件提供者接受 `filename` 或 `directory` 之一，不能同时使用。如果您启用了 NetBird Proxy，您的 Traefik 已经加载了 `--providers.file.filename=/etc/traefik/dynamic.yaml`：请用上面两个标志替换该标志，并将 `dynamic.yaml` 的内容（NetBird Proxy 所需的 `pp-v2` `serversTransport`）移入 `traefik-dynamic/proxy.yml`。
+
+2. 创建 `traefik-dynamic/private-admin.yml`。将 `netbird.example.com` 替换为您的域名，并在 `sourceRange` 中精确列出管理员的来源地址（请参阅[白名单列出精确来源](#allowlist-exact-sources-not-subnets)）：
+
+   ```yaml
+   http:
+     middlewares:
+       admin-only:
+         ipAllowList:
+           sourceRange: ["10.0.1.20/32", "10.0.1.21/32"]
+       deny-all:
+         ipAllowList:
+           sourceRange: ["192.0.2.1/32"]
+     routers:
+       private-api:
+         rule: Host(`netbird.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/ws-proxy/`))
+         entryPoints: [websecure]
+         priority: 200
+         middlewares: [admin-only]
+         service: netbird-server@docker
+         tls: {certResolver: letsencrypt}
+       private-proxy-service:
+         rule: Host(`netbird.example.com`) && PathPrefix(`/management.ProxyService/`)
+         entryPoints: [websecure]
+         priority: 200
+         middlewares: [admin-only]
+         service: netbird-server-h2c@docker
+         tls: {certResolver: letsencrypt}
+       private-dashboard:
+         rule: Host(`netbird.example.com`)
+         entryPoints: [websecure]
+         priority: 50
+         middlewares: [admin-only]
+         service: dashboard@docker  # Existing Traefik: netbird-dashboard@docker, see below
+         tls: {certResolver: letsencrypt}
+       relay-exact-only:
+         rule: Host(`netbird.example.com`) && PathPrefix(`/relay`) && !Path(`/relay`)
+         entryPoints: [websecure]
+         priority: 260
+         middlewares: [deny-all]
+         service: netbird-server@docker
+         tls: {certResolver: letsencrypt}
+   ```
+
+   `deny-all` 仅允许 `192.0.2.1`，这是一个永远不会到达您的文档专用地址，因此它保护的所有请求都会得到 `403`。`relay-exact-only` 路由器关闭了一个侧门：快速入门会将以 `/relay` 开头的每个路径路由到服务器，而类似 `/relay%2F..%2Fapi/users` 这样的编码路径会到达 API 处理器，后者会以重定向到 `/api/users` 作为响应。该重定向不会泄露任何内容，因为 `/api/users` 从互联网访问是 `403`；该路由器会在这些路径到达 API 之前将其阻止，而 `/relay` 本身继续正常工作。
+
+   使用 Existing Traefik 时，请在此处及第 3 步中将 `websecure` 和 `letsencrypt` 替换为您自己的入口点和证书解析器；`netbird-server@docker` 和 `netbird-server-h2c@docker` 服务名称保持不变。
+
+   在 `private-dashboard` 的 `service:` 行以及第 3 步中 `public-invite-page` 的 `service:` 行中，将您 `docker-compose.yml` 中控制台容器的 `traefik.http.services.<name>.loadbalancer.server.port` 标签键的 `<name>` 部分填入，后跟 `@docker`。例如，v0.82.0 快速入门在内置 Traefik 下使用 `dashboard@docker`，在 Existing Traefik 下使用 `netbird-dashboard@docker`。名称错误时，Traefik 会跳过该路由器。如果 `private-dashboard` 被跳过，快速入门 Docker 标签中的控制台路由会继续向所有人提供控制台服务，并且[验证](#verify)中的第一项检查会打印 `200` 而非 `403`。如果 `public-invite-page` 被跳过，打开邀请链接的受邀者会得到 `403`。
+
+   使用 Existing Traefik 时，无论您的主机名长度如何，都要将快速入门的 `netbird-grpc` 和 `netbird-backend` 路由器固定为优先级 `100`。它们没有优先级标签，因此 Traefik 按各自规则的长度排序，而规则长度随主机名增长；从 91 个字符的主机名开始，`netbird-backend` 会与 `private-api` 持平或超过它，`/api` 就会保持可从互联网访问。将两者都固定可防止其中任何一个超过私有路由器。在 `docker-compose.yml` 中 `netbird-server` 服务的 `labels:` 下添加这些标签，然后运行 `docker compose up -d` 以重新创建容器：
+
+   ```yaml
+   - traefik.http.routers.netbird-grpc.priority=100
+   - traefik.http.routers.netbird-backend.priority=100
+   ```
+
+3. 对于您需要的每个可选路径，在同一文件的 `routers:` 下添加其路由器。它们的优先级为 `250`，且不使用中间件：
+
+   ```yaml
+       public-invite-api:      # the invite link: both API paths
+         rule: Host(`netbird.example.com`) && PathPrefix(`/api/users/invites/nbi_`)
+         entryPoints: [websecure]
+         priority: 250
+         service: netbird-server@docker
+         tls: {certResolver: letsencrypt}
+       public-invite-page:     # the invite link: the page and its files
+         rule: Host(`netbird.example.com`) && (Path(`/invite`) || PathPrefix(`/invite.`) || PathPrefix(`/_next/`) || PathPrefix(`/assets/`))
+         entryPoints: [websecure]
+         priority: 250
+         service: dashboard@docker  # Existing Traefik: netbird-dashboard@docker, see step 2
+         tls: {certResolver: letsencrypt}
+       public-proxy-callback:  # SSO on NetBird Proxy services
+         rule: Host(`netbird.example.com`) && Path(`/api/reverse-proxy/callback`)
+         entryPoints: [websecure]
+         priority: 250
+         service: netbird-server@docker
+         tls: {certResolver: letsencrypt}
+       public-scim:            # SCIM from a cloud identity provider
+         rule: Host(`netbird.example.com`) && PathPrefix(`/api/scim/v2`)
+         entryPoints: [websecure]
+         priority: 250
+         service: netbird-server@docker
+         tls: {certResolver: letsencrypt}
+   ```
+
+4. 应用配置：`docker compose up -d traefik`。之后对该文件的编辑无需重启即可生效。
+
+请将这些更改保留在 `docker-compose.yml` 及其目录中。`migrate-to-enterprise.sh` 会使用不带 `-f` 的 `docker compose up -d` 重新创建技术栈，因此（除非设置了 `COMPOSE_FILE`）它会加载 `docker-compose.yml` 及其生成的 `docker-compose.override.yml`，而依赖于通过额外 `-f` 传入的 Compose 文件的限制将被丢弃。每次升级或迁移后都要重新检查拆分配置（请参阅[验证](#verify)）。
+
+### 如果负载均衡器位于 Traefik 之前
+
+白名单检查的是 Traefik 看到的地址。在负载均衡器之后，该地址是均衡器的地址，而非客户端的地址：如果将均衡器的地址列入白名单，所有人都能进入；如果不列入，所有人（包括管理员）都会得到 `403`。对于 TCP（第 4 层）均衡器，请在均衡器上启用 PROXY 协议，并通过向 `traefik` 服务的 `command` 添加以下内容，让 Traefik 信任它：
+
+```yaml
+- "--entrypoints.websecure.proxyProtocol.trustedIPs=10.0.2.5/32"
+```
+
+请用您均衡器的地址替换 `10.0.2.5`。在 Traefik 设置此标志之前，均衡器使用 PROXY 协议发送的每个连接都会失败：客户端收不到 HTTP 响应。设置该标志后，Traefik 能看到每个客户端自身的地址，白名单即可按本页所述工作。即使设置了该标志，不经过均衡器而直接到达 Traefik 的连接仍能正常工作。
+
+## 按名称访问私有控制台
+
+如果您的所有管理员都在内网工作，请跳过本节。
+
+在家办公的 Dana 需要通过 `https://netbird.example.com` 打开控制台。她的浏览器将该名称解析为公网地址 `203.0.113.10`，并得到 `403`，这是符合预期的。让她进入的方法无需更改任何 DNS：
+
+1. 在您的网络中选择一个专用于管理员访问的路由对等节点，其出站地址不被其他任何设备共享。办公室 NAT 地址由其后的所有设备共享，因此请先为该路由对等节点分配一个独立的出站地址。它还必须不路由其他任何内容（请参阅[白名单列出精确来源](#allowlist-exact-sources-not-subnets)）。
+2. 为服务器的公网地址 `203.0.113.10/32` 添加一条[网络路由](/manage/network-routes)，通过该路由对等节点转发，开启伪装（masquerade），并分发给您的管理员组。
+3. 添加一条访问策略，从管理员组指向仅包含该路由对等节点的组，端口为 TCP `443`。没有此策略，管理员的设备不会收到该路由。
+4. 要找出应列入白名单的地址，请让 Dana 打开一次控制台（她仍会得到 `403`），并从 `docker compose logs traefik` 中读取该请求的源地址；快速入门的 Traefik 会记录每个请求及其来源。由于路由指向服务器的公网地址，源地址即为路由对等节点的出站地址。将其加入 `sourceRange`。
+
+现在 Dana 浏览器发往 `203.0.113.10` 的流量会遵循该路由，并从路由对等节点到达 Traefik：控制台会立即打开（`200`），浏览器 SSH 也能使用。她的 NetBird 客户端自身的管理服务、信令服务和中继连接不使用该路由，仍访问公网地址；断开后以及客户端重启时它们会重新连接。NetBird 关闭时，她的设备会再次通过互联网访问并得到 `403`。
+
+有两种基于 DNS 的方法看起来更简单。请勿将它们用于服务器的域名：
+
+- **在 NetBird 自定义 DNS 区域中为服务器域名设置 A 记录。** 客户端会从优先于自定义区域的缓存中解析自身服务器的域名，因此该记录永远不会被使用：同一区域中的其他域名会被解析，唯独服务器的域名不会。
+- **分离 DNS，将服务器域名解析为只能通过 NetBird 访问的地址**，并通过域名服务器组提供给远程设备。客户端只会在下一次缓存刷新时获取新结果（每 5 分钟一次），因此在每次启动后的最多 5 分钟内，管理员仍会得到 `403`。更糟的是，客户端还会将缓存的解析结果用于自身的管理服务、信令服务和中继连接，而该地址只能通过那些连接建立的隧道访问。如果这些连接在设备上被切断，客户端会再次拨号到该地址，无法到达，并保持断开状态直到您重启客户端。NetBird 服务器重启不会导致此问题：客户端会重新连接到公网地址。
+
+像办公室管理员那样，通过分离 DNS 为您网络中的设备提供服务器的私网地址，则属于另一种情况：他们无需 NetBird 即可到达该地址。
+
+## 验证
+
+从互联网上的一台主机执行：
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://netbird.example.com/
+curl -s -o /dev/null -w '%{http_code}\n' https://netbird.example.com/api/users
+curl -s -o /dev/null -w '%{http_code}\n' https://netbird.example.com/oauth2/.well-known/openid-configuration
+```
+
+前两条打印 `403`；第三条打印 `200`。从列入白名单的管理员地址（即将该名称解析为 `10.0.2.10` 的办公室工作站），以及从 Dana 启用 NetBird 的设备上，第一条打印 `200`，第二条打印 `401`（API 仍需要登录）。然后检查您网络外部的客户端能否连接（`netbird status` 显示管理服务和信令服务为 `Connected`），以及新用户能否通过 SSO 登录。
+
+## 总结
+
+对于 Dana 和 `netbird.example.com`：
+
+- 公开：管理服务、信令服务、`/relay`、`/oauth2`、UDP `3478`，以及企业版中的 `/flow.FlowService/`。使用内置 Traefik 时可以关闭 TCP `80`；使用 Existing Traefik 时，仅当您的证书解析器不使用 HTTP-01 时才可以关闭。
+- 内部：控制台、`/api`、`/ws-proxy/`、`/management.ProxyService/`，受精确管理员地址白名单保护。
+- 可选：邀请页面及其两条 API 路径、`/api/reverse-proxy/callback`、`/api/scim/v2`。
+- Dana 通过专用路由对等节点经 `203.0.113.10/32` 路由按名称访问控制台，而不是通过服务器域名的 DNS。
+- 每次升级或迁移后，都要重新执行[验证](#verify)检查。

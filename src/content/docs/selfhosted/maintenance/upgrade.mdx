@@ -1,0 +1,287 @@
+---
+title: "升级自托管 NetBird 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 升级自托管 NetBird 安装
+
+本指南介绍 NetBird 升级以及[更新 Traefik 和 CrowdSec](#upgrading-traefik-and-crowd-sec)，包括从市场镜像创建的部署。请在包含 `docker-compose.yml` 的目录中运行命令（在 [Vultr](/selfhosted/marketplaces/vultr) 上是 `/opt/netbird`）。
+
+## 检查更新
+
+当有新版本可用时，NetBird 控制台会在左侧导航菜单底部显示一个更新指示器：
+
+<p>
+    <img src="/docs-static/img/selfhosted/maintenance/update-available.png" alt="有可用更新" className="imagewrapper-small"/>
+</p>
+
+你也可以通过 API 以编程方式检查当前版本（需要认证）：
+
+```bash
+curl 'https://your-netbird-domain/api/instance/version' \
+  -H 'accept: application/json' \
+  -H 'authorization: Bearer <your-access-token>'
+```
+
+示例响应：
+
+```json
+{
+    "dashboard_available_version": "2.28.0",
+    "management_available_version": "0.64.1",
+    "management_current_version": "0.64.0",
+    "management_update_available": true
+}
+```
+
+控制台指示器和版本 API 只涵盖 NetBird 组件。它们不会报告 Traefik、CrowdSec 或可选的 Traefik CrowdSec bouncer 插件的更新。请按下文所述单独检查这些项目的发布版本。
+
+## 查看发布说明
+
+升级前，请查看发布说明中的任何破坏性变更或迁移步骤：
+
+- **控制台**：[https://github.com/netbirdio/dashboard/releases](https://github.com/netbirdio/dashboard/releases)
+- **管理、信令和中继**：[https://github.com/netbirdio/netbird/releases](https://github.com/netbirdio/netbird/releases)
+
+<Note>
+管理、信令和中继都属于同一个仓库，并共享相同的版本号。
+</Note>
+
+## 升级步骤
+
+要将 NetBird 升级到最新版本：
+
+1. 执行[备份](/selfhosted/maintenance/backup)部分中描述的备份步骤。
+2. 查看发布说明（见上文），了解任何破坏性变更。
+3. 检查 `docker-compose.yml` 中的 `image:` 条目。如果你使用显式版本标签，请在拉取之前将它们改为要部署的版本。`docker compose pull` 会下载配置好的标签；它不会更改标签。使用 `:latest` 时，它会拉取当前发布在该标签下的镜像。
+4. 拉取配置好的 NetBird 镜像：
+    ```bash
+    docker compose pull netbird-server dashboard
+    ```
+    如果你启用了[反向代理](/manage/reverse-proxy)，还要拉取代理镜像：
+    ```bash
+    docker compose pull proxy
+    ```
+5. 使用新镜像重启 NetBird 容器：
+    ```bash
+    docker compose up -d --force-recreate netbird-server dashboard
+    ```
+    如果你在上面拉取了代理镜像，请将其包含在重启中：
+    ```bash
+    docker compose up -d --force-recreate netbird-server dashboard proxy
+    ```
+
+<Note>
+保持管理与代理版本同步。从 v0.76.1 开始，如果[反向代理](/manage/reverse-proxy)组件运行的版本比管理更新，Agent 网络 LLM 成本计量会被静默禁用（代理跳过高成本计算，只记录一条警告）。请在代理之前或与代理同时升级管理。
+
+由于 `netbirdio/reverse-proxy:latest` 镜像标签无法告诉你实际运行的是什么，请用以下命令检查解析后的代理版本：
+```bash
+docker compose exec proxy /go/bin/netbird-proxy --version
+```
+升级前，将其与 `GET /api/instance/version` 返回的 `management_current_version` 字段进行比较。
+</Note>
+
+<Note>
+有关从旧版本（v0.26.0 之前）升级，请参见[旧版升级说明](/selfhosted/selfhosted-guide#upgrade)。
+</Note>
+
+## 升级 Traefik 和 CrowdSec
+
+Traefik 和 CrowdSec 有各自的发布周期。升级 NetBird 不会更新它们的版本标签，也不会将更新版安装脚本中的更改应用到你现有的 Compose 文件。升级时使用你现有的配置；重新运行 `getting-started.sh` 不是升级流程。
+
+### 选择版本
+
+以下版本固定用于这些自托管 NetBird 示例：
+
+| 组件 | 版本 |
+| --- | --- |
+| 捆绑的 Traefik | `traefik:v3.7.18` |
+| CrowdSec | `crowdsecurity/crowdsec:v1.8.1` |
+| Traefik CrowdSec bouncer 插件 | `v1.7.1` |
+
+- **Traefik：** 查看[发布版本](https://github.com/traefik/traefik/releases)、[支持策略](https://doc.traefik.io/traefik/deprecation/releases/)和 [v3 迁移说明](https://doc.traefik.io/traefik/migrate/v3/)。即使在同一主版本内也可能需要更改配置。
+- **CrowdSec：** 查看[发布版本](https://github.com/crowdsecurity/crowdsec/releases)和 [Docker 文档](https://docs.crowdsec.net/u/getting_started/installation/docker/)。
+- **控制台 AppSec：** 还要查看 [Traefik bouncer 插件发布版本](https://github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/releases)。插件版本由 Traefik `command:` 列表中的 `--experimental.plugins.bouncer.version` 设置。更改 CrowdSec 镜像不会更新它。新安装可以通过快速启动或企业脚本开启 AppSec。快速启动从不更改已有安装，企业脚本只能通过 `--enable-proxy` 与代理一起添加 AppSec。要向运行中的代理添加 AppSec，请遵循[控制台指南](/selfhosted/maintenance/crowdsec-dashboard)。
+
+你可以在每个 GitHub 仓库中使用 **Watch → Custom → Releases** 订阅发布通知。规划更新时，除了安装程序默认值，还要检查安全公告和上游支持状态。
+
+完整的版本标签（如 `traefik:v3.7.18` 和 `crowdsecurity/crowdsec:v1.8.1`）会选择特定版本。次版本标签（如 `traefik:v3.7`）可能在不修改 Compose 的情况下拉取更新的补丁镜像。对于受控上线，请对所有镜像使用完整版本标签，或在需要不可变引用时使用镜像摘要，并在验证后有意地更新它们。
+
+### 更改版本之前
+
+1. 记录配置好的镜像和当前正在使用的镜像：
+
+   ```bash
+   docker compose config --images
+   docker compose images
+   docker compose exec traefik traefik version
+   ```
+
+   如果启用了 CrowdSec，还要运行：
+
+   ```bash
+   docker compose exec crowdsec cscli version
+   ```
+
+   如果使用控制台 AppSec，请记录当前插件版本。对于每个镜像，保存其摘要以便回滚；使用 `docker compose images` 中的镜像 ID：
+
+   ```bash
+   docker image inspect <image-id> --format '{{json .RepoDigests}}'
+   ```
+
+2. [备份部署](/selfhosted/maintenance/backup)，包括 Compose 文件、环境文件、Traefik 动态配置、CrowdSec 配置和数据库以及证书卷。如果启用了控制台 AppSec，还要备份包含其 bouncer 密钥的 Compose 项目 `.env` 文件和 `crowdsec/acquis.d/` 配置。
+3. 查看你要跳过的每个版本的发布说明，然后用[下面的检查](#verify-the-upgrade)测试候选版本。在测试拦截或重启服务时，请保持 SSH 访问独立于控制台和代理。
+
+### 应用更新
+
+一次更改一个组件，以便识别退化。在 `docker-compose.yml` 中将该服务的 `image:` 编辑为你选定的版本或摘要，保留其现有环境、标签、网络和卷挂载。如果镜像是通过 Compose 变量提供的，请改为更新该变量。
+
+对于此次 Traefik 更新，在快速启动安装中将 `traefik` 服务设置为 `image: traefik:v3.7.18`。对于使用 `image: traefik:${NETBIRD_TRAEFIK_TAG}` 的企业安装，请在 Compose 项目的 `.env` 文件中设置 `NETBIRD_TRAEFIK_TAG=v3.7.18`。
+
+对于 Traefik，在重建容器前还要检查[请求头处理](#traefik-header-handling)和 [Docker 网络设置](#traefik-docker-network)。
+
+应用配置前先验证：
+
+```bash
+docker compose config --quiet
+```
+
+对于 CrowdSec，只拉取并重建它的服务：
+
+```bash
+docker compose pull crowdsec
+docker compose up -d --no-deps crowdsec
+docker compose ps crowdsec
+docker compose logs --tail=100 crowdsec
+```
+
+确认 CrowdSec 健康，并重复下面的拦截检查后再继续。CrowdSec 不可用时，受 AppSec 保护的请求可能被拒绝。
+
+对于 Traefik，编辑其镜像后拉取并重建它的服务：
+
+```bash
+docker compose pull traefik
+docker compose up -d --no-deps traefik
+docker compose logs --tail=100 traefik
+```
+
+如果只更改 bouncer 插件版本，请用 `docker compose up -d --no-deps traefik` 应用更新后的 Traefik `command:`。单纯执行 `docker compose restart` 不会应用 Compose 配置更改。
+
+这些重启会短暂中断受影响的服务。请保留现有的 CrowdSec 数据库、bouncer 密钥和证书卷；升级期间不要使用 `docker compose down -v`。
+
+### 验证升级
+
+仅容器在运行并不能确认路由、证书签发或拦截正常工作。请检查你部署中启用的功能：
+
+| 方面 | 要验证的内容 |
+| --- | --- |
+| 控制台和对等节点 | 登录，加载对等节点和策略，连接一个现有对等节点，注册一个测试对等节点，验证对等节点连通性和中继回退。 |
+| 反向代理 | 访问一个现有服务并创建一个测试服务。演练你使用的协议、认证方法和访问限制，包括 HTTP、WebSocket、TCP/UDP/TLS 服务，以及配置了 Traefik TLS 透传的情况。 |
+| 证书 | 在不禁用证书验证的情况下，检查控制台和代理域名的 HTTPS 是否可信。使用新的测试主机名验证证书签发，并检查 ACME 日志中的失败。仅有一张现有有效证书并不能验证签发或续期；请在测试部署中演练续期，并在上线后监控。参见[证书故障排除](/selfhosted/troubleshooting/certificates)。 |
+| 客户端 IP | 确认代理访问日志包含原始客户端 IP，以便 IP 限制和 CrowdSec 决策应用于正确地址。 |
+| CrowdSec IP 信誉 | 按照[测试集成](/selfhosted/maintenance/crowdsec#testing-the-integration)操作：确认 bouncer 同步、临时决策在 enforce 模式下拦截、observe 模式允许并记录判定，以及删除决策后访问恢复。 |
+| 控制台 AppSec | 如果已配置，重复[验证保护](/selfhosted/maintenance/crowdsec-dashboard#verify-protection)和[中间件检查](/selfhosted/maintenance/crowdsec-dashboard#verifying-the-middleware-stays-attached)。正常的控制台和 OIDC 请求应成功；`/.env` 和 `/api/.env` 探测应返回 `403`，并有 AppSec 指标确认检查。单独测试控制台 IP 拦截。 |
+| 持久性 | 重启更新后的服务并重复检查。确认证书、CrowdSec 注册、bouncer 认证和 AppSec 配置在重启后仍然存在。 |
+
+将确切的镜像版本或摘要、插件版本和测试结果与你的部署配置一起记录下来，以便下次升级有一个已知可用的起点。
+
+### 回滚依赖项更新
+
+恢复之前的镜像摘要或完整版本标签，以及为该组件更改的任何配置，包括 bouncer 插件版本。用 `docker compose up -d --no-deps <service>` 重建受影响的服务，并重复验证检查。恢复 `v3.7` 或 `latest` 等移动标签可能会再次拉取升级后的镜像；请使用记录的摘要恢复确切的旧镜像。
+
+将 Traefik 回滚到早于 `v3.7.12` 的版本时，还要移除[Traefik 请求头处理](#traefik-header-handling)中添加的 `aliasHeadersStrategy` 参数。那些版本不识别该选项，会启动失败并报 `field not found, node: aliasHeadersStrategy`。
+
+<Warning>
+Traefik v3.0.0 至 v3.7.11 受请求头别名欺骗影响（[GHSA-rf44-j88r-hh8c](https://github.com/traefik/traefik/security/advisories/GHSA-rf44-j88r-hh8c)）。移除 `aliasHeadersStrategy` 使这些版本能够启动，会恢复该易受攻击的处理方式：客户端可以发送 Traefik 写入的某个请求头的别名，而将这些名称视为同一变量的后端会读取客户端的值而不是原本的值。不要让受影响的回滚版本暴露于不受信任的流量。服务恢复后，请回到 `v3.7.18` 或你已验证的更新版本，并将 `aliasHeadersStrategy` 设为 `delete`。
+
+Traefik v3.0.0 至 v3.7.17 还受基于路径的授权绕过影响（[GHSA-cp28-5662-543f](https://github.com/traefik/traefik/security/advisories/GHSA-cp28-5662-543f)）。如果某个后端会剥离路径参数，且同时被一个未认证路由器和一个使用认证或授权中间件保护路径的路由器共享，则像 `/public/..;x/admin` 这样的请求可以绕过该中间件。使用受影响的回滚版本时请限制不受信任的流量，服务恢复后回到 `v3.7.18` 或你已验证的更新版本。
+</Warning>
+
+如果某个版本迁移了存储数据或配置，而旧版本无法读取，请在启动旧镜像之前停止受影响的服务并[恢复其升级前备份](/selfhosted/maintenance/backup)。更改镜像标签并不能撤销数据库迁移。
+
+## 迁移说明
+
+### Traefik 请求头处理
+
+Traefik v3.7.12 引入了 `aliasHeadersStrategy`，并在它未设置时发出警告。安装程序要求至少 `v3.7.13` 才包含该选项的请求头清理修复。升级到 `v3.7.18` 时，请在 `docker-compose.yml` 中现有的 `services.traefik.command` 列表里添加以下设置：
+
+```yaml
+      - '--entrypoints.web.http.aliasHeadersStrategy=delete'
+      - '--entrypoints.websecure.http.aliasHeadersStrategy=delete'
+```
+
+这些设置适用于两个入口点上的 HTTP 流量，无论是否启用 CrowdSec。请用它们替换任何现有的 `underscoreHeadersStrategy` 参数。`delete` 策略通过移除名称中包含字母、数字和连字符以外字符的请求头，帮助防止请求头欺骗。它也会移除合法请求头，例如 `X_Request_Id`，因此启用前请检查自定义集成。参见 [Traefik 的请求头处理文档](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#aliasheadersstrategy)。
+
+### Traefik Docker 网络
+
+某些安装程序生成的 Compose 文件设置了 `--providers.docker.network=netbird`，而 Compose 创建的网络名为 `<project>_netbird`。Traefik 随后会发出警告并回退到另一个网络。这通常在一个共享网络下可以工作，但当容器有多个网络时可能选错网络。
+
+检查附加到捆绑的 Traefik 容器的网络：
+
+```bash
+docker inspect netbird-traefik --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}'
+```
+
+将现有的 `--providers.docker.network` 值替换为该共享网络的实际名称。例如，如果命令输出 `netbird_netbird`：
+
+```yaml
+      - '--providers.docker.network=netbird_netbird'
+```
+
+名称取决于 Compose 项目。显式命名的网络（例如企业安装程序中的 `netbird`）不会加上项目前缀。如果已经匹配，请保留该名称。参见 [Docker 的网络命名文档](https://docs.docker.com/reference/compose-file/networks/#name)。
+
+更改任一 Traefik 设置后，请验证 Compose 文件并重建 Traefik：
+
+```bash
+docker compose config --quiet
+docker compose up -d --no-deps traefik
+docker compose logs --tail=100 traefik
+```
+
+### 在旧版部署上设置 `reverseProxy.trustedPeers`
+
+在 **2026 年 9 月**之前使用快速启动脚本（或基于它的市场镜像，例如 [Vultr](/selfhosted/marketplaces/vultr)）创建的部署，在生成的 `config.yaml` 中缺少 `reverseProxy.trustedPeers` 设置。没有它，v0.79 及之前的服务器版本会将你的反向代理地址记录为每个对等连接的真实客户端 IP。v0.79 之后的版本（[netbird#7589](https://github.com/netbirdio/netbird/pull/7589)）改为接受来自**任何**来源的转发客户端 IP 头，并在启动时记录欺骗警告。
+
+要修复现有部署，请编辑 `config.yaml`（市场镜像上在 `/opt/netbird`），将 `trustedPeers` 固定为你的反向代理连接管理服务所用的地址。对于捆绑的 Traefik 配置，请将下面的 `<bundled-traefik-address>` 替换为其配置的静态容器地址，使用 CIDR 表示法（单个 IPv4 地址用 `/32`）。如果该地址不是静态的，请改用所配置代理网络的 CIDR：
+
+```yaml
+  reverseProxy:
+    trustedHTTPProxies:
+      - "<bundled-traefik-address>"
+    trustedPeers:
+      - "<bundled-traefik-address>"
+```
+
+如果你运行自己的外部反向代理（Nginx、Caddy、Nginx Proxy Manager 等），请改用该代理的地址或网络。然后重启服务器容器：
+
+```bash
+docker compose restart netbird-server
+```
+
+这样，只有你的反向代理被信任提供转发的客户端 IP 头，对等连接 IP 也会被正确记录。使用当前快速启动脚本创建的部署开箱即包含此设置。
+
+## 旧版配置（独立容器）
+
+如果你的部署使用旧版独立容器配置（`management`、`signal`、`relay`、`coturn`），请改为拉取并重建这些容器：
+
+```bash
+docker compose pull management dashboard signal relay
+```
+
+```bash
+docker compose up -d --force-recreate management dashboard signal relay
+```
+
+如果你启用了[反向代理](/manage/reverse-proxy)，还要拉取并重建代理：
+
+```bash
+docker compose pull proxy && docker compose up -d --force-recreate proxy
+```
+
+## 联系我们
+
+如有任何问题，欢迎在 [Slack](/slack-url) 或 [Discord](/discord-url) 上联系我们。
+
+- NetBird 托管版：[https://app.netbird.io](https://app.netbird.io)
+- 欢迎在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)

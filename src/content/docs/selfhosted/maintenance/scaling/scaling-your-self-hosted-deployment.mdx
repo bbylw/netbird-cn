@@ -1,0 +1,100 @@
+---
+title: "拆分您的自托管部署"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 拆分您的自托管部署
+
+本指南介绍如何将 NetBird 自托管部署从单服务器配置拆分为分布式架构，以提升可靠性和性能。
+
+最常见的做法是将中继服务（连同其内置 STUN 服务器）拆分到独立的服务器，并将 PostgreSQL 数据库迁移到专用机器。
+大多数情况下您无需拆分信令服务器，但为完整起见，本指南也涵盖了这一点。
+
+只要连接已经通过中继服务或点对点方式建立，NetBird 客户端就能容忍管理服务宕机。
+这使得稳定的中继基础设施尤为重要。
+
+本指南假设您已经[部署了单服务器 NetBird](/selfhosted/selfhosted-quickstart)且配置可用。
+
+<Note>
+    如果您需要管理服务和信令服务的高可用配置，可通过企业商业许可证[此处](https://netbird.io/pricing#on-prem)获取。
+</Note>
+
+## 架构概述
+
+默认的单服务器部署将所有服务运行在一台机器上：**Traefik**（反向代理）、**控制台**（Web 界面），以及一个**组合式 netbird-server** 容器，其中包含管理服务、信令服务以及中继 + STUN 组件。Traefik 在 80/443 端口处理 TLS 终止，STUN 监听 UDP 端口 3478。管理服务默认使用 **SQLite** 数据库。
+
+拆分后，**主服务器**保留 Traefik、控制台、管理服务，以及可选的信令服务。
+**中继服务器**独立运行在不同机器上，各自处理中继（端口 443，TCP 用于 WebSocket，UDP 用于 QUIC）和 STUN（端口 3478/udp）流量。对等节点从管理服务接收中继地址并直接连接它们。可选地，可以将 SQLite 数据库迁移到专用服务器上的 **PostgreSQL**，也可以将信令服务拆分到其自己的机器。
+
+## 指南
+
+- [设置外部中继服务器](/selfhosted/maintenance/scaling/set-up-external-relays) — 在独立机器上部署中继和 STUN 服务器，并配置主服务器使用它们
+- [自托管 NetBird 的发夹 NAT 与分离 DNS](/selfhosted/maintenance/scaling/hairpin-nat-and-split-dns) — 让服务器网络内的对等节点访问它，并保持与远程对等节点的直连
+- [商业许可证下的外部中继服务](/selfhosted/enterprise/external-relays) — NetBird 企业版的不同之处，其中共享密钥也用于流量控制
+- [从 SQLite 迁移到 PostgreSQL](/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql) — 将管理数据库迁移到专用 PostgreSQL 实例（可选）
+- [设置外部信令服务器](/selfhosted/maintenance/scaling/set-up-external-signal) — 将信令服务拆分到其自己的机器（可选）
+
+## 配置参考
+
+### 中继服务器环境变量
+
+| 变量 | 必需 | 描述 |
+|----------|----------|-------------|
+| `NB_LISTEN_ADDRESS` | 是 | 监听地址（例如 `:443`） |
+| `NB_EXPOSED_ADDRESS` | 是 | 公共中继 URL（`rels://` 表示 TLS，`rel://` 表示明文） |
+| `NB_AUTH_SECRET` | 是 | 共享身份验证密钥 |
+| `NB_ENABLE_STUN` | 否 | 启用内置 STUN 服务器（`true`/`false`） |
+| `NB_STUN_PORTS` | 否 | STUN UDP 端口，默认 `3478` |
+| `NB_LETSENCRYPT_DOMAINS` | 否 | 用于自动获取 Let's Encrypt 证书的域名 |
+| `NB_LETSENCRYPT_EMAIL` | 否 | 用于 Let's Encrypt 通知的电子邮件 |
+| `NB_TLS_CERT_FILE` | 否 | TLS 证书路径（替代 Let's Encrypt） |
+| `NB_TLS_KEY_FILE` | 否 | TLS 私钥路径 |
+| `NB_TRUSTED_PROXIES` | 否 | 以逗号分隔的 IP 或 CIDR，中继服务信任其 `X-Real-Ip` 和 `X-Real-Port` 头。自 v0.75.0 起 |
+| `NB_LOG_LEVEL` | 否 | 日志级别：`debug`、`info`、`warn`、`error` |
+
+### 主服务器 config.yaml - 外部服务
+
+```yaml
+server:
+  # External STUN servers
+  stuns:
+    - uri: "stun:hostname:port"
+      proto: "udp"  # or "tcp"
+
+  # External relay servers
+  relays:
+    addresses:
+      - "rels://hostname:port"  # TLS
+      - "rel://hostname:port"   # Plain (not recommended)
+    secret: "shared-secret"
+    credentialsTTL: "24h"  # How long relay credentials are valid
+
+  # External signal server (optional, usually keep embedded)
+  # signalUri: "https://signal.example.com:443"
+```
+
+## 故障排查
+
+### 对等节点无法通过中继连接
+
+1. **检查密钥是否一致**：`authSecret`/`NB_AUTH_SECRET` 在所有地方必须完全相同
+2. **检查防火墙**：确保中继服务器上的 443/tcp 端口已开放
+3. **检查 TLS**：如果使用 `rels://`，请确保 TLS 配置正确
+4. **检查日志**：在中继服务器上运行 `docker compose logs relay`
+
+### STUN 不工作
+
+1. **检查 UDP 端口**：确保 3478/udp 端口已开放且未被防火墙阻止
+2. **检查 NAT**：某些运营商级 NAT 会阻止 STUN；请尝试其他网络
+3. **确认 STUN 已启用**：在中继服务器上设置 `NB_ENABLE_STUN=true`
+
+### 中继显示为不可用
+
+1. **DNS 解析**：确保中继域名解析正确
+2. **端口可达性**：使用 `nc -zv relay-us.example.com 443` 测试
+3. **证书问题**：检查 Let's Encrypt 日志或证书有效期
+
+## 另请参阅
+
+- [配置文件参考](/selfhosted/maintenance/configuration-files) - 完整的 config.yaml 文档
+- [自托管快速入门](/selfhosted/selfhosted-quickstart) - 初始部署指南

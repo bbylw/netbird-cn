@@ -1,0 +1,1558 @@
+---
+title: "自托管 NetBird 的外部反向代理设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的外部反向代理设置
+
+NetBird 内置了一个 Traefik 反向代理，通过 Let's Encrypt 自动处理 TLS 证书。不过，如果你已有反向代理（Nginx、Caddy 等），可以将 NetBird 配置为使用它。
+
+<Note>
+不要将其与 v0.65.0 发布的 NetBird 反向代理服务混淆。NetBird 反向代理功能仅与 Traefik 兼容，因为它需要 TLS 透传（TLS passthrough），而 Traefik 原生支持这一点。要了解将 NetBird 用作反向代理的更多信息，请参阅 [NetBird Proxy 文档](/manage/reverse-proxy)。
+</Note>
+
+并非所有反向代理都受支持，因为 NetBird 的各个组件使用 *gRPC*。你的反向代理必须支持 HTTP/2 和 gRPC 代理。
+
+从 **v0.65.0** 开始，新的 NetBird 安装使用**组合容器**（`netbirdio/netbird-server`），它将管理、信令和中继合并到一个服务中。这简化了反向代理配置，因为所有流量都路由到一个后端。本页的模板涵盖两种设置：
+
+- **[组合容器（v0.65.0+）](#combined-container-setup-v0-65-0)**——新安装的默认方式。所有后端服务运行在一个端口上的单个容器中。
+- **[多容器（旧版）](#multi-container-setup-legacy)**——适用于早于 v0.65.0 的安装，其中管理、信令和中继作为独立容器运行。
+
+## 快速设置
+
+### 新部署
+
+`getting-started.sh` 脚本支持多种反向代理配置。在初始部署期间，系统会提示你选择反向代理：
+
+```
+Which reverse proxy will you use?
+  [0] Traefik (recommended - automatic TLS, included in Docker Compose)
+  [1] Existing Traefik (labels for external Traefik instance)
+  [2] Nginx (generates config template)
+  [3] Nginx Proxy Manager (generates config + instructions)
+  [4] External Caddy (generates Caddyfile snippet)
+  [5] Other/Manual (displays setup documentation)
+```
+
+该脚本将生成相应的配置文件，并为你选择的代理提供设置说明。
+
+<Note>
+此选项仅在使用 `getting-started.sh` 进行初始设置时可用。对于现有部署，请使用下面的手动配置模板。
+</Note>
+
+### 将脚本与现有 Traefik 一起使用（选项 1）
+
+如果你选择选项 `[1]`（Existing Traefik），脚本会生成一个 Docker Compose 文件，其中带有 Dashboard 和 netbird-server 容器的 Traefik 标签。它不会为你运行 Traefik。你现有的 Traefik 实例负责 TLS 终止、证书签发和路由。
+
+#### 运行脚本之前
+
+请确保先满足以下条件：
+
+- Traefik 已在同一主机上运行
+- Traefik 加入了一个你可以将 NetBird 容器附加到的 Docker 网络
+- Traefik 配置了 HTTPS 入口点（默认：`websecure`）
+- Traefik 有一个可用的证书解析器（Let's Encrypt 或其他）
+- 你的域名（例如 `netbird.example.com`）解析到主机的公共 IP
+- 主机上的端口 80 和 443 可从互联网访问
+
+如果你的证书解析器在开始之前无法工作，NetBird 不会神奇地修复它。请先测试 Traefik 能否为其他服务签发证书。
+
+#### 脚本会询问什么
+
+当你选择选项 1 时，脚本会提示三项内容：
+
+| 提示 | 输入内容 |
+|--------|---------------|
+| 外部网络 | 你的 Traefik 所在的 Docker 网络名称（例如 `proxy`） |
+| HTTPS 入口点名称 | 你的 Traefik HTTPS 入口点（默认：`websecure`） |
+| 证书解析器名称 | 你的证书解析器名称（例如 `letsencrypt`）。如果你以其他方式处理 TLS，请留空 |
+
+#### 脚本会做什么
+
+在你回答提示后，脚本会写入一个带有正确 Traefik 标签的 `docker-compose.yml`，启动 Dashboard 和 netbird-server 容器，并等待服务器通过你的 Traefik 实例变得可访问。
+
+就绪检查通过代理探测 `https://your-domain/oauth2/.well-known/openid-configuration`。脚本会自动检测你的 Traefik 容器（任何运行 Traefik 镜像且发布了 80 和 443 端口的容器），以便在出现问题时提取诊断日志。
+
+如果等待检查挂起，请参阅[安装脚本问题](/selfhosted/troubleshooting/installation)了解常见原因。
+
+### 现有部署
+
+对于现有的 NetBird 安装，请使用下面各节中的配置模板手动配置反向代理。
+
+---
+
+## 组合容器设置（v0.65.0+）
+
+从 v0.65.0 开始，新的 NetBird 部署使用 `netbirdio/netbird-server` 镜像，它将管理、信令和中继合并到一个容器中。所有后端流量都路由到单一端口上的一个服务，这大大简化了反向代理配置。
+
+<Warning>
+UDP 端口 **3478**（STUN）必须可公开访问，且**不能**通过反向代理进行代理。HTTP 反向代理只处理 TCP 流量；STUN 需要直接 UDP 访问。请确保防火墙允许端口 3478 的入站 UDP，并且该端口直接从容器发布（例如 `3478:3478/udp`），完全绕过反向代理。
+</Warning>
+
+### 必需的路由端点（组合）
+
+组合容器的所有反向代理配置都必须将以下端点路由到单个 `netbird-server` 容器：
+
+| 路径 | 协议 | 目标 | 说明 |
+|------|------|----------|-------|
+| `/relay*` | WebSocket | netbird-server:80 | 需要 WebSocket 升级 |
+| `/ws-proxy/signal*` | WebSocket | netbird-server:80 | 需要 WebSocket 升级 |
+| `/ws-proxy/management*` | WebSocket | netbird-server:80 | 需要 WebSocket 升级 |
+| `/signalexchange.SignalExchange/*` | gRPC | netbird-server:80 | 需要 HTTP/2 (h2c) |
+| `/management.ManagementService/*` | gRPC | netbird-server:80 | 需要 HTTP/2 (h2c) |
+| `/management.ProxyService/*` | gRPC | netbird-server:80 | 需要 HTTP/2 (h2c)。仅在使用[反向代理功能](/manage/reverse-proxy)时需要。 |
+| `/api/*` | HTTP | netbird-server:80 | REST API |
+| `/oauth2/*` | HTTP | netbird-server:80 | 嵌入式 IdP |
+| `/*` | HTTP | dashboard:80 | Dashboard 的兜底路由 |
+
+<Note>
+组合容器包含一个嵌入式 STUN 服务器，它仍然需要在 UDP 端口 3478 上可直接访问。
+</Note>
+
+<Note>
+在启用流量事件的商业许可证安装中，还要将 `/flow.FlowService/`（gRPC、h2c）路由到 `netbird-receiver:80`。请参阅[流量事件路由（商业许可证）](#traffic-events-route-commercial-license)。
+</Note>
+
+<Note>
+`/api/*` 路由还服务于 [MCP 服务器](/selfhosted/maintenance/mcp-server)及其 OAuth 登录。如果你的代理对未知路径返回 `200` 和 HTML 页面而不是 `404`，还要将 `/.well-known/oauth-protected-resource/api/mcp`、`/.well-known/oauth-authorization-server/api/mcp/auth` 和 `/.well-known/openid-configuration/api/mcp/auth` 路由到管理服务。不要路由整个 `/.well-known/`。请参阅 MCP 页面上的[反向代理](/selfhosted/maintenance/mcp-server#reverse-proxy)。
+</Note>
+
+要让 Dashboard 和 API 不暴露在互联网上，同时客户端仍能工作，请参阅[保持自托管 Dashboard 和 API 私有](/selfhosted/maintenance/private-management-plane)。
+
+### 外部代理的 Docker Compose（组合）
+
+将外部反向代理与组合容器一起使用时，暴露以下端口：
+
+```yaml
+services:
+  dashboard:
+    image: netbirdio/dashboard:latest
+    ports:
+      - '127.0.0.1:8080:80'
+    # ... other config
+
+  netbird-server:
+    image: netbirdio/netbird-server:latest
+    ports:
+      - '127.0.0.1:8081:80'
+      - '3478:3478/udp'
+    volumes:
+      - netbird_data:/var/lib/netbird
+      - ./config.yaml:/etc/netbird/config.yaml
+    command: ["--config", "/etc/netbird/config.yaml"]
+    # ... other config
+```
+
+<Note>
+当反向代理运行在同一主机上时，建议绑定到 `127.0.0.1`。这可以防止直接访问容器，并确保所有流量都经过代理。
+</Note>
+
+#### 容器端口参考（组合）
+
+| 服务 | 主机端口 | 容器端口 | 协议 |
+|---------|-----------|----------------|----------|
+| Dashboard | 8080 | 80 | HTTP |
+| NetBird 服务器 | 8081 | 80 | HTTP/gRPC/WebSocket |
+| STUN (UDP) | 3478 | 3478 | UDP |
+
+---
+
+### 配置模板（组合）
+
+#### Traefik（组合）
+
+对于使用组合容器的 Traefik，你只需要两个路由器：一个用于 gRPC（需要 `h2c` 后端），另一个用于其他所有内容（WebSocket、REST API、OAuth2）。Dashboard 使用单独的低优先级兜底路由器。
+
+将 `netbird.example.com` 替换为你的域名，将 `websecure` 替换为你的 HTTPS 入口点，将 `letsencrypt` 替换为你的证书解析器名称。
+
+```yaml
+services:
+  dashboard:
+    image: netbirdio/dashboard:latest
+    networks: [traefik-network]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.netbird-dashboard.rule=Host(`netbird.example.com`)
+      - traefik.http.routers.netbird-dashboard.entrypoints=websecure
+      - traefik.http.routers.netbird-dashboard.tls=true
+      - traefik.http.routers.netbird-dashboard.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-dashboard.priority=1
+      - traefik.http.services.netbird-dashboard.loadbalancer.server.port=80
+
+  netbird-server:
+    image: netbirdio/netbird-server:latest
+    networks: [traefik-network]
+    ports:
+      - '3478:3478/udp'
+    volumes:
+      - netbird_data:/var/lib/netbird
+      - ./config.yaml:/etc/netbird/config.yaml
+    command: ["--config", "/etc/netbird/config.yaml"]
+    labels:
+      - traefik.enable=true
+      # gRPC router (needs h2c backend for HTTP/2 cleartext)
+      - traefik.http.routers.netbird-grpc.rule=Host(`netbird.example.com`) && (PathPrefix(`/signalexchange.SignalExchange/`) || PathPrefix(`/management.ManagementService/`) || PathPrefix(`/management.ProxyService/`))
+      - traefik.http.routers.netbird-grpc.entrypoints=websecure
+      - traefik.http.routers.netbird-grpc.tls=true
+      - traefik.http.routers.netbird-grpc.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-grpc.service=netbird-server-h2c
+      - traefik.http.routers.netbird-grpc.priority=100
+      # Backend router (relay, WebSocket, API, OAuth2)
+      - traefik.http.routers.netbird-backend.rule=Host(`netbird.example.com`) && (PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`) || PathPrefix(`/api`) || PathPrefix(`/oauth2`))
+      - traefik.http.routers.netbird-backend.entrypoints=websecure
+      - traefik.http.routers.netbird-backend.tls=true
+      - traefik.http.routers.netbird-backend.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-backend.service=netbird-server
+      - traefik.http.routers.netbird-backend.priority=100
+      # Services
+      - traefik.http.services.netbird-server.loadbalancer.server.port=80
+      - traefik.http.services.netbird-server-h2c.loadbalancer.server.port=80
+      - traefik.http.services.netbird-server-h2c.loadbalancer.server.scheme=h2c
+
+networks:
+  traefik-network:
+    external: true
+
+volumes:
+  netbird_data:
+```
+
+<Note>
+组合容器需要两个指向同一端口的 Traefik 服务定义：`netbird-server` 用于标准 HTTP/WebSocket 流量，`netbird-server-h2c` 带 `scheme=h2c` 用于 gRPC 流量。
+</Note>
+
+---
+
+#### Nginx（组合）
+
+##### 在 Docker 中运行的 Nginx（组合）
+
+如果 Nginx 在与 NetBird 容器相同的网络中于 Docker 中运行，请直接使用容器名称：
+
+```nginx
+# NetBird Nginx Configuration (Combined Container - Docker network)
+
+upstream netbird_dashboard {
+    server netbird-dashboard:80;
+    keepalive 10;
+}
+upstream netbird_server {
+    server netbird-server:80;
+}
+
+server {
+    listen 80;
+    server_name netbird.example.com;
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name netbird.example.com;
+
+    ssl_certificate /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    # Required for long-lived gRPC connections
+    client_header_timeout 1d;
+    client_body_timeout 1d;
+
+    # Common proxy headers
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Scheme $scheme;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+    grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    # WebSocket connections (relay, signal, management)
+    location ~ ^/(relay|ws-proxy/) {
+        proxy_pass http://netbird_server;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Native gRPC (signal + management)
+    location ~ ^/(signalexchange\.SignalExchange|management\.(ManagementService|ProxyService))/ {
+        grpc_pass grpc://netbird_server;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # HTTP routes (API + OAuth2)
+    location ~ ^/(api|oauth2)/ {
+        proxy_pass http://netbird_server;
+        proxy_set_header Host $host;
+    }
+
+    # Dashboard (catch-all)
+    location / {
+        proxy_pass http://netbird_dashboard;
+    }
+}
+```
+
+##### 在主机上运行的 Nginx（组合）
+
+如果 Nginx 直接安装在主机上，请使用 localhost 地址：
+
+```nginx
+# NetBird Nginx Configuration (Combined Container - Host)
+
+upstream netbird_dashboard {
+    server 127.0.0.1:8080;
+    keepalive 10;
+}
+upstream netbird_server {
+    server 127.0.0.1:8081;
+}
+
+server {
+    listen 80;
+    server_name netbird.example.com;
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name netbird.example.com;
+
+    ssl_certificate /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    # Required for long-lived gRPC connections
+    client_header_timeout 1d;
+    client_body_timeout 1d;
+
+    # Common proxy headers
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Scheme $scheme;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+    grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    # WebSocket connections (relay, signal, management)
+    location ~ ^/(relay|ws-proxy/) {
+        proxy_pass http://netbird_server;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Native gRPC (signal + management)
+    location ~ ^/(signalexchange\.SignalExchange|management\.(ManagementService|ProxyService))/ {
+        grpc_pass grpc://netbird_server;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # HTTP routes (API + OAuth2)
+    location ~ ^/(api|oauth2)/ {
+        proxy_pass http://netbird_server;
+        proxy_set_header Host $host;
+    }
+
+    # Dashboard (catch-all)
+    location / {
+        proxy_pass http://netbird_dashboard;
+    }
+}
+```
+
+---
+
+#### Caddy（组合）
+
+##### 在 Docker 中运行的 Caddy（组合）
+
+如果 Caddy 在与 NetBird 相同的网络中于 Docker 中运行，请使用容器名称：
+
+```
+netbird.example.com {
+    # Native gRPC (needs HTTP/2 cleartext to backend)
+    @grpc header Content-Type application/grpc*
+    reverse_proxy @grpc h2c://netbird-server:80
+
+    # Combined server paths (relay, signal, management, OAuth2)
+    @backend path /relay* /ws-proxy/* /api/* /oauth2/*
+    reverse_proxy @backend netbird-server:80
+
+    # Dashboard (everything else)
+    reverse_proxy /* netbird-dashboard:80
+}
+```
+
+##### 在主机上运行的 Caddy（组合）
+
+如果 Caddy 直接安装在主机上，请使用 localhost 地址：
+
+```
+netbird.example.com {
+    # Native gRPC (needs HTTP/2 cleartext to backend)
+    @grpc header Content-Type application/grpc*
+    reverse_proxy @grpc h2c://127.0.0.1:8081
+
+    # Combined server paths (relay, signal, management, OAuth2)
+    @backend path /relay* /ws-proxy/* /api/* /oauth2/*
+    reverse_proxy @backend 127.0.0.1:8081
+
+    # Dashboard (everything else)
+    reverse_proxy /* 127.0.0.1:8080
+}
+```
+
+---
+
+#### Nginx Proxy Manager（组合）
+
+使用组合容器时，NPM 配置更简单，因为所有后端流量都路由到同一服务。
+
+<Note>
+NPM 要求先运行后端服务，然后才能创建代理主机。请先启动 NetBird 容器，再配置 NPM。
+</Note>
+
+##### 在 Docker 中运行的 NPM（组合）
+
+**1. 在 NPM 中创建代理主机：**
+- 域名：`netbird.example.com`
+- 转发主机名/IP：`netbird-dashboard`
+- 转发端口：`80`
+- 阻止常见漏洞：启用
+
+**2. SSL 选项卡：**
+- 申请或选择现有证书
+- **启用"HTTP/2 支持"**（gRPC 必需）
+
+**3. 高级选项卡——粘贴此配置：**
+
+```nginx
+# Required for long-lived connections (gRPC and WebSocket)
+client_header_timeout 1d;
+client_body_timeout 1d;
+
+# WebSocket connections (relay, signal, management)
+location ~ ^/(relay|ws-proxy/) {
+    proxy_pass http://netbird-server:80;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# Native gRPC (signal + management)
+location ~ ^/(signalexchange\.SignalExchange|management\.(ManagementService|ProxyService))/ {
+    grpc_pass grpc://netbird-server:80;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+# HTTP routes (API + OAuth2)
+location ~ ^/(api|oauth2)/ {
+    proxy_pass http://netbird-server:80;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+##### 在主机上运行的 NPM（组合）
+
+**1. 在 NPM 中创建代理主机：**
+- 域名：`netbird.example.com`
+- 转发主机名/IP：`127.0.0.1`
+- 转发端口：`8080`
+- 阻止常见漏洞：启用
+
+**2. SSL 选项卡：**
+- 申请或选择现有证书
+- **启用"HTTP/2 支持"**（gRPC 必需）
+
+**3. 高级选项卡——粘贴此配置：**
+
+```nginx
+# Required for long-lived connections (gRPC and WebSocket)
+client_header_timeout 1d;
+client_body_timeout 1d;
+
+# WebSocket connections (relay, signal, management)
+location ~ ^/(relay|ws-proxy/) {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# Native gRPC (signal + management)
+location ~ ^/(signalexchange\.SignalExchange|management\.(ManagementService|ProxyService))/ {
+    grpc_pass grpc://127.0.0.1:8081;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+# HTTP routes (API + OAuth2)
+location ~ ^/(api|oauth2)/ {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+---
+
+#### 流量事件路由（商业许可证）
+
+启用流量事件后（安装程序的 `Enable traffic flow` 提示，或 `getting-started-enterprise.sh --enable-traffic-events`），客户端会将它们发送到 `/flow.FlowService/`。如果你用 Nginx 替换安装程序的 Traefik，请将该路径路由到接收器容器。没有该路由时，请求会到达 Dashboard，客户端会记录 `failed to send flow event to server: stream not initialized`，且不会出现流量事件。如果 Nginx 在安装程序的 `netbird` 网络中于 Docker 中运行，请将以下内容添加到监听 443 的 `server` 块中：
+
+```nginx
+# Traffic events
+location /flow.FlowService/ {
+    grpc_pass grpc://netbird-receiver:80;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+```
+
+在使用 `migrate-to-enterprise.sh` 迁移的部署中，请改用 `grpc_pass grpc://netbird-flow-receiver:80;`。如果 Nginx 在主机上，请在 Compose 覆盖文件中从[端口参考](#container-port-reference-combined)将接收器服务（`receiver`，或迁移后的部署上为 `flow-receiver`）发布到 localhost，例如 `'127.0.0.1:8082:80'`，并设置 `grpc_pass grpc://127.0.0.1:8082;`。
+
+---
+
+## 在 Cloudflare 代理之后
+
+要将 NetBird 服务器置于 Cloudflare 的代理（橙云）之后，请进行以下更改，然后关闭直连路径。Cloudflare 会解密其代理的 HTTPS，因此它可以读取 Dashboard 和 REST API 流量。管理、信令和对等节点流量仍使用对等节点的 WireGuard 密钥保持加密。
+
+### Cloudflare 设置
+
+- **gRPC 开启**，在该区域的 **Network** 设置下。关闭时，Dashboard 会加载，但客户端会失败并显示 `403 (Forbidden)` 和 `received unexpected content-type "text/html; charset=UTF-8"`。
+- **SSL/TLS 加密模式：Full (strict)**。使用 **Flexible** 时，登录会循环，客户端会失败并显示 `308 (Permanent Redirect)`。
+
+### 服务器更改
+
+编辑服务器的配置文件（安装目录中的 `config.yaml`，如果存在则为 `config.yaml.enterprise`），然后运行 `docker compose restart netbird-server`。
+
+**STUN。** Cloudflare 不代理 UDP 3478，因此请将客户端指向它们可直接访问的 STUN 服务器：最好是 STUN 使用仅 DNS 解析名称的[外部中继](/selfhosted/maintenance/scaling/set-up-external-relays)，或你选择的公共 STUN 服务器，例如 Cloudflare 的（`stun:stun.cloudflare.com:3478`）。
+
+```yaml
+server:
+  stuns:
+    - uri: "stun:stun-us.example.com:3478"   # your external relay's DNS-only name
+```
+
+**客户端 IP。** 在服务器信任 Cloudflare 的 [IP 范围](https://www.cloudflare.com/ips/)之前，每个对等节点的连接 IP 都是 Cloudflare 地址，Dashboard 登录审计事件上记录的 IP 也是如此。将它们添加到 `trustedHTTPProxies`：
+
+```yaml
+server:
+  reverseProxy:
+    trustedHTTPProxies:
+      - "172.30.0.10/32"    # your reverse proxy: the installer's Traefik
+      - "173.245.48.0/20"   # one line per Cloudflare range, IPv4 and IPv6
+```
+
+使用安装程序的 Traefik 时，还要将 `--entrypoints.websecure.forwardedHeaders.trustedIPs=<ranges>` 添加到 `traefik` 服务的 `command:`，并运行 `docker compose up -d traefik`。使用 Nginx 时，请将 `trustedPeers` 和 `trustedHTTPProxies` 中的 `172.30.0.10` 替换为 `netbird-server` 看到 Nginx 连接来自的地址。
+
+**证书。** Let's Encrypt 的 TLS-ALPN-01 验证无法通过 Cloudflare 的代理。请改用 DNS-01 验证（[商业许可证架构](/selfhosted/enterprise/getting-started#traefik-cannot-issue-a-tls-certificate-behind-cloudflares-proxy)）。
+
+### 关闭直连路径
+
+代理会在 DNS 中隐藏服务器的地址，但不会阻止它。在服务器前面的防火墙（例如云安全组，主机规则会遗漏 Docker 发布的端口）中，仅允许来自 Cloudflare IP 范围的 TCP 80 和 443。每个 Cloudflare 客户都共享这些范围；使用你自己的证书进行区域级 [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) 可以弥补这一缺口。
+
+---
+
+## 多容器设置（旧版）
+
+以下各节适用于 v0.65.0 之前、使用独立容器运行管理、信令和中继的 NetBird 安装。如果你运行的是新安装，请使用上面的[组合容器模板](#combined-container-setup-v0650)。
+
+<Warning>
+UDP 端口 **3478**（通过 coturn 的 STUN/TURN）必须可公开访问，且**不能**通过反向代理进行代理。HTTP 反向代理只处理 TCP 流量；STUN/TURN 需要直接 UDP 访问。请确保防火墙允许端口 3478 的入站 UDP，并且 coturn 容器直接发布该端口，完全绕过反向代理。
+</Warning>
+
+### 必需的路由端点（多容器）
+
+所有反向代理配置都必须路由以下端点：
+
+| 路径 | 协议 | 目标 | 说明 |
+|------|------|--------|-------|
+| `/relay*` | WebSocket | relay:80 | 需要 WebSocket 升级 |
+| `/ws-proxy/signal*` | WebSocket | signal:80 | 需要 WebSocket 升级 |
+| `/signalexchange.SignalExchange/*` | gRPC | signal:10000 | 需要 HTTP/2 (h2c) |
+| `/api/*` | HTTP | management:80 | REST API |
+| `/ws-proxy/management*` | WebSocket | management:80 | 需要 WebSocket 升级 |
+| `/management.ManagementService/*` | gRPC | management:80 | 需要 HTTP/2 (h2c) |
+| `/management.ProxyService/*` | gRPC | management:80 | 需要 HTTP/2 (h2c)。仅在使用[反向代理功能](/manage/reverse-proxy)时需要。 |
+| `/oauth2/*` | HTTP | management:80 | 嵌入式 IdP |
+| `/*` | HTTP | dashboard:80 | Dashboard 的兜底路由 |
+
+<Note>
+`coturn` 服务仍需要在 UDP 端口 3478 上可直接访问，因为它处理 STUN/TURN 流量。
+</Note>
+
+<Note>
+`/api/*` 路由还服务于 [MCP 服务器](/selfhosted/maintenance/mcp-server)及其 OAuth 登录。如果你的代理对未知路径返回 `200` 和 HTML 页面而不是 `404`，还要将 `/.well-known/oauth-protected-resource/api/mcp`、`/.well-known/oauth-authorization-server/api/mcp/auth` 和 `/.well-known/openid-configuration/api/mcp/auth` 路由到管理服务。不要路由整个 `/.well-known/`。请参阅 MCP 页面上的[反向代理](/selfhosted/maintenance/mcp-server#reverse-proxy)。
+</Note>
+
+### 外部代理的 Docker Compose（多容器）
+
+使用外部反向代理时，将 NetBird 容器端口暴露到主机：
+
+```yaml
+services:
+  dashboard:
+    image: netbirdio/dashboard:latest
+    ports:
+      - '127.0.0.1:8080:80'
+    # ... other config
+
+  signal:
+    image: netbirdio/signal:latest
+    ports:
+      - '127.0.0.1:8083:80'
+      - '127.0.0.1:10000:10000'
+    # ... other config
+
+  relay:
+    image: netbirdio/relay:latest
+    ports:
+      - '127.0.0.1:8084:80'
+    # ... other config
+
+  management:
+    image: netbirdio/management:latest
+    ports:
+      - '127.0.0.1:8081:80'
+    # ... other config
+```
+
+<Note>
+当反向代理运行在同一主机上时，建议绑定到 `127.0.0.1`。这可以防止直接访问容器，并确保所有流量都经过代理。
+</Note>
+
+#### 容器端口参考（多容器）
+
+| 服务 | 主机端口 | 容器端口 | 协议 |
+|---------|-----------|----------------|----------|
+| Dashboard | 8080 | 80 | HTTP |
+| Signal (HTTP) | 8083 | 80 | HTTP/WebSocket |
+| Signal (gRPC) | 10000 | 10000 | gRPC (h2c) |
+| 管理服务 | 8081 | 80 | HTTP/gRPC |
+| 中继服务 | 8084 | 80 | WebSocket |
+
+---
+
+### 配置模板（多容器）
+
+#### Traefik（多容器）
+
+对于 Traefik，NetBird 容器配置了 Docker 标签以实现自动服务发现。`getting-started.sh` 脚本会提示你的 Traefik 配置：
+
+- **外部网络**：你的 Traefik 容器使用的 Docker 网络
+- **HTTPS 入口点**：你的 Traefik HTTPS 流量入口点（通常为 `websecure`）
+- **证书解析器**：你的 Traefik 自动 TLS 证书解析器（例如 `letsencrypt`）
+
+##### 带 Traefik 标签的完整 Docker Compose
+
+在 `docker-compose.yml` 中向你的 NetBird 服务添加以下标签。替换：
+- `netbird.example.com` 为你的域名
+- `websecure` 为你的 HTTPS 入口点名称
+- `letsencrypt` 为你的证书解析器名称（如果在外部处理 TLS，则删除 certresolver 行）
+
+```yaml
+services:
+  dashboard:
+    image: netbirdio/dashboard:latest
+    networks: [traefik-network]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.netbird-dashboard.rule=Host(`netbird.example.com`)
+      - traefik.http.routers.netbird-dashboard.entrypoints=websecure
+      - traefik.http.routers.netbird-dashboard.tls=true
+      - traefik.http.routers.netbird-dashboard.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-dashboard.priority=1
+      - traefik.http.services.netbird-dashboard.loadbalancer.server.port=80
+
+  signal:
+    image: netbirdio/signal:latest
+    networks: [traefik-network]
+    labels:
+      - traefik.enable=true
+      # WebSocket router
+      - traefik.http.routers.netbird-signal-ws.rule=Host(`netbird.example.com`) && PathPrefix(`/ws-proxy/signal`)
+      - traefik.http.routers.netbird-signal-ws.entrypoints=websecure
+      - traefik.http.routers.netbird-signal-ws.tls=true
+      - traefik.http.routers.netbird-signal-ws.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-signal-ws.service=netbird-signal-ws
+      - traefik.http.services.netbird-signal-ws.loadbalancer.server.port=80
+      # gRPC router
+      - traefik.http.routers.netbird-signal-grpc.rule=Host(`netbird.example.com`) && PathPrefix(`/signalexchange.SignalExchange/`)
+      - traefik.http.routers.netbird-signal-grpc.entrypoints=websecure
+      - traefik.http.routers.netbird-signal-grpc.tls=true
+      - traefik.http.routers.netbird-signal-grpc.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-signal-grpc.service=netbird-signal-grpc
+      - traefik.http.services.netbird-signal-grpc.loadbalancer.server.port=10000
+      - traefik.http.services.netbird-signal-grpc.loadbalancer.server.scheme=h2c
+
+  relay:
+    image: netbirdio/relay:latest
+    networks: [traefik-network]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.netbird-relay.rule=Host(`netbird.example.com`) && PathPrefix(`/relay`)
+      - traefik.http.routers.netbird-relay.entrypoints=websecure
+      - traefik.http.routers.netbird-relay.tls=true
+      - traefik.http.routers.netbird-relay.tls.certresolver=letsencrypt
+      - traefik.http.services.netbird-relay.loadbalancer.server.port=80
+
+  management:
+    image: netbirdio/management:latest
+    networks: [traefik-network]
+    labels:
+      - traefik.enable=true
+      # API router
+      - traefik.http.routers.netbird-api.rule=Host(`netbird.example.com`) && PathPrefix(`/api`)
+      - traefik.http.routers.netbird-api.entrypoints=websecure
+      - traefik.http.routers.netbird-api.tls=true
+      - traefik.http.routers.netbird-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-api.service=netbird-api
+      - traefik.http.services.netbird-api.loadbalancer.server.port=80
+      # Management WebSocket router
+      - traefik.http.routers.netbird-mgmt-ws.rule=Host(`netbird.example.com`) && PathPrefix(`/ws-proxy/management`)
+      - traefik.http.routers.netbird-mgmt-ws.entrypoints=websecure
+      - traefik.http.routers.netbird-mgmt-ws.tls=true
+      - traefik.http.routers.netbird-mgmt-ws.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-mgmt-ws.service=netbird-mgmt-ws
+      - traefik.http.services.netbird-mgmt-ws.loadbalancer.server.port=80
+      # Management gRPC router
+      - traefik.http.routers.netbird-mgmt-grpc.rule=Host(`netbird.example.com`) && (PathPrefix(`/management.ManagementService/`) || PathPrefix(`/management.ProxyService/`))
+      - traefik.http.routers.netbird-mgmt-grpc.entrypoints=websecure
+      - traefik.http.routers.netbird-mgmt-grpc.tls=true
+      - traefik.http.routers.netbird-mgmt-grpc.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-mgmt-grpc.service=netbird-mgmt-grpc
+      - traefik.http.services.netbird-mgmt-grpc.loadbalancer.server.port=80
+      - traefik.http.services.netbird-mgmt-grpc.loadbalancer.server.scheme=h2c
+      # OAuth2 router (embedded IdP)
+      - traefik.http.routers.netbird-oauth2.rule=Host(`netbird.example.com`) && PathPrefix(`/oauth2`)
+      - traefik.http.routers.netbird-oauth2.entrypoints=websecure
+      - traefik.http.routers.netbird-oauth2.tls=true
+      - traefik.http.routers.netbird-oauth2.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-oauth2.service=netbird-oauth2
+      - traefik.http.services.netbird-oauth2.loadbalancer.server.port=80
+
+networks:
+  traefik-network:
+    external: true
+```
+
+##### Traefik 配置要求
+
+你的 Traefik 实例必须配置以下内容：
+
+**1. HTTPS 入口点**（监听端口 443）：
+```yaml
+# In traefik.yml or as command args
+entryPoints:
+  websecure:
+    address: ":443"
+```
+
+**2. 证书解析器**（用于自动 Let's Encrypt 证书）：
+```yaml
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: your-email@example.com
+      storage: /letsencrypt/acme.json
+      httpChallenge:
+        entryPoint: web
+```
+
+**3. Docker 提供者**，并禁用 exposedByDefault：
+```yaml
+providers:
+  docker:
+    exposedByDefault: false
+```
+
+**4. HTTP 到 HTTPS 重定向**（推荐）：
+```yaml
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+```
+
+##### Traefik Docker Compose 示例
+
+如果你还没有设置 Traefik，这里有一个完整示例：
+
+```yaml
+services:
+  traefik:
+    image: traefik:v3.7.18
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedByDefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.web.http.aliasHeadersStrategy=delete"
+      - "--entrypoints.websecure.http.aliasHeadersStrategy=delete"
+      - "--certificatesresolvers.letsencrypt.acme.email=your-email@example.com"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"  # Traefik dashboard (optional)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./letsencrypt:/letsencrypt
+    networks:
+      - traefik-network
+
+networks:
+  traefik-network:
+    name: traefik-network
+```
+
+<Note>
+将 `getting-started.sh` 与 Traefik 一起使用时，脚本会询问你的网络名称、入口点和证书解析器。然后它会生成一个 docker-compose.yml，其中预配置了所有正确的标签。
+</Note>
+
+---
+
+#### Nginx（多容器）
+
+##### 在 Docker 中运行的 Nginx（多容器）
+
+如果 Nginx 在 Docker 中运行，最简单的方法是让 NetBird 加入同一个 Docker 网络。`getting-started.sh` 脚本会询问你的 Nginx 网络名称并自动配置一切。
+
+```nginx
+# NetBird Nginx Configuration (Docker network)
+# Uses container names for upstream servers
+
+upstream netbird_dashboard {
+    server netbird-dashboard:80;
+    keepalive 10;
+}
+upstream netbird_signal {
+    server netbird-signal:10000;
+}
+upstream netbird_signal_ws {
+    server netbird-signal:80;
+}
+upstream netbird_management {
+    server netbird-management:80;
+}
+upstream netbird_relay {
+    server netbird-relay:80;
+}
+
+server {
+    listen 80;
+    server_name netbird.example.com;
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name netbird.example.com;
+
+    ssl_certificate /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    # Required for long-lived gRPC connections
+    client_header_timeout 1d;
+    client_body_timeout 1d;
+
+    # Common proxy headers
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Scheme $scheme;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+    grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    # Relay (WebSocket)
+    location /relay {
+        proxy_pass http://netbird_relay;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Signal WebSocket
+    location /ws-proxy/signal {
+        proxy_pass http://netbird_signal_ws;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Signal gRPC
+    location /signalexchange.SignalExchange/ {
+        grpc_pass grpc://netbird_signal;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # Management API
+    location /api/ {
+        proxy_pass http://netbird_management;
+        proxy_set_header Host $host;
+    }
+
+    # Management WebSocket
+    location /ws-proxy/management {
+        proxy_pass http://netbird_management;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Management gRPC
+    location /management.ManagementService/ {
+        grpc_pass grpc://netbird_management;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # Proxy gRPC (only needed if using the Reverse Proxy feature)
+    location /management.ProxyService/ {
+        grpc_pass grpc://netbird_management;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # Embedded IdP OAuth2
+    location /oauth2/ {
+        proxy_pass http://netbird_management;
+        proxy_set_header Host $host;
+    }
+
+    # Dashboard (catch-all)
+    location / {
+        proxy_pass http://netbird_dashboard;
+    }
+}
+```
+
+##### 在主机上运行的 Nginx（多容器）
+
+如果 Nginx 直接安装在主机上，请使用 localhost 地址：
+
+```nginx
+# NetBird Nginx Configuration
+# Replace netbird.example.com with your domain
+# Update SSL certificate paths
+
+upstream netbird_dashboard {
+    server 127.0.0.1:8080;
+    keepalive 10;
+}
+upstream netbird_signal {
+    server 127.0.0.1:10000;
+}
+upstream netbird_signal_ws {
+    server 127.0.0.1:8083;
+}
+upstream netbird_management {
+    server 127.0.0.1:8081;
+}
+upstream netbird_relay {
+    server 127.0.0.1:8084;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name netbird.example.com;
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name netbird.example.com;
+
+    ssl_certificate /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    # Required for long-lived gRPC connections
+    client_header_timeout 1d;
+    client_body_timeout 1d;
+
+    # Common proxy headers
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Scheme $scheme;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+    grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    # Relay (WebSocket)
+    location /relay {
+        proxy_pass http://netbird_relay;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Signal WebSocket
+    location /ws-proxy/signal {
+        proxy_pass http://netbird_signal_ws;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Signal gRPC
+    location /signalexchange.SignalExchange/ {
+        grpc_pass grpc://netbird_signal;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # Management API
+    location /api/ {
+        proxy_pass http://netbird_management;
+        proxy_set_header Host $host;
+    }
+
+    # Management WebSocket
+    location /ws-proxy/management {
+        proxy_pass http://netbird_management;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1d;
+    }
+
+    # Management gRPC
+    location /management.ManagementService/ {
+        grpc_pass grpc://netbird_management;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # Proxy gRPC (only needed if using the Reverse Proxy feature)
+    location /management.ProxyService/ {
+        grpc_pass grpc://netbird_management;
+        grpc_read_timeout 1d;
+        grpc_send_timeout 1d;
+        grpc_socket_keepalive on;
+    }
+
+    # Embedded IdP OAuth2
+    location /oauth2/ {
+        proxy_pass http://netbird_management;
+        proxy_set_header Host $host;
+    }
+
+    # Dashboard (catch-all)
+    location / {
+        proxy_pass http://netbird_dashboard;
+    }
+}
+```
+
+**安装：**
+
+Debian/Ubuntu：
+```bash
+sudo ln -s /path/to/netbird.conf /etc/nginx/sites-available/netbird
+sudo ln -s /etc/nginx/sites-available/netbird /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+RHEL/CentOS：
+```bash
+sudo cp /path/to/netbird.conf /etc/nginx/conf.d/netbird.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+##### Nginx 的 TLS 证书设置
+
+<Note>
+**重要区别：** 与自动获取和续期 TLS 证书的 Caddy 不同，Nginx 需要手动设置和配置证书。
+</Note>
+
+你需要获取 SSL/TLS 证书并更新 Nginx 配置中的证书路径。以下是最常见的选项：
+
+**选项 1：使用 Certbot 的 Let's Encrypt（推荐）**
+
+Let's Encrypt 提供免费的自动化 TLS 证书，并自动续期。
+
+1. 安装 certbot：
+```bash
+# Debian/Ubuntu
+sudo apt install certbot python3-certbot-nginx
+
+# RHEL/CentOS
+sudo yum install certbot python3-certbot-nginx
+```
+
+2. 获取证书：
+```bash
+# 如果 Nginx 已在运行
+sudo certbot certonly --nginx -d netbird.example.com
+
+# 如果 Nginx 尚未运行（独立模式）
+sudo certbot certonly --standalone -d netbird.example.com
+```
+
+3. 使用证书路径更新你的 Nginx 配置：
+```nginx
+ssl_certificate /etc/letsencrypt/live/netbird.example.com/fullchain.pem;
+ssl_certificate_key /etc/letsencrypt/live/netbird.example.com/privkey.pem;
+```
+
+4. 设置自动续期：
+```bash
+# Certbot 会自动安装用于续期的 systemd timer
+# 测试续期过程：
+sudo certbot renew --dry-run
+```
+
+<Note>
+**Let's Encrypt 的要求：**
+- 你的域名必须指向服务器的公共 IP
+- 端口 80 必须可从互联网访问以进行证书验证
+- 证书有效期为 90 天，由 certbot 自动续期
+</Note>
+
+**选项 2：使用 acme.sh 的 Let's Encrypt**
+
+[acme.sh](https://github.com/acmesh-official/acme.sh) 是 certbot 的轻量级替代品：
+
+```bash
+# 安装 acme.sh
+curl https://get.acme.sh | sh
+
+# 签发证书
+~/.acme.sh/acme.sh --issue -d netbird.example.com --nginx
+
+# 使用路径更新 Nginx 配置：
+# ssl_certificate /root/.acme.sh/netbird.example.com/fullchain.cer;
+# ssl_certificate_key /root/.acme.sh/netbird.example.com/netbird.example.com.key;
+```
+
+**选项 3：自定义/商业证书**
+
+如果你有来自其他提供者的证书：
+
+1. 将证书文件放到服务器上：
+```bash
+sudo cp fullchain.pem /etc/ssl/certs/netbird.crt
+sudo cp privkey.pem /etc/ssl/private/netbird.key
+sudo chmod 600 /etc/ssl/private/netbird.key
+```
+
+2. 更新你的 Nginx 配置：
+```nginx
+ssl_certificate /etc/ssl/certs/netbird.crt;
+ssl_certificate_key /etc/ssl/private/netbird.key;
+```
+
+**TLS 最佳实践**
+
+生成的 Nginx 配置包含推荐的 TLS 设置：
+
+```nginx
+# Use modern TLS protocols only
+ssl_protocols TLSv1.2 TLSv1.3;
+
+# Let clients choose the best cipher
+ssl_prefer_server_ciphers off;
+
+# Strong cipher suites
+ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+```
+
+这些设置确保：
+- 仅允许 TLS 1.2 和 1.3（禁用 TLS 1.0/1.1 等旧协议）
+- 支持前向保密的现代加密套件
+- 与所有现代浏览器和 NetBird 客户端兼容
+
+---
+
+#### Caddy（多容器）
+
+##### 在 Docker 中运行的 Caddy（多容器）
+
+如果 Caddy 在 Docker 中运行，最简单的方法是让 NetBird 加入同一个 Docker 网络。`getting-started.sh` 脚本会询问你的 Caddy 网络名称并自动配置一切。
+
+```
+netbird.example.com {
+    # Relay (WebSocket)
+    reverse_proxy /relay* netbird-relay:80
+
+    # Signal WebSocket
+    reverse_proxy /ws-proxy/signal* netbird-signal:80
+
+    # Signal gRPC (h2c for plaintext HTTP/2)
+    reverse_proxy /signalexchange.SignalExchange/* h2c://netbird-signal:10000
+
+    # Management API
+    reverse_proxy /api/* netbird-management:80
+
+    # Management WebSocket
+    reverse_proxy /ws-proxy/management* netbird-management:80
+
+    # Management gRPC
+    reverse_proxy /management.ManagementService/* h2c://netbird-management:80
+
+    # Proxy gRPC (only needed if using the Reverse Proxy feature)
+    reverse_proxy /management.ProxyService/* h2c://netbird-management:80
+
+    # Embedded IdP OAuth2
+    reverse_proxy /oauth2/* netbird-management:80
+
+    # Dashboard (catch-all)
+    reverse_proxy /* netbird-dashboard:80
+}
+```
+
+##### 在主机上运行的 Caddy（多容器）
+
+如果 Caddy 直接安装在主机上，请使用 localhost 地址：
+
+```
+netbird.example.com {
+    # Relay (WebSocket)
+    reverse_proxy /relay* 127.0.0.1:8084
+
+    # Signal WebSocket
+    reverse_proxy /ws-proxy/signal* 127.0.0.1:8083
+
+    # Signal gRPC (h2c for plaintext HTTP/2)
+    reverse_proxy /signalexchange.SignalExchange/* h2c://127.0.0.1:10000
+
+    # Management API
+    reverse_proxy /api/* 127.0.0.1:8081
+
+    # Management WebSocket
+    reverse_proxy /ws-proxy/management* 127.0.0.1:8081
+
+    # Management gRPC
+    reverse_proxy /management.ManagementService/* h2c://127.0.0.1:8081
+
+    # Proxy gRPC (only needed if using the Reverse Proxy feature)
+    reverse_proxy /management.ProxyService/* h2c://127.0.0.1:8081
+
+    # Embedded IdP OAuth2
+    reverse_proxy /oauth2/* 127.0.0.1:8081
+
+    # Dashboard (catch-all)
+    reverse_proxy /* 127.0.0.1:8080
+}
+```
+
+添加配置后，重新加载 Caddy：
+```bash
+sudo systemctl reload caddy
+```
+
+---
+
+#### Nginx Proxy Manager（多容器）
+
+Nginx Proxy Manager 要求所有 NetBird 路由都通过"Advanced"选项卡配置。Custom Locations 功能无法正确处理路径前缀。
+
+<Note>
+NPM 要求先运行后端服务，然后才能创建代理主机。`getting-started.sh` 脚本会先启动 NetBird 容器，然后显示配置说明。
+</Note>
+
+##### 在 Docker 中运行的 NPM（多容器）
+
+如果 NPM 在 Docker 中运行，最简单的方法是让 NetBird 加入同一个 Docker 网络。脚本会询问你的 NPM 网络名称并自动配置一切。
+
+**1. 在 NPM 中创建代理主机：**
+- 域名：`netbird.example.com`
+- 转发主机名/IP：`netbird-dashboard`
+- 转发端口：`80`
+- 阻止常见漏洞：启用
+
+**2. SSL 选项卡：**
+- 申请或选择现有证书
+- **启用"HTTP/2 支持"**（gRPC 必需）
+
+**3. 高级选项卡——粘贴此配置：**
+
+```nginx
+# Required for long-lived connections (gRPC and WebSocket)
+client_header_timeout 1d;
+client_body_timeout 1d;
+
+# Relay WebSocket
+location /relay {
+    proxy_pass http://netbird-relay:80;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# Signal WebSocket
+location /ws-proxy/signal {
+    proxy_pass http://netbird-signal:80;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# Management WebSocket
+location /ws-proxy/management {
+    proxy_pass http://netbird-management:80;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# API routes
+location /api/ {
+    proxy_pass http://netbird-management:80;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# OAuth2/IdP routes
+location /oauth2/ {
+    proxy_pass http://netbird-management:80;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# gRPC for Signal service
+location /signalexchange.SignalExchange/ {
+    grpc_pass grpc://netbird-signal:10000;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+# gRPC for Management service
+location /management.ManagementService/ {
+    grpc_pass grpc://netbird-management:80;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+# gRPC for Proxy service (only needed if using the Reverse Proxy feature)
+location /management.ProxyService/ {
+    grpc_pass grpc://netbird-management:80;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+```
+
+##### 在主机上运行的 NPM（多容器）
+
+如果 NPM 直接安装在主机上，请使用 localhost 地址：
+
+**1. 在 NPM 中创建代理主机：**
+- 域名：`netbird.example.com`
+- 转发主机名/IP：`127.0.0.1`
+- 转发端口：`8080`
+- 阻止常见漏洞：启用
+
+**2. SSL 选项卡：**
+- 申请或选择现有证书
+- **启用"HTTP/2 支持"**（gRPC 必需）
+
+**3. 高级选项卡——粘贴此配置：**
+
+```nginx
+# Required for long-lived connections (gRPC and WebSocket)
+client_header_timeout 1d;
+client_body_timeout 1d;
+
+# Relay WebSocket
+location /relay {
+    proxy_pass http://127.0.0.1:8084;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# Signal WebSocket
+location /ws-proxy/signal {
+    proxy_pass http://127.0.0.1:8083;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# Management WebSocket
+location /ws-proxy/management {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1d;
+}
+
+# API routes
+location /api/ {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# OAuth2/IdP routes
+location /oauth2/ {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# gRPC for Signal service
+location /signalexchange.SignalExchange/ {
+    grpc_pass grpc://127.0.0.1:10000;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+# gRPC for Management service
+location /management.ManagementService/ {
+    grpc_pass grpc://127.0.0.1:8081;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+# gRPC for Proxy service (only needed if using the Reverse Proxy feature)
+location /management.ProxyService/ {
+    grpc_pass grpc://127.0.0.1:8081;
+    grpc_read_timeout 1d;
+    grpc_send_timeout 1d;
+    grpc_socket_keepalive on;
+}
+
+```
+
+---
+
+## 故障排查
+
+### gRPC 连接失败
+
+- 确保你的反向代理支持 HTTP/2 和 gRPC
+- **Nginx Proxy Manager**：在 SSL 选项卡中启用"HTTP/2 支持"
+- 检查 gRPC 上游的 `h2c`（明文 HTTP/2）是否正确配置
+- 验证超时设置足够长（gRPC 连接可能是长连接）
+
+### WebSocket 连接失败
+
+- 确保 WebSocket 升级头被透传
+- 检查 `Connection: Upgrade` 和 `Upgrade: websocket` 头是否被保留
+
+### SSL/TLS 证书问题
+
+- 验证你的证书有效且未过期
+- 检查配置中的证书路径
+- 对于 Let's Encrypt，确保端口 80 和 443 可访问以进行验证
+
+### Dashboard 加载但 API 调用失败
+
+- 检查 `/api/*` 路由是否配置正确
+- 验证管理容器正在运行：`docker compose ps management`
+- 检查管理日志：`docker compose logs management`
+
+### Signal 或中继连接失败
+
+- 验证 gRPC 路由使用 `h2c://`（明文 HTTP/2）
+- 检查 WebSocket 路由是否有正确的升级处理
+- 确保 coturn (STUN/TURN) 可在 UDP 端口 3478 上访问
+
+如需更多帮助，请参阅[故障排查指南](/selfhosted/troubleshooting)，或在 [Slack](/slack-url) 或 [Discord](/discord-url) 上寻求帮助。

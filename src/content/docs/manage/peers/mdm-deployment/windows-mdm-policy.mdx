@@ -1,0 +1,176 @@
+---
+title: "在 Windows 上强制实施 NetBird 设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "使用 Microsoft Intune 在 Windows 上强制实施 NetBird 客户端设置：导入 NetBird 管理模板、构建并分配配置描述文件，并验证。另附针对组策略、JumpCloud 和 .reg 文件的注册表参考。"
+
+# 在 Windows 上强制实施 NetBird 设置
+
+在 Windows 上，您使用 Microsoft Intune 强制实施 NetBird 设置：一次性导入 NetBird 的管理模板，从中构建配置描述文件，并将其分配给您的设备。客户端随后应用这些设置并锁定它们。在后台，该描述文件将值写入一个注册表键 `HKLM\Software\Policies\NetBird`，客户端读取该键。本页末尾的[注册表参考](#registry-reference)直接覆盖该键，适用于组策略、JumpCloud 或 `.reg` 文件。
+
+本页是在已安装的客户端上强制实施设置。要使用 Intune 安装客户端，请先遵循[使用 Intune 部署 NetBird](/manage/peers/mdm-deployment/intune-netbird-integration)。每个设置的作用，以及客户端如何应用和锁定策略，在[MDM 集成](/client/mdm-integration)页面上。
+
+示例使用[用户设备基线](/client/mdm-integration#the-user-device-baseline)：位于 `https://netbird.example.com:443` 的自托管服务器、只读设置，以及无额外配置。在 Intune 中，这是三条策略：**管理 URL**、**禁用更新设置** 和 **禁用配置**。
+
+## 开始之前
+
+- 一个至少具有 **策略和配置管理员** 角色的 Intune 管理员账户。
+- 已注册到 Intune 的 Windows 设备，安装了 NetBird 客户端，并位于您可以分配的设备组中。
+- NetBird 模板：<a href="/docs-static/files/netbird.admx" download>netbird.admx</a> 和 <a href="/docs-static/files/netbird.adml" download>netbird.adml</a>。它们覆盖每个设置，不依赖其他模板，并且在 Intune 的导入模板限制之内。
+
+## 使用 Intune 强制实施设置
+
+### 第 1 步：导入 NetBird 模板
+
+每个租户只需执行一次。
+
+1. 在 Intune 管理中心，转到 **设备 → 管理设备 → 配置**，打开 **导入 ADMX** 选项卡，然后选择 **导入**。
+2. 上传 `netbird.admx` 作为 ADMX 文件，上传 `netbird.adml` 作为默认语言（`en-us`，Intune 唯一接受的语言）的 ADML 文件。
+3. 选择 **下一步**，然后 **创建**。
+4. 选择 **刷新**，直到模板状态为 **可用**。
+
+<Note>
+**稍后更新模板。** Intune 拒绝导入其设置已导入的模板。当 NetBird 发布更新的模板（例如包含新设置）时，请删除使用 NetBird 模板的配置描述文件，在 **导入 ADMX** 选项卡上删除旧模板，然后导入新文件。删除前请记下您的描述文件设置。
+</Note>
+
+### 第 2 步：创建配置描述文件
+
+1. 转到 **设备 → 管理设备 → 配置 → 创建 → 新策略**。
+2. 将 **平台** 设为 **Windows 10 及更高版本**，**描述文件类型** 设为 **模板**，然后选择 **导入的管理模板（预览）** 并点击 **创建**。
+3. 给描述文件起一个以后能找到的名称，例如 `NetBird: user device baseline`。
+4. 在 **配置设置** 下，展开 **NetBird**。每条策略都以其设置的通俗名称命名。对于用户设备基线：
+   - **管理 URL**：**启用**，值 `https://netbird.example.com:443`。
+   - **禁用更新设置**：**启用**。
+   - **禁用配置**：**启用**。
+
+   其他所有策略保持 **未配置**。设置为 **禁用** 的策略与 **未配置** 不同：它将设置固定为 `false`，用户无法更改。请参阅[客户端如何应用策略](/client/mdm-integration#how-the-client-applies-a-policy)。
+5. 在 **分配** 下，将描述文件分配给一个 **设备组**。NetBird 的策略是机器设置，因此设备组正是您想要的。要为每种设备角色构建描述文件，请使用[推荐策略](/client/mdm-integration#recommended-policies)，并让路由对等节点远离任何获得 **阻止入站** 或 **禁用服务器路由** 的组。
+6. 选择 **创建**。
+
+### 第 3 步：同步并验证
+
+设备会在下一次 Intune 签入时接收描述文件。要加快测试设备，请打开 **设置 → 账户 → 访问工作或学校**，选择工作账户，选择 **信息**，然后选择 **同步**。NetBird 客户端会在策略到达后一分钟内应用它，并重启其连接以执行此操作：预计会有短暂中断。
+
+在 Intune 管理中心，打开描述文件并检查其设备和用户签入状态。在设备本身上：
+
+```
+reg query HKLM\Software\Policies\NetBird
+netbird debug config
+```
+
+`reg query` 显示 Intune 写入的值。在 `netbird debug config` 中，`mDMManagedFields` 数组列出客户端读取的策略中的每个设置；对于用户设备基线，它包含 `disableProfiles`、`disableUpdateSettings` 和 `managementURL`。位于 `C:\ProgramData\Netbird\client.log` 的客户端日志在客户端应用更改后有一行 `MDM policy changed: added=[...]`。更多信息请参阅[验证强制实施](/client/mdm-integration#verifying-enforcement)。
+
+### 如果无法导入模板：自定义 OMA-URI
+
+导入模板是更简单的路径；请优先使用。没有它们时，自定义 OMA-URI 描述文件（**模板 → 自定义**）可接受两种设置，遵循 Microsoft 的 [ADMX 支持的策略引入](https://learn.microsoft.com/en-us/windows/client-management/win32-and-centennial-app-policy-configuration)：
+
+1. **引入模板**：OMA-URI `./Device/Vendor/MSFT/Policy/ConfigOperations/ADMXInstall/NetBird/Policy/NetBirdAdmx`，数据类型 **字符串**，值：`netbird.admx` 的完整内容。这只会让设备识别这些策略，不设置任何内容。
+2. **设置每条策略**：OMA-URI `./Device/Vendor/MSFT/Policy/Config/NetBird~Policy~NetBird/<PolicyName>`，其中 `<PolicyName>` 是策略在 `netbird.admx` 中的 `name`，数据类型为 **字符串**。值取决于您想固定的内容：
+   - **开启，或带值**：`<enabled/>`，对于带值的策略再加一个 `<data id="..." value="..."/>` 元素，其中 `id` 来自 `netbird.admx` 中同一策略。
+   - **关闭**：`<disabled/>`。对于开/关策略，模板写入 `0`，将设置固定为关闭。`<enabled/>` 始终写入 `1`，因此切勿用它来关闭设置。
+
+   对于用户设备基线的服务器，**管理 URL** 策略为 `.../NetBird~Policy~NetBird/ManagementURL`，值为 `<enabled/><data id="ManagementURL_Text" value="https://netbird.example.com:443"/>`。
+
+   要停止固定某个设置，它必须回到 **未配置**，而不是 `<disabled/>`。从自定义描述文件中移除 OMA-URI 不保证清除设备上的值，因此之后请用 `reg query HKLM\Software\Policies\NetBird` 检查。
+
+上述 URI 遵循 Microsoft 对该模板的命名规则；尚未在 Intune 租户中测试。
+
+### Intune 故障排除
+
+**模板导入失败。**
+如果错误提示设置已存在，说明已导入较早版本的 NetBird 模板：请参阅上文的 **稍后更新模板**。否则，检查您是否将 `netbird.adml` 与 `netbird.admx` 一起上传，作为 `en-us` 语言文件。
+
+**描述文件显示错误或从未到达设备。**
+在管理中心检查描述文件的逐设备状态，以及设备是否在分配的设备组中。在设备上，从 **设置 → 账户 → 访问工作或学校 → 信息 → 同步** 触发同步，然后运行 `reg query HKLM\Software\Policies\NetBird`。如果键为空，说明描述文件尚未应用。
+
+**值已在注册表中，但设置未更改。**
+客户端会在下次重新加载时（一分钟内）应用更改。如果 `mDMManagedFields` 仍未列出该设置，或列出了但设置未更改，请参阅[注册表故障排除](#registry-troubleshooting)。
+
+对于在各平台上表现相同的问题，请参阅 MDM 集成页面上的[故障排除](/client/mdm-integration#troubleshooting)。
+
+## 注册表参考
+
+无论谁写入，客户端都从 `HKLM\Software\Policies\NetBird` 读取其策略：Intune 描述文件、组策略对象、脚本或 `reg import` 最终都落到同一个键。本节用于直接操作该键，以及检查 Intune 写入的内容。
+
+### 值类型
+
+每个设置都需要正确注册表类型的值。值名称匹配不区分大小写。
+
+| 注册表类型 | 值名称 |
+| --- | --- |
+| `REG_SZ`（字符串） | `ManagementURL`、`PreSharedKey`、`DebugBundleUploadURL`、`LocalMetricsAddress`、`SplitTunnelMode`、`SplitTunnelApps`、`InterfaceName`、`DefaultLanguage`、`DefaultViewMode`、`DefaultTheme` |
+| `REG_SZ`（duration） | `DNSRouteInterval`，例如 `1m30s` |
+| `REG_DWORD`，`0` 或 `1`（布尔） | `AllowRemoteJobs`、`AllowServerSSH`、`BlockInbound`、`BlockLANAccess`、`DisableAdvancedView`、`DisableAutoConnect`、`DisableAutostart`、`DisableClientRoutes`、`DisableDNS`、`DisableFirewall`、`DisableIPv6`、`DisableIPv6Discovery`、`DisableMetricsCollection`、`DisableNetworks`、`DisableNotifications`、`DisableProfiles`、`DisableServerRoutes`、`DisableSSHAuth`、`DisableUpdateSettings`、`EnableLocalMetrics`、`EnableSSHLocalPortForwarding`、`EnableSSHRemotePortForwarding`、`EnableSSHRoot`、`EnableSSHSFTP`、`ForceRelay`、`KeepConnectedOnQuit`、`LazyConnection`、`NetworkMonitor`、`RosenpassEnabled`、`RosenpassPermissive` |
+| `REG_DWORD`（整数） | `WireguardPort`，例如 `0x0000ca6c` 表示 `51820`；`MTU`；`SSHJWTCacheTTL` |
+| 带逗号分隔条目的 `REG_SZ`，或 `REG_MULTI_SZ`（列表） | `ExtraIFaceBlackList`，例如 `vEthernet (WSL),vEthernet (Default Switch)`；`NATExternalIPs` |
+
+布尔值也可以是包含 `true`/`false`、`1`/`0`、`yes`/`no` 或 `on`/`off` 的 `REG_SZ`。以 `REG_SZ` 或 `REG_EXPAND_SZ` 之外的任何类型存储的字符串设置会被忽略：例如，存储为 `REG_DWORD` 的 `ManagementURL` 不起作用。客户端读取 `REG_SZ`、`REG_EXPAND_SZ`、`REG_DWORD`、`REG_QWORD` 和 `REG_MULTI_SZ` 值。任何其他类型（如 `REG_BINARY`）会被跳过并在其日志中记录警告，且不会列在 `mDMManagedFields` 中。
+
+<Note>
+**标准用户可以读取这些值。** 默认情况下，NetBird 策略键继承 Authenticated Users 的读取权限，因此存储在其中的 `PreSharedKey` 或 `DebugBundleUploadURL` 对他们可见。只有管理员可以更改这些值。设备上的管理员始终可以编辑或删除该键，因此请为用户分配标准账户。
+</Note>
+
+用户设备基线的原始注册表值：
+
+```
+Windows Registry Editor Version 5.00
+
+[HKEY_LOCAL_MACHINE\Software\Policies\NetBird]
+"ManagementURL"="https://netbird.example.com:443"
+"DisableUpdateSettings"=dword:00000001
+"DisableProfiles"=dword:00000001
+```
+
+### 组策略
+
+对于加入域的设备，请遵循[使用组策略 (GPO) 部署 NetBird](/manage/peers/mdm-deployment/windows-gpo-deployment)。它端到端介绍中央存储、创建策略 GPO、静默安装 MSI 以及限定范围。相同的 `netbird.admx` 和 `netbird.adml` 模板出现在 **计算机配置 → 管理模板 → NetBird** 下。
+
+要使用本地组策略编辑器在单台上测试模板：
+
+1. 将 `netbird.admx` 复制到 `C:\Windows\PolicyDefinitions\`，将 `netbird.adml` 复制到 `C:\Windows\PolicyDefinitions\en-US\`。
+2. 打开 `gpedit.msc` 并转到 **计算机配置 → 管理模板 → NetBird**。
+3. 打开一条策略，如 **管理 URL**，将其设为 **启用**，输入值，然后点击 **确定**。
+4. 运行 `gpupdate /force`。
+
+### `.reg` 文件
+
+对于没有 MDM 的设备，或用于快速测试，可将整个策略放在一个 `.reg` 文件中（如上面的用户设备基线），并在提权提示符下用 `reg import netbird-policy.reg` 应用。要从已有所需策略的参考机器构建一个，请用 `reg export "HKLM\Software\Policies\NetBird" netbird-policy.reg /y` 导出该键。
+
+<a href="/docs-static/files/netbird-policy.reg" download>netbird-policy.reg</a> 是一个设置所有配置的示例，包括 `PreSharedKey` 和 `DisableClientRoutes`，它们会切断笔记本与大部分网络的连接。使用前请删除您不打算固定的每一行。
+
+`reg import` 添加和覆盖值，但从不删除它们。要从策略中移除某个设置，请用 `reg delete "HKLM\Software\Policies\NetBird" /v <ValueName> /f` 删除其值。
+
+### JumpCloud
+
+NetBird 提供了一个配套脚本用于 JumpCloud，<a href="/docs-static/files/netbird-policy.reg.ps1" download>netbird-policy.reg.ps1</a>，它将一个 `.reg` 文件作为设备的完整策略应用。
+
+1. 在 JumpCloud 管理控制台中，转到 **设备管理 → 命令 → +**。
+2. 将 **类型** 设为 **Windows PowerShell**，**运行身份** 设为 **SYSTEM**。
+3. 将 `netbird-policy.reg.ps1` 原样粘贴到命令正文。
+4. 将您的 `.reg` 文件附加到同一命令。JumpCloud 在运行脚本前会将附加文件复制到命令的工作目录。
+5. 将命令绑定到目标设备组并运行。
+
+该脚本在导入 `.reg` 文件前会删除现有的 `HKLM\Software\Policies\NetBird` 键，因此该文件是设备的**完整**策略：其中未包含的任何设置都不再被固定。要移除整个策略，请附加一个仅包含头行的 `.reg` 文件。
+
+### 注册表故障排除
+
+**`reg query` 未显示任何值。**
+没有任何东西写入它们。对于组策略，运行 `gpresult /h report.html` 并查找 NetBird GPO 上的错误。对于 Intune，请参阅 [Intune 故障排除](#intune-troubleshooting)。
+
+**值在注册表中，但 `mDMManagedFields` 未列出它们。**
+在客户端日志中查找 `MDM ignoring unknown registry value`：值名称与某个设置不匹配。然后查找 `MDM ignoring unsupported registry value type`：该值具有客户端不读取的注册表类型。
+
+**设置列在 `mDMManagedFields` 中，但未更改。**
+该值的类型对其设置而言不正确，例如存储为 `REG_DWORD` 的 `ManagementURL`。请对照[值类型](#value-types)检查。
+
+**从 `.reg` 文件中移除后设置仍被固定。**
+`reg import` 不会删除值。用 `reg delete` 删除该值，或使用[JumpCloud](#jump-cloud)脚本替换整个键。
+
+## 回顾
+
+- 一次性将 `netbird.admx` 和 `netbird.adml` 导入 Intune，从 **导入的管理模板** 构建配置描述文件，并分配给一个设备组。
+- 用户设备基线启用三条策略：**管理 URL**、**禁用更新设置** 和 **禁用配置**。其他一切都保持 **未配置**。
+- 在 Intune 中确认，然后在设备上用 `reg query` 和 `netbird debug config` 确认。
+- 没有 Intune 时，相同的设置是 `HKLM\Software\Policies\NetBird` 下的注册表值，由组策略、JumpCloud 或 `.reg` 文件写入。

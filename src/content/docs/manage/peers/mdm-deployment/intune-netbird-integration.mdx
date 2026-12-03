@@ -1,0 +1,207 @@
+---
+title: "使用 Intune 部署 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 Intune 部署 NetBird
+
+Microsoft Intune 是一个基于云端的端点管理解决方案，管理用户对组织资源的访问，并简化包括 Android、iOS/iPadOS、Linux、macOS 和 Windows 客户端设备在内的多平台应用与设备管理。Intune 与 Microsoft Entra ID（前称 Azure Active Directory）协同工作，构成组织用来保护数字资产的强大身份与访问管理框架。
+
+两者结合后，Intune 和 Microsoft Entra ID 确保只有受管理且合规的设备才能访问电子邮件、Microsoft 365 服务、软件即服务 (SaaS) 应用和本地应用程序。这种集成结合了多种安全信号，如用户身份、设备运行状况和位置，使用条件访问能力实施组织策略。
+
+NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能力，增强了这一安全生态系统。Intune 专注于设备合规性和应用管理，而 NetBird 通过其点对点私有网络基础设施提供安全的网络连接。这形成了一种互补的安全方法，其中：
+
+- **Intune** 验证设备合规性并管理应用策略
+- **Entra ID** 提供身份验证和条件访问决策
+- **NetBird** 建立具有细粒度访问控制的安全网络路径
+
+这种安全职责的划分创建了一种全面的零信任实现，设备在建立到受保护资源的网络连接之前先被验证为合规。
+
+在本实操教程中，您将学习如何使用 Intune 部署 NetBird，为不同团队授予定制的访问权限。
+
+本页安装 NetBird 客户端。要在安装后强制实施其设置，例如固定管理服务或使设置只读，请遵循[在 Windows 上强制实施 NetBird 设置](/manage/peers/mdm-deployment/windows-mdm-policy)，它使用 Intune 配置描述文件。
+
+## 前提条件
+
+开始本教程之前，请确保具备以下先决条件：
+
+- 完成教程[从 Microsoft Entra ID 配置用户和组](/manage/team/idp-sync/microsoft-entra-id-sync)，确保您能在 Intune 中选择由 Entra ID 管理的用户和组。
+- 具有创建和管理访问策略管理权限的 [NetBird 账户](https://app.netbird.io)。
+- 有效的 [Microsoft Intune 许可证](https://learn.microsoft.com/en-us/intune/intune-service/fundamentals/licenses)（包含在 Microsoft 365 E3、E5、F1、F3、Enterprise Mobility + Security E3/E5 或 Business Premium 套餐中）。
+- 至少具有 [策略和配置管理员](https://learn.microsoft.com/en-us/intune/intune-service/fundamentals/role-based-access-control-reference#policy-and-profile-manager) 内置角色的 Intune 管理员用户（建议 *Intune 管理员* 角色以获得对高级功能的完全控制）
+- 至少一台[已注册到 Intune](https://learn.microsoft.com/en-us/intune/intune-service/enrollment/quickstart-setup-auto-enrollment)的设备（Windows、Mac、iPad、iPhone、Android、Linux）。
+
+## 为团队特定权限设置 NetBird 访问策略
+
+[NetBird 的访问控制策略](/manage/access-control/manage-network-access)为使用 Intune 实现零信任架构提供了基础。它们使您能够根据用户组和资源类别定义精确的权限。这确保团队成员只能访问其特定角色所需的内容。
+
+这些策略与 Intune 的设备合规机制协同工作，创建一个强大的安全层，其中身份和设备状态决定对网络的访问权限。
+
+让我们创建一条策略，使 `Development` 团队能够访问 `Servers` 组。
+
+- 使用管理员凭据登录您的 NetBird 管理控制台
+- 导航到 `网络 > 访问控制 > 策略`，点击右上角的 `添加策略` 按钮。
+- 将源组设为 `Development`（或从 Entra ID 同步的适当团队组），目标组设为 `Servers`
+- 根据所需的访问模式配置协议和端口设置（例如，TCP 22 用于 SSH 访问服务器）
+
+![创建访问控制策略](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-01.png)
+
+为策略提供描述性名称，如“Dev Team Server Access”以表明其用途，然后点击 `保存` 创建并激活策略。
+
+此访问策略将自动应用于所有注册到 Intune 且属于 `Development` 组（从 **Entra ID** 同步）用户的设备，为他们提供对指定资源的安全访问，同时防止横向移动到未授权系统。
+
+此外，用户只有在使用符合组织安全标准的合规设备时才能获得此网络访问权限，从而创建真正的零信任环境，在授予资源访问之前验证用户身份和设备安全状态。
+
+<Note>
+    为获得最大安全性，请针对每个不同的访问需求创建单独的策略，而非过于宽泛的策略。这种方法通过确保与工作职责一致的精确访问控制，最大限度地减少攻击面。
+</Note>
+
+有了这些访问策略，我们现在可以继续配置通过 Intune 自动部署 NetBird，确保所有团队成员的设备上都安装了所需的安全连接客户端。
+
+## 将 NetBird 部署为 Win32 应用
+
+当需要高级功能（如特定检测规则、先决条件、依赖项或更新替代）时，选择 Win32 应用部署而非业务线 (LOB) 方法（下一节描述）。
+
+### 准备 `.intunewin` 文件
+
+使用 Win32 方法需要您将 NetBird 的 `.exe` 或 `.msi` 安装程序转换为 `.intunewin` 格式。以下是使用 `.exe` 安装程序的流程概述：
+
+- 从 [GitHub](https://github.com/Microsoft/Microsoft-Win32-Content-Prep-Tool) 下载 Microsoft Win32 Content Prep Tool
+- 从 [NetBird 安装文档](/get-started/install/windows)下载您偏好的 NetBird Windows 安装程序
+- 运行 Content Prep Tool 并按照说明将 NetBird 安装程序转换为 `.intunewin` 格式。系统会询问源文件夹（通常是您下载安装程序的位置）、您将使用的 NetBird 安装文件，以及输出文件夹（您希望保存 `.intunewin` 文件的位置）。
+- 有关使用 Win32 Content Prep Tool 的详细信息，请参阅 [Microsoft 文档](https://learn.microsoft.com/en-us/intune/intune-service/apps/apps-win32-prepare)。
+
+### 将 NetBird Win32 应用添加到 Intune 目录
+
+- 登录 [Microsoft Intune 管理中心](https://intune.microsoft.com)，导航到 `应用 > Windows`，点击 `+ 创建`。
+
+- 在 `应用类型` 下拉菜单中，选择 `Windows 应用 (Win32)` 并点击 `选择`
+
+![Win32 应用](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-14.png)
+
+- 在 `添加应用` 屏幕上，点击 `选择应用包文件` 并浏览到您之前创建的 NetBird `.intunewin` 文件的位置
+
+- 选择 `.intunewin` 文件并点击 `确定`
+
+![上传 NetBird Intunewin](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-15.png)
+
+- 在 `应用信息` 选项卡上，使用以下值配置 NetBird：
+
+- **名称**：保留默认文件名
+- **描述**：保留默认文件名
+- **发布者**：NetBird
+- **应用版本**：输入当前应用版本（可选）
+- **类别**：选择任何适合您需求的类别（可选）
+- **在公司门户中显示为特色应用**：是
+- **信息 URL**：https://docs.netbird.io/
+- **开发者**：NetBird（可选）
+
+您可以将其余字段留空。
+
+![NetBird 配置](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-16.png)
+
+- 点击 `下一步` 进入 `程序` 选项卡。在安装和卸载字段中使用以下命令：
+
+- **安装命令：** `netbird_installer_0.43.0_windows_amd64.exe /S`
+- **卸载命令：** `"%ProgramFiles%\Netbird\netbird_uninstall.exe" /S`
+
+<Note>
+    上述命令假设使用 `/S` 标志指定静默模式的标准安装。如果您需要在不同路径安装 NetBird，请相应更改它们。从 v0.75.0 开始，安装程序不会创建机器范围的 UI 自启动条目。桌面应用按用户管理**登录时启动 NetBird UI**；当管理员需要禁止它时，请使用 [`disableAutostart` MDM 设置](/client/mdm-integration#disableAutostart)。
+</Note>
+
+对于本示例，其余配置保持不变。请注意，如有需要，您可以更改安装行为和用户卸载 NetBird 的能力。
+
+![程序选项卡](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-17.png)
+
+- 点击 `下一步` 进入 `要求` 选项卡。在这里您可以指定安装 NetBird 所需的体系结构和最低操作系统版本。例如：
+
+- **操作系统体系结构：** 64 位
+- **最低操作系统：** Windows 10 22H2
+
+![要求选项卡](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-18.png)
+
+- 点击 `下一步` 进入 `检测规则` 选项卡。Intune 允许您选择**使用自定义检测脚本**或**手动配置检测规则**。选择后者并配置如下：
+
+- **规则类型：** 文件
+- **路径：** `%ProgramFiles%\Netbird`
+- **文件或文件夹：** `netbird.exe`
+- **检测方法：** 文件或文件夹存在
+- **与 64 位客户端上的 32 位应用关联：** 否
+
+准备好后点击 `确定`。
+
+![检测规则选项卡](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-19.png)
+
+有关基于注册表的检测规则示例，请参阅 [Intune 文档](https://learn.microsoft.com/en-us/intune/intune-service/apps/apps-win32-add#step-4-detection-rules)
+
+- 点击 `下一步` 进入 `依赖项` 选项卡。在此选项卡中，您可以添加必须在 NetBird 之前安装的任何应用程序。对于本演示，点击 `下一步` 继续。
+
+- Intune 的 `替代` 选项卡让您选择更新还是完全替换列出的任何其他特定应用程序。点击 `下一步` 而不添加任何应用，以跳过此部署的替代配置。
+
+- 在 `分配` 选项卡上，在 `必需` 下点击 `+ 添加组`
+
+![向 NetBird 应用添加组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-20.png)
+
+- 选择包含您用户的适当组（如从 Entra ID 同步的 `Development` 组）并点击 `选择`
+
+![分配组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-09.png)
+
+- 要继续，点击 `下一步`。在 `查看 + 创建` 选项卡中检查您的配置，然后点击 `创建` 将 NetBird 添加到您的 Intune 应用目录。
+
+- 要验证 NetBird 已添加到 Intune，请导航到 `应用 > 所有应用`，确认安装程序出现在您在 **名称** 字段中保留的文件名下。
+
+## 将 NetBird 部署为业务线 (LOB) 应用
+
+作为上述 Win32 方法的更简单替代方案，您可以直接将 NetBird MSI 安装程序部署为业务线 (LOB) 应用。这种方法非常适合不需要 Win32 提供的高级管理功能的基本部署场景。
+
+### 将 NetBird MSI 安装程序添加到 Intune
+
+- 从 [NetBird 安装文档](/get-started/install/windows)下载 NetBird Windows MSI 安装程序
+- 登录 [Microsoft Intune 管理中心](https://intune.microsoft.com)，导航到 `应用 > Windows`，点击 `+ 创建`。
+
+- 在 `应用类型` 下拉菜单中，选择 `业务线应用` 并点击 `选择`
+
+![LOB 应用](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-05.png)
+
+- 在 `添加应用` 屏幕上，点击 `选择应用包文件` 并浏览到您之前下载的 NetBird MSI 文件的位置
+- 选择 NetBird MSI 安装程序并点击 `确定`
+
+![上传 NetBird MSI](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-06.png)
+
+点击 `下一步`，使用以下详细信息配置 NetBird：
+
+- **名称**：NetBird
+- **描述**：NetBird
+- **发布者**：NetBird
+- **应用安装上下文**：设备
+- **忽略应用版本**：如果由 Intune 管理更新，则选“否”（这样 Intune 会应用新的 MSI 版本）。如果由 NetBird 通过[自动更新](/manage/peers/auto-update)管理更新，则选“是”，这样 Intune 只检查 NetBird 是否已安装。只选择一个所有者：请参阅[使用 MDM 推出](/use-cases/deployment/mdm-rollout#step-5-pick-one-owner-for-updates)。
+- **命令行参数**：留空。v0.75 MSI 没有 `AUTOSTART` 属性；改用 `disableAutostart` MDM 设置管理登录时启动。
+- **类别**：选择任何适合您需求的类别（可选）
+- **在公司门户中显示为特色应用**：是
+- **信息 URL**：https://docs.netbird.io/
+
+您可以将其余字段留空。
+
+![NetBird 配置](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-07.png)
+
+准备好后，点击 `下一步` 进入 `分配` 选项卡。在 `必需` 下点击 `+ 添加组`
+
+![向 NetBird 应用添加组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-08.png)
+
+- 选择包含您用户的适当组（如从 Entra ID 同步的 `Development` 组）并点击 `选择`
+
+![分配组](/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-09.png)
+
+- 要继续，点击 `下一步`。在 `查看 + 创建` 选项卡中检查您的配置，然后点击 `创建` 将 NetBird 添加到您的 Intune 应用目录。
+
+要验证 NetBird 已添加到 Intune，请导航到 `应用 > Windows`，确认 NetBird 出现在目录中。打开其概览以检查部署状态。
+
+### 将 NetBird 部署到其他平台
+
+虽然每个平台的配置选项略有不同，但在 Intune 中添加 NetBird 并将其分配给组遵循相同的模式。更多信息，请参阅 [Intune 应用管理](https://learn.microsoft.com/en-us/intune/intune-service/apps/app-management)。
+
+NetBird 通过 Intune 成功部署后，您的组织就具备了实施全面零信任访问模型的基础，该模型在授予网络访问之前验证用户身份和设备合规性。
+
+## 下一步：强制实施客户端设置
+
+客户端安装后，使用 Intune 配置描述文件固定其设置（如管理服务），并阻止用户更改它们：请参阅[在 Windows 上强制实施 NetBird 设置](/manage/peers/mdm-deployment/windows-mdm-policy)。

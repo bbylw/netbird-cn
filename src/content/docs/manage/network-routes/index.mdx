@@ -1,0 +1,354 @@
+---
+title: "路由"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 路由
+
+<Warning>
+路由已被弃用。除[出口节点](/use-cases/remote-access/exit-nodes)之外的所有用例都已迁移到[网络](/manage/networks)。所有新配置请使用网络。有关两种模型的并排比较，请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work)。
+</Warning>
+
+路由使您无需在每台设备上安装 NetBird 客户端，即可将对等节点的流量路由到私有网络。路由对等节点在您的 NetBird 网状网络与内部网络（LAN、VPC、数据中心）之间转发数据包。
+
+路由还支撑[出口节点](/use-cases/remote-access/exit-nodes)：一条默认路由（`0.0.0.0/0`），将其分发组中对等节点的所有互联网流量通过路由对等节点发送。该路由授予对路由对等节点可访问的任何网络的访问权限；有关如何使用 **阻止 LAN 访问** 来限制此权限，请参阅[出口节点指南](/use-cases/remote-access/exit-nodes#routing-peer)。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes.png" alt="路由示意图" className="imagewrapper-big"/>
+</p>
+
+<Note>
+路由需要 NetBird [v0.9.0](https://github.com/netbirdio/netbird/releases) 或更高版本。
+</Note>
+
+<Warning>
+默认情况下，路由会绕过访问控制规则。流量可自由流向被路由的网络，除非您[显式配置访问控制](/manage/network-routes/access-control)。详情请参阅[路由注意事项](#network-routes-caveats)。
+</Warning>
+
+## 关键概念
+
+### 网络标识符与范围
+
+**网络标识符**是您要路由的网络名称。**范围**是以 CIDR 表示法表示外部网络的 IP 地址块。标识符与其范围共同构成一条网络路由。
+
+### 路由对等节点
+
+路由对等节点是在 NetBird 网络与私有网络之间转发流量的 NetBird 设备。它必须对您要访问的资源具有网络访问权限。
+
+<Note>
+网络路由授予的是对路由对等节点后方网络的访问权限，而非对路由对等节点机器本身的访问权限。如果您需要访问运行在路由对等节点上的服务，请创建一条单独的对等节点到对等节点的[访问控制策略](/manage/access-control)，将路由对等节点所在的组作为目标。
+</Note>
+
+<Note>
+有关思维模型——流量如何流动、主机要求、高可用、伪装以及转发链与输入链规则——请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work)。
+</Note>
+
+### 路由组
+
+路由组是一组路由对等节点。组中的每个对等节点都在被路由的网络与其他 NetBird 对等节点之间路由数据包。使用路由组可提供自动高可用性。
+
+### 伪装
+
+启用时（默认），路由对等节点对转发的流量执行 NAT，隐藏原始源 IP。这消除了在远程网络上配置返回路由的需要，从而简化了设置。
+
+当您需要源 IP 对审计或合规可见时，请禁用伪装。在这种情况下，您必须在外部网络基础设施中配置返回到 NetBird 网络的返回路由。
+
+### 分发组
+
+分发组指定哪些对等节点接收网络路由配置。属于这些组的对等节点会自动接收该路由。
+
+<Note>
+对等节点仍需连接到路由对等节点才能使用该路由。
+</Note>
+
+### ACL 组
+
+访问控制组可对被路由网络中的服务进行细粒度控制。当您将这些组与路由关联时，路由会继承将这些组定义为目标的访问控制策略。
+
+没有 ACL 组的路由允许不受限制的访问。
+
+### 跃点数
+
+跃点数（metric）决定高可用配置中路由对等节点的优先级。数值越低表示优先级越高。在高可用设置之外，跃点数不起作用。
+
+### 高可用性
+
+高可用路由将多条具有相同网络标识符和范围、但路由对等节点或对等节点组不同的路由组合在一起。这为您的对等节点与外部网络之间提供了冗余路径。
+
+每个连接的对等节点会根据连接状态（已连接的路由对等节点优于空闲的）、然后是跃点数（数值低者胜出）、然后是连接类型（直连优于中继）、最后是延迟来选择一个路由对等节点。有关选择规则以及触发对等节点切换的条件，请参阅[高可用性](/manage/networks/how-routing-peers-work#high-availability)。
+
+### DNS 路由
+
+您无需直接指定网络范围，而可以使用 DNS 路由。向路由添加域名，客户端会动态解析这些域名。解析出的 IP 地址将成为路由。
+
+例如，要为特定机器配置到 `website.com` 或 `api.website.com` 的流量路由，可为这些域名配置 DNS 路由，而不是指定 IP 范围。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-dns-routes.png" alt="DNS 路由示意图" className="imagewrapper"/>
+</p>
+
+默认情况下，DNS 路由每 60 秒解析一次。使用 `--dns-router-interval` 标志可调整此间隔：
+
+```bash
+netbird up --dns-router-interval 30s
+```
+
+**保留路由**选项默认启用。启用时，如果某个域名不再解析为 IP 地址，现有路由将保留（并添加新解析出的地址）。禁用时，路由将仅替换为新解析出的地址。
+
+这可在 IP 发生变化时保持连接，例如基于 DNS 的负载均衡，其中与之前 IP 的长期连接仍然有效。
+
+<Note>
+DNS 路由需要 NetBird [v0.28.0](https://github.com/netbirdio/netbird/releases) 或更高版本。不支持通配符域名。
+</Note>
+
+<Note>
+从 NetBird v0.59.0 开始，本地 DNS 转发器端口从 `5353` 更改为 `22054`，以避免冲突。只有当账户中的所有对等节点都运行 v0.59.0 或更高版本时，管理服务才会应用新端口。
+</Note>
+
+## 管理网络路由
+
+网络路由描述了您希望与 NetBird 对等节点连接的网络。它包括标识符、网络范围、路由对等节点或对等节点组，以及优先级和伪装参数。
+
+### 创建网络路由
+
+访问 **网络** → **网络路由** → **路由**，然后点击 **添加路由**。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-add-button.png" alt="添加路由按钮" className="imagewrapper-big"/>
+</p>
+
+输入您的路由详细信息。在本示例中：
+
+- **网络标识符：** `aws-eu-central-1-vpc`
+- **描述：** `Production VPC in Frankfurt`
+- **网络范围：** `172.31.0.0/16`
+- **路由对等节点：** `ec2-demo-node`
+- **分发组：** `All`
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-create.png" alt="创建网络路由表单" className="imagewrapper" width="70%"/>
+</p>
+
+点击 **添加路由** 保存。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-saved-new.png" alt="已保存的网络路由" className="imagewrapper-big"/>
+</p>
+
+连接到路由对等节点的对等节点现在可以向您的外部网络发送流量。
+
+### 使用路由组创建网络路由
+
+创建路由时选择 **对等节点组** 选项卡，以使用对等节点组作为路由对等节点。请确保这些组包含 Linux、Windows、macOS 或 Docker 对等节点，因为流量路由在这些平台上受支持。
+
+包含多个对等节点的组会自动提供[高可用性](#high-availability)。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-groups-create.png" alt="使用对等节点组创建路由" className="imagewrapper" width="70%"/>
+</p>
+
+点击 **添加路由** 保存。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-groups-saved-new.png" alt="已保存的使用对等节点组的路由" className="imagewrapper-big"/>
+</p>
+
+### 创建高可用路由
+
+为避免单点故障，我们建议在每台资源上安装 NetBird。如果不可行，请使用高可用模式以确保连接可靠。多个 NetBird 对等节点可以充当同一私有网络的路由对等节点。
+
+可通过两种方式启用高可用：
+
+1. 使用包含多个对等节点的对等节点组
+2. 将单个对等节点添加到路由中
+
+第一种方式已在[上文](#creating-a-network-route-with-routing-group)介绍。
+
+要添加单个对等节点，请在“高可用”列中点击 **添加对等节点**。在 **路由对等节点** 字段中选择一个对等节点，选择 **分发组**，然后点击 **添加路由**。
+
+本示例将 `aws-nb-europe-router-az-b` 添加到 `aws-eu-central-1-vpc` 路由：
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-create-ha.png" alt="向路由添加 HA 对等节点" className="imagewrapper" width="70%"/>
+</p>
+
+现在，连接到 `aws-nb-europe-router-az-a` 或 `aws-nb-europe-router-az-b` 的对等节点对 `172.31.0.0/16` 具有高可用访问能力。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-saved-new-ha.png" alt="已保存的 HA 路由" className="imagewrapper-big"/>
+</p>
+
+<Note>
+您可以向高可用路由添加无限数量的路由对等节点。每个连接的对等节点会根据连接状态（已连接的路由对等节点优于空闲的）、然后是跃点数优先级（数值越低优先级越高）、然后是连接类型（直连或中继）、最后是延迟来选择一个路由对等节点。
+</Note>
+
+### 通过组归属为对等节点应用不同路由
+
+选择多个分发组，以控制哪些对等节点使用每个路由对等节点。指定组中的对等节点会自动使用该路由。
+
+请确保访问控制规则允许这些对等节点与路由对等节点之间的连接。
+
+在本示例中，`berlin-office` 中的对等节点使用 `aws-nb-europe-router-az-a` 访问 `aws-eu-central-1-vpc`，而 `london-office` 中的对等节点使用 `aws-nb-europe-router-az-b`：
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-groups-attribution.png" alt="路由的组归属" className="imagewrapper-big"/>
+</p>
+
+### 不使用伪装的路由
+
+当您需要源 IP 透明性或希望自行管理外部网络上的路由时，请禁用伪装。路由对等节点转发数据包时保留原始 NetBird 对等节点 IP。
+
+这需要在外部网络路由器上配置通过路由对等节点返回到 NetBird 网络的返回路由。这样，未安装客户端的设备即可与您的 NetBird 对等节点通信。
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/netbird-network-routes-masquerading.png" alt="不使用伪装的路由" className="imagewrapper-big"/>
+</p>
+
+## 网络路由注意事项
+
+除非[显式配置](/manage/network-routes/access-control)，否则路由会忽略访问控制规则。这可能导致意外的访问。
+
+这一限制促成了[网络](/manage/networks)的产生，网络对访问控制和通告都使用强制性的组。客户端只有在获得对某个组的访问权限后，才能看到该组中的资源。
+
+### 示例：通过网络路由产生的意外访问
+
+考虑一条通过 `Group R`（路由对等节点）分发到 `Group A`（目标客户端）的网络路由：
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/route-ip-address.png" alt="路由 IP 地址配置" className="imagewrapper-big"/>
+</p>
+
+创建一条仅允许从 `Group A` 到 `Group R` 的 `ICMP` 访问的访问策略后：
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/policy-icmp-group-r.png" alt="从组 A 到 R 的 ICMP 策略" className="imagewrapper-big"/>
+</p>
+
+您可能期望只有 ICMP 流量可用。然而，到被路由网络的所有流量都成功了，因为路由激活只要求与路由对等节点保持连通性：
+
+```shell
+root@brys-vm-nbt-ubuntu-01:~# netbird networks ls
+Available Networks:
+
+  - ID: network-route-srvs-site
+    Network: 192.168.100.0/24
+    Status: Selected
+root@brys-vm-nbt-ubuntu-01:~# ping -c1 192.168.100.10
+PING 192.168.100.10 (192.168.100.10) 56(84) bytes of data.
+64 bytes from 192.168.100.10: icmp_seq=1 ttl=63 time=0.521 ms
+
+--- 192.168.100.10 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.521/0.521/0.521/0.000 ms
+root@brys-vm-nbt-ubuntu-01:~# curl 192.168.100.10/health && echo
+OK
+```
+
+### 混合使用网络路由与网络
+
+当同一路由对等节点同时使用路由和网络时，权限可能意外溢出。
+
+在本示例中，一个针对 `*.nb.test` 的网络资源使用 ACL 组 `manual:srvs`：
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/resource-domain.png" alt="通配符域名资源" className="imagewrapper-big"/>
+</p>
+
+一条仅限 HTTP 的策略授予来自 `manual:client` 的访问权限：
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/policy-http.png" alt="仅限 HTTP 的策略" className="imagewrapper-big"/>
+</p>
+
+HTTP 访问按预期工作：
+
+```shell
+root@brys-vm-nbt-ubuntu-02:~# netbird networks ls
+Available Networks:
+
+  - ID: *.nb.test
+    Domains: *.nb.test
+    Status: Selected
+    Resolved IPs: -
+root@brys-vm-nbt-ubuntu-02:~# curl srv.nb.test/health; echo
+OK
+root@brys-vm-nbt-ubuntu-02:~# netbird networks ls
+Available Networks:
+
+  - ID: *.nb.test
+    Domains: *.nb.test
+    Status: Selected
+    Resolved IPs:
+      [srv.nb.test.]: 192.168.100.10
+```
+
+然而，ICMP 和 SSH 同样可用，这违反了仅限 HTTP 的策略：
+
+```shell
+root@brys-vm-nbt-ubuntu-02:~# ping -c1 srv.nb.test
+PING srv.nb.test (192.168.100.10) 56(84) bytes of data.
+64 bytes from 192.168.100.10: icmp_seq=1 ttl=63 time=0.242 ms
+
+--- srv.nb.test ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.242/0.242/0.242/0.000 ms
+root@brys-vm-nbt-ubuntu-02:~# ssh srv.nb.test
+root@srv.nb.test: Permission denied (publickey).
+```
+
+### 为什么会发生这种情况？
+
+该路由对等节点同时属于两个路由组：
+
+1. 用于网络路由的 `m:group-r`
+2. 用于网络及其域名资源的 `manual:router:srvs`
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/network-routers.png" alt="网络路由配置" className="imagewrapper-big"/>
+</p>
+
+<p>
+    <img src="/docs-static/img/manage/network-routes/concepts/routing-peer-groups.png" alt="路由对等节点组" className="imagewrapper-big"/>
+</p>
+
+网络路由授予了对该网络范围不受限制的访问，绕过了对网络资源的仅限 HTTP 限制。
+
+<Note>
+为防止权限溢出，请为路由使用专用的路由对等节点，切勿将其用于网络。这种隔离是可以实现的，但在配置时很容易忽略。
+</Note>
+
+<Tiles
+    title="指南"
+    items={[
+        {
+            href: '/manage/network-routes/use-cases/site-to-site',
+            name: '站点到站点（旧版）',
+            description: '通过两端的路由对等节点连接两个网络',
+        },
+        {
+            href: '/use-cases/remote-access/exit-nodes',
+            name: '出口节点',
+            description: '将所有互联网流量通过特定对等节点路由',
+        },
+        {
+            href: '/manage/network-routes/access-control',
+            name: '访问控制',
+            description: '使用 ACL 组控制谁可以访问被路由的网络',
+        },
+        {
+            href: '/manage/network-routes/overlapping-routes',
+            name: '重叠路由',
+            description: '处理多条路由具有相同 CIDR 的场景',
+        },
+    ]}
+/>
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

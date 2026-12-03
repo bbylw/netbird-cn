@@ -1,0 +1,81 @@
+---
+title: "在 NetBird Cloud 上使用 Zitadel"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 NetBird Cloud 上使用 Zitadel
+
+你可以将 Zitadel 用作 NetBird 的身份提供者，但这需要一些额外的配置步骤。Zitadel 是一个开源的、API 优先的 identity 基础设施平台，以多租户为核心构建。它提供单点登录、无密码身份验证、基于角色的访问控制，并支持 OpenID Connect、OAuth 2.0 和 SAML。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。
+    免费套餐支持 Google、Microsoft 和社交登录。
+    自托管部署在开源社区版和[企业商业许可证](/selfhosted/enterprise)中都支持符合 OIDC 标准的 IdP。请参阅[自托管身份提供者](/selfhosted/identity-providers)。
+</Note>
+
+## 第 1 步：创建新项目（可选）
+
+<Note>
+    此步骤是可选的。你可以跳过它，直接在现有项目中创建应用程序。
+</Note>
+
+在 `https://<your-instance>.zitadel.cloud` 登录你的 Zitadel 控制台。导航到 **Projects** 并点击 **+ Create New Project**（创建新项目）。输入 `NetBird` 作为项目名称并点击 **Continue**（继续）。
+
+项目创建后，你应该会看到项目控制台。
+
+## 第 2 步：创建新应用程序
+
+在你的项目中，点击 **+ New**（新建）创建新应用程序。配置以下内容：
+- **Name**：`NetBird`
+- **Type**：`Web`
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zitadel-idp/create-application.png" alt="Zitadel 新建应用程序表单，名称为 NetBird 且类型选择 Web" className="imagewrapper-big"/>
+</p>
+
+点击 **Continue**。
+
+## 第 3 步：配置身份验证方法
+
+选择 **Code**（代码）作为身份验证方法。这会启用带客户端密钥的授权码流程。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zitadel-idp/authentication-method.png" alt="Zitadel 身份验证方法选择，已选择代码" className="imagewrapper-big"/>
+</p>
+
+点击 **Continue**。
+
+## 第 4 步：配置重定向 URI
+
+设置以下重定向设置：
+- **Redirect URIs**：`https://login.netbird.io/login/callback`
+- **Post Logout URIs**：`https://app.netbird.io`
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zitadel-idp/redirect-uris.png" alt="Zitadel 重定向设置，包含 NetBird 回调和注销后 URI" className="imagewrapper-big"/>
+</p>
+
+点击 **Continue** 进入查看阶段。验证你的应用程序设置并点击 **Create**（创建）。
+
+## 第 5 步：复制客户端凭据
+
+创建后，Zitadel 会显示 **Client ID** 和 **Client Secret**。复制并安全存储它们——客户端密钥只显示一次。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zitadel-idp/client-credentials.png" alt="Zitadel 显示生成的客户端 ID 和客户端密钥" className="imagewrapper-big"/>
+</p>
+
+## 第 6 步：与 NetBird 分享配置
+
+将以下信息发送到 support@netbird.io 的 NetBird 支持团队：
+
+- **Client ID**
+- **Client Secret**
+- **Zitadel Instance URL**（`https://<your-instance>.zitadel.cloud`）
+- **你的用户的电子邮件域名**
+
+<Note>
+我们建议使用安全渠道分享客户端密钥。你可以发送单独的电子邮件，并使用类似以下的密钥分享服务：<br/>
+- https://onetimesecret.com/en/ <br/>
+- https://password.link/en <br/>
+</Note>

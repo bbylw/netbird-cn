@@ -1,0 +1,181 @@
+---
+title: "设置外部信令服务器"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 设置外部信令服务器
+
+
+本指南是[拆分自托管部署](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment)指南的一部分。它介绍如何将信令服务器提取到专用机器上。
+
+在大多数部署中，嵌入式信令服务器工作良好，无需提取。如果出于组织或基础设施原因希望将信令与管理服务分离，可以考虑运行外部信令服务器。
+
+与中继服务器不同，信令服务器无法复制，因为它维护内存中的连接状态。如果你需要管理和信令同时具备高可用主动-主动模式，可通过[企业商业许可证](https://netbird.io/pricing#on-prem)获得。
+
+<Warning>
+更改信令服务器 URL 需要所有客户端重启。更新配置后，每个客户端都必须运行 `netbird down` 然后 `netbird up` 才能连接到新的信令服务器。此限制将在未来的客户端版本中解决。
+</Warning>
+
+## 服务器要求
+
+- 一台 Linux 虚拟机，至少 **1 个 CPU** 和 **1GB 内存**
+- 公网 IP 地址
+- 一个指向该服务器的域名（例如 `signal.example.com`）
+- 已安装 Docker
+- 防火墙端口开放：**80/tcp**（Let's Encrypt HTTP 挑战）和 **443/tcp**（gRPC/WebSocket 客户端通信）
+
+## 创建信令配置
+
+在你的信令服务器上，创建目录和配置：
+
+```bash
+mkdir -p ~/netbird-signal
+cd ~/netbird-signal
+```
+
+与中继一样，信令服务器可以通过 Let's Encrypt 自动获取 TLS 证书。
+
+<Note>
+将 `signal.example.com` 替换为你的信令服务器域名。
+</Note>
+
+创建包含信令设置的 `signal.env`：
+
+```bash
+NB_PORT=443
+NB_LOG_LEVEL=info
+
+# TLS via Let's Encrypt (automatic certificate provisioning)
+NB_LETSENCRYPT_DOMAIN=signal.example.com
+```
+
+<Note>
+如果你的主服务器上启用了[对等节点认证](/selfhosted/maintenance/peer-authentication)，请在信令服务器开始为对等节点服务之前，将带有管理公钥的 `NB_PEER_AUTH_PUBLIC_KEYS` 添加到此文件中。否则，信令服务器会忽略客户端提供的凭据，并将每个客户端视为未认证。
+</Note>
+
+创建 `docker-compose.yml`：
+
+```yaml
+services:
+  signal:
+    image: netbirdio/signal:latest
+    container_name: netbird-signal
+    restart: unless-stopped
+    ports:
+      - '443:443'
+      - '80:80'
+    env_file:
+      - signal.env
+    volumes:
+      - signal_data:/var/lib/netbird
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "500m"
+        max-file: "2"
+
+volumes:
+  signal_data:
+```
+
+### Let's Encrypt 挑战监听器
+
+当 `NB_PORT` 不是 `443` 时，信令服务器会为 Let's Encrypt 挑战打开一个单独的监听器。使用 `--letsencrypt-listen-address` 或 `NB_LETSENCRYPT_LISTEN_ADDRESS` 设置其地址。默认值为 `:443`。
+
+不以 root 身份运行的进程（例如 UBI 镜像）无法绑定端口 443。在这种情况下，可选择以下方案之一：
+
+- 将监听器设置为该进程可以绑定的端口，并将公网端口 443 转发到它：
+
+  ```bash
+  NB_LETSENCRYPT_LISTEN_ADDRESS=:8443
+  ```
+
+- 将公网端口 443 转发到 `NB_PORT`，并通过空值禁用单独的监听器。主 TLS 监听器随后会响应 TLS-ALPN-01 挑战：
+
+  ```bash
+  NB_LETSENCRYPT_LISTEN_ADDRESS=
+  ```
+
+如果挑战监听器无法绑定其地址，信令服务器会记录错误并继续运行。
+
+<Note>
+管理服务有相同的 `--letsencrypt-listen-address` 标志，默认值也相同。它不通过环境变量读取该设置。如果其挑战监听器无法绑定，管理服务会带错误停止。中继和合并服务器不使用此标志。
+</Note>
+
+## 替代方案：使用现有证书的 TLS
+
+如果你已有 TLS 证书，请将 `signal.env` 中的 Let's Encrypt 变量替换为：
+
+```bash
+# Replace the NB_LETSENCRYPT_DOMAIN line with:
+NB_CERT_FILE=/certs/fullchain.pem
+NB_CERT_KEY=/certs/privkey.pem
+```
+
+并在 `docker-compose.yml` 中添加证书卷：
+
+```yaml
+    volumes:
+      - /path/to/certs:/certs:ro
+      - signal_data:/var/lib/netbird
+```
+
+## 启动信令服务器
+
+```bash
+docker compose up -d
+```
+
+验证它正在运行：
+
+```bash
+docker compose logs -f
+```
+
+如果你配置了 Let's Encrypt，请通过 HTTPS 请求触发证书供应：
+
+```bash
+curl -v https://signal.example.com/
+```
+
+确认证书已签发：
+
+```
+* Server certificate:
+*  subject: CN=signal.example.com
+*  issuer: C=US; O=Let's Encrypt; CN=E8
+*  SSL certificate verify ok.
+```
+
+## 更新主服务器配置
+
+在主服务器上，向 `config.yaml` 添加 `signalUri`。这会禁用嵌入式信令服务器：
+
+```yaml
+server:
+  # ... existing settings ...
+
+  # External signal server
+  signalUri: "https://signal.example.com:443"
+```
+
+重启主服务器：
+
+```bash
+docker compose down
+docker compose up -d
+```
+
+## 验证信令提取
+
+检查主服务器日志，确认嵌入式信令已禁用：
+
+```bash
+docker compose logs netbird-server
+```
+
+```
+INFO combined/cmd/root.go:   Management: true (log level: info)
+INFO combined/cmd/root.go:   Signal: false (log level: )
+INFO combined/cmd/root.go:   Relay: false (log level: )
+```

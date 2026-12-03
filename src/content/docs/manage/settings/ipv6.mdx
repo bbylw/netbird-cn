@@ -1,0 +1,126 @@
+---
+title: "IPv6 覆盖网络地址"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# IPv6 覆盖网络地址
+
+<Note>
+    IPv6 覆盖网络地址需要 NetBird v0.71.0 或更高版本。
+</Note>
+
+NetBird 支持双栈覆盖网络，其中每个对等节点都可以同时获得 IPv4 和 IPv6 覆盖地址。每个账户都会获得一个唯一的 IPv6 前缀（例如 `fd00:1234:5678::/64`），对等节点地址从中分配。
+
+## 启用 IPv6
+
+新账户默认对 **All**（全部）组启用 IPv6，因此每个对等节点开箱即用地获得 IPv6 地址。现有账户可以从控制台启用它。
+
+导航到 **Settings > Networks**（设置 > 网络）并选择哪些组应启用 IPv6。只有属于至少一个所选组的对等节点才会获得 IPv6 地址。
+
+![控制台中的 IPv6 网络设置](/docs-static/img/manage/settings/ipv6/ipv6-network-settings.png)
+
+当对等节点属于启用了 IPv6 的组时，它会从账户的 IPv6 范围中获得一个覆盖地址。不属于任何启用 IPv6 组的对等节点只会获得 IPv4 地址。
+
+IPv6 网络范围与 IPv4 范围一起配置。控制台接受 `/48` 到 `/112` 的前缀长度，而 API 接受最长到 `/120`。默认的 `/64` 前缀为大多数部署提供了足够的地址。更改范围会重新分配所有受影响对等节点的 IPv6 地址。
+
+## 在客户端上禁用 IPv6
+
+单个客户端可以通过 `--disable-ipv6` CLI 标志选择退出 IPv6：
+
+```bash
+netbird up --disable-ipv6
+```
+
+这会阻止客户端接收 IPv6 覆盖地址、向管理服务通告 IPv6 支持，或接受来自远程对等节点的 IPv6 流量。
+
+该标志在桌面 UI 的 **Settings > Disable IPv6**（设置 > 禁用 IPv6）下以及 iOS 和 Android 应用的 **Advanced Settings**（高级设置）下也可用。
+
+## 工作原理
+
+### 地址分配
+
+每个对等节点最多接收一个 IPv4 和一个 IPv6 覆盖地址。管理服务根据组成员关系分配 IPv6 地址：在保存已注册对等节点的设置时，或在新对等节点注册时。该地址仅在客户端通告支持 IPv6 的对等节点上生效。
+
+![显示 IPv4 和 IPv6 覆盖地址的对等节点详情页](/docs-static/img/manage/settings/ipv6/ipv6-peer-page.png)
+
+### DNS
+
+解析对等节点名称会同时返回其 IPv4 和 IPv6 地址，因此任何客户端都可以通过任一地址族访问双栈对等节点。在底层，具有 IPv6 地址的对等节点除了 A 记录外还会获得 AAAA 记录，由同一个 NetBird DNS 区域提供。
+
+反向 DNS 也适用于 IPv6。覆盖 IPv6 地址的 PTR 记录与 IPv4 现有的 `in-addr.arpa` 区域一起，从标准的 `ip6.arpa` 半字节区域提供，因此反向查找会在日志和工具中返回对等节点名称。
+
+### 防火墙规则
+
+访问控制策略同时适用于 IPv4 和 IPv6 流量。当对等节点具有 IPv6 地址时，管理服务会为两个地址族生成防火墙规则。
+
+### 出口节点
+
+当配置了出口节点路由（`0.0.0.0/0`）且对等节点支持 IPv6 时，管理服务会自动创建一条匹配的 `::/0` 路由。详见[出口节点](/use-cases/remote-access/exit-nodes#ipv6-support)。
+
+### 网络路由
+
+[路由](/manage/network-routes)接受 IPv6 CIDR（例如 `fd11:2::/64`），方式与 IPv4 子网相同。当路由启用伪装（masquerade）时，路由对等节点会对 IPv6 出口流量进行 SNAT，转换为其后端侧地址，与 IPv4 行为一致。
+
+### 域名路由
+
+基于域名的网络资源会同时解析 A 和 AAAA 记录。客户端为每个解析目标从 `240.0.0.0/8` 分配一个伪 IPv4 地址，并从 `0100::/64` 分配一个伪 IPv6 地址。这使仅支持 v4 和仅支持 v6 的域名都能通过隧道路由，且不会发生地址冲突。
+
+## CLI 状态
+
+启用 IPv6 后，`netbird status` 会显示 IPv6 地址：
+
+```bash
+$ netbird status
+...
+NetBird IP: 100.64.114.31/16
+NetBird IPv6: fd00:1234:5678::1f/64
+...
+```
+
+使用 `--ipv6` 仅显示 IPv6 地址：
+
+```bash
+$ netbird status --ipv6
+fd00:1234:5678::1f/64
+```
+
+![显示 IPv6 地址和出口节点使用情况的 NetBird 客户端状态](/docs-static/img/manage/settings/ipv6/ipv6-status-client-exit-node.png)
+
+## API
+
+以下 API 字段与 IPv6 相关：
+
+- **账户设置**：`ipv6_enabled_groups`（组 ID 列表）和 `network_range_v6`（CIDR 字符串）。请参阅[更新账户](/api/accounts#update-an-account)。
+- **对等节点**：`ipv6`（只读，已分配的 IPv6 地址）。请参阅[检索对等节点](/api/peers#retrieve-a-peer)。
+
+## 限制
+
+- IPv6 覆盖地址无法在公共互联网上路由
+
+## 故障排除
+
+### 启用设置后对等节点报告没有 IPv6 地址
+
+对等节点只有在属于 **IPv6 Enabled Groups**（启用 IPv6 的组）中列出的至少一个组，并且客户端版本支持 IPv6 覆盖功能（v0.71.0+）时才会获得 IPv6 地址。较旧的客户端不会通告此功能，因此管理服务不会将其纳入 IPv6 分发：它们不会在接口上获得地址，其他对等节点也不会收到它们的 AAAA 记录或 IPv6 防火墙规则。
+
+### 路由对等节点有 IPv6 地址但流量无法到达后端
+
+<Warning>
+在普通 Linux 主机上，NetBird 会在启动时启用 `net.ipv6.conf.all.forwarding=1`。在受限环境中（非特权容器、锁定严格的 Kubernetes Pod），该 sysctl 为只读，写入会静默失败，IPv6 转发保持关闭。
+</Warning>
+
+当以容器形式运行路由对等节点时，请在编排器层启用它：
+
+```yaml
+# Docker / Podman compose
+sysctls:
+  - net.ipv6.conf.all.forwarding=1
+```
+
+```yaml
+# Kubernetes pod spec
+securityContext:
+  sysctls:
+    - name: net.ipv6.conf.all.forwarding
+      value: "1"
+```

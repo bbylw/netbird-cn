@@ -1,0 +1,354 @@
+---
+title: "VNC 访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# VNC 访问
+
+NetBird 内置 VNC 服务器，因此您可以从 NetBird 控制台查看和控制对等节点的屏幕。发起连接的机器上无需安装任何东西，也不会向互联网开放任何端口：连接经由您的私有网络运行。
+
+<Note>
+    VNC 访问默认禁用。请在您想要访问的对等节点上启用它。
+    您还需要一个被允许发起对等节点远程访问的控制台角色。
+</Note>
+
+## NetBird 服务器或外部服务器
+
+您可以通过两种方式访问对等节点的屏幕。二者的区别在于 NetBird 能保证什么。
+
+| | NetBird VNC 服务器 | 外部 VNC 服务器 |
+| --- | --- | --- |
+| 它是什么 | 内置于 NetBird 客户端的服务器 | 对等节点上已运行的任意 VNC 服务器 |
+| 谁可以连接 | 仅被允许访问该对等节点的 NetBird 用户 | 取决于服务器自身的设置，例如密码。NetBird 不做检查 |
+| 审批 | 对等节点上已登录的用户批准每次连接，除非关闭了审批 | NetBird 不会询问对等节点的用户。是否询问任何人取决于服务器自身的设置 |
+| 仅查看会话 | 支持 | 不支持 |
+| 键入粘贴和远程光标 | 支持 | 不支持 |
+| **新桌面**模式 | Linux 和 FreeBSD | 不支持 |
+| 平台 | Linux、FreeBSD、macOS、Windows | 服务器可运行的任意系统 |
+| 查看器 | 控制台的浏览器查看器 | 控制台的浏览器查看器 |
+
+NetBird 服务器只能通过控制台的浏览器查看器使用。其他 VNC 客户端无法连接到它。
+
+## 要求
+
+要使用 VNC 访问，您需要：
+
+1. 目标对等节点上运行 **NetBird v0.84.0 或更高版本**。
+2. 该对等节点上使用**受支持的系统**运行 NetBird 服务器：Linux、FreeBSD、macOS 或 Windows。Android 和 iOS 上不可用。
+3. **在对等节点上启用 NetBird 的 VNC 服务器**。使用[外部服务器](#using-an-external-vnc-server)时不需要。请参阅[启用 VNC](#enabling-vnc)。
+4. **一个可以发起对等节点远程访问的控制台角色**。没有权限的用户会看到 **VNC** 按钮被禁用。
+5. **对等节点在线**。如果开启了连接审批，其上还必须运行 NetBird UI。
+
+发起连接的机器上无需安装任何东西。查看器运行在您的浏览器中。
+
+## 启用 VNC
+
+在您想要访问的机器上启用 VNC 服务器。
+
+**使用 GUI：**
+
+1. 打开 NetBird 桌面应用。
+2. 前往**设置 → VNC**。
+3. 打开**启用 VNC 服务器**。
+
+**使用 CLI：**
+
+```bash
+sudo netbird down
+sudo netbird up --allow-server-vnc
+```
+
+在 Windows 上，从提升权限的命令提示符运行相同的命令，但不要带 `sudo`。要再次关闭服务器，请运行 `netbird down`，然后运行 `netbird up --allow-server-vnc=false`。在此过程中对等节点会断开连接。
+
+<Note>
+  **启用 VNC 服务器**和关闭连接审批需要管理员权限，因为 VNC 服务器会显示当前登录用户的屏幕。NetBird UI 会将这些开关显示为不可用，并给出需要运行的命令。在受管工作站上，必须由管理员运行，或通过 MDM 设置 [`allowServerVNC`](/client/mdm-integration#allowServerVNC)。关闭服务器或重新打开审批永远不需要管理员权限。
+</Note>
+
+<Note>
+  当对等节点阻止入站连接时，VNC 服务器会保持关闭。
+</Note>
+
+## 从控制台连接
+
+1. 打开**对等节点**并选择该对等节点，或使用对等节点表中其所在行的操作菜单。
+2. 在**远程访问**下，点击 **VNC**。查看器窗口会打开。
+3. 选择连接方式，然后点击**连接**。
+4. 如果开启了连接审批，在对等节点上登录的用户会看到提示并必须接受它。请参阅[连接审批](#connection-approval)。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/vnc-remote-access.png" alt="vnc-remote-access" className="imagewrapper"/>
+</p>
+
+**VNC** 按钮位于**远程访问**下 **SSH** 和 **RDP** 旁边。在以下情况下它会被禁用，并有工具提示说明原因：
+
+- 您没有权限发起 VNC 会话；
+- 对等节点离线。
+
+当 NetBird 的 VNC 服务器在该对等节点的操作系统上不可用或未在对等节点上启用时，按钮仍保持可用。此时连接界面会提供**外部**选项，用于连接您自己运行的 VNC 服务器。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/vnc-connect-modal.png" alt="vnc-connect-modal" className="imagewrapper-big"/>
+</p>
+
+连接界面包含以下选项：
+
+| 选项 | 取值 | 说明 |
+| --- | --- | --- |
+| **服务器** | **NetBird** 或 **External** | **NetBird** 使用内置服务器。**External** 连接对等节点上已运行的 VNC 服务器。 |
+| **端口** | 1 到 65535，默认 5900 | 仅适用于 **External**。 |
+| **会话** | **Current screen** 或 **New desktop** | 运行 NetBird 服务器的 Linux 和 FreeBSD 对等节点提供 **New desktop**。 |
+| **用户** | 某个操作系统用户 | 仅适用于 **New desktop**。 |
+| **IP 版本** | **Automatic**、**IPv4** 或 **IPv6** | 对等节点没有 IPv6 地址时 **IPv6** 被禁用。 |
+
+## 连接模式
+
+| | 当前屏幕 | 新桌面 |
+| --- | --- | --- |
+| 可用平台 | Linux、FreeBSD、macOS、Windows | Linux 和 FreeBSD |
+| 您看到的内容 | 对等节点上已登录用户的屏幕 | 为您指定的用户准备的独立桌面 |
+| 对等节点上的要求 | 有人在控制台登录 | 已安装 `Xvfb`，或带 dummy 驱动的 `Xorg`，并且存在某个操作系统用户 |
+| **用户**字段 | 不使用 | 必填 |
+| 多个查看器 | 共享同一屏幕 | 每个用户共享一个桌面 |
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/vnc-connect-modal-new-desktop.png" alt="vnc-connect-modal-new-desktop" className="imagewrapper-big"/>
+</p>
+
+当您想帮助某人或查看他们所看到的内容时，**当前屏幕**是正确的选择。**新桌面**让您可以在 Linux 或 FreeBSD 机器上工作，而不打扰正在使用其屏幕的人。最后一个查看器离开几分钟后，桌面会关闭。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/vnc-session-new-desktop.png" alt="vnc-session-new-desktop" className="imagewrapper-big"/>
+</p>
+
+### 文本控制台
+
+在没有图形会话的 Linux 或 FreeBSD 对等节点（例如服务器）上，**当前屏幕**会显示文本控制台而不是失败。您看到的是机器控制台上的内容，例如登录提示符或 shell，对等节点上无需额外安装任何东西。文本控制台由 NetBird 服务在正在运行的系统内部捕获，因此需要操作系统和 NetBird 都处于运行状态。它不会显示 BIOS 或早期启动过程，也不能替代 iLO 等带外管理。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/vnc-session-text-console.png" alt="vnc-session-text-console" className="imagewrapper-big"/>
+</p>
+
+| | Linux | FreeBSD |
+| --- | --- | --- |
+| 您看到的内容 | 文本控制台 | 文本控制台 |
+| 对等节点上的要求 | NetBird 服务可读取的帧缓冲控制台（`/dev/fb0`） | 允许捕获屏幕的控制台驱动 |
+| 键盘和鼠标 | 支持，前提是 `uinput` 内核模块可用（`/dev/uinput`）。否则会话为仅查看 | 不支持。会话为仅查看 |
+
+当找不到图形会话时，NetBird 会自动切换到文本控制台。大多数服务器和虚拟机已经有帧缓冲控制台。没有 NetBird UI 的对等节点无法显示审批提示，因此对于无人值守的服务器，请关闭[连接审批](#connection-approval)。
+
+## 连接审批
+
+默认情况下，在对等节点上登录的用户必须批准每一次连接。对等节点上的 NetBird UI 会打开一个标题为 **Allow VNC Connection?** 的小窗口。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/vnc-approval-window.png" alt="vnc-approval-window" className="imagewrapper"/>
+</p>
+
+它会显示是谁在请求：
+
+| 字段 | 显示内容 |
+| --- | --- |
+| **From user** | 发起该会话的 NetBird 用户 |
+| **Key fingerprint** | 创建该会话所用密钥的指纹 |
+| **Via peer** | 连接经由的对等节点 |
+| **Source IP** | 连接来源地址 |
+| **OS user** | 该会话运行时使用的操作系统用户 |
+
+在详情下方，倒计时显示 **Auto-deny in 60s** 并递减，同时有三个按钮提供选择：
+
+- **Allow**：查看器可以查看和控制屏幕。
+- **Allow (view only)**：查看器可以看到屏幕，但其键盘和鼠标输入会被忽略。它单独占一行，位于 **Deny** 和 **Allow** 上方。
+- **Deny**：连接被拒绝。窗口打开时该按钮拥有焦点。
+
+允许按钮会在窗口出现片刻后才变为可用，这样误触按键或点击不会意外接受连接。
+
+如果 60 秒内无人应答，连接会被拒绝。
+
+要在不询问的情况下接受连接（例如在无人值守的机器上），请使用 `--disable-vnc-approval` 启动客户端（使用 `--disable-vnc-approval=false` 可重新打开提示），清除**设置 → VNC**下的**需要连接审批**，或通过 MDM 设置 [`disableVNCApproval`](/client/mdm-integration#disableVNCApproval)。
+
+<Warning>
+    关闭审批后，任何被允许访问该对等节点的人都可以查看和控制其屏幕，而登录用户毫不知情。对有人使用的机器请保持审批开启。
+</Warning>
+
+## 使用查看器
+
+将指针移到窗口顶部边缘可显示工具栏。拖动它的手柄可以移动工具栏。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/vnc-session-toolbar.png" alt="vnc-session-toolbar" className="imagewrapper-big"/>
+</p>
+
+
+| 控件 | 功能 |
+| --- | --- |
+| **Ctrl+Alt+Del** | 向对等节点发送 Ctrl+Alt+Del。在 Windows 对等节点上显示，在仅查看会话中隐藏。 |
+| **Paste** | 将剪贴板中的文本键入远程机器。它适用于登录界面（此时剪贴板不共享）。不适用于外部服务器。 |
+| **Remote cursor** | 同时显示远程机器自身的指针。不适用于外部服务器、仅查看会话或 macOS 对等节点。 |
+| **End session** | 结束您的会话。对等节点上不会有任何变化。窗口会提供**重新连接**。 |
+
+工具栏会记住您放置它的位置。**Remote cursor** 是一个开关：开启时会保持高亮。
+
+当对等节点的用户选择了 **Allow (view only)** 时，会出现 **View-only** 标记。当连接到外部服务器时，整个会话期间手柄下方都会显示 **External VNC** 标签，即使工具栏处于隐藏状态也是如此。
+
+### 查看器显示的内容
+
+在建立连接的过程中，查看器窗口会告诉您它在等待什么：
+
+- **Requesting temporary peer access…** —— 控制台正在为此会话请求访问权限。
+- **Bringing up NetBird overlay…** —— 浏览器正在加入您的网络。
+- **Connecting to VNC server…** —— 正在连接对等节点。如果耗时较长，消息会补充说对等节点可能正在请求其用户审批。
+
+如果连接失败，连接界面会带着原因返回。当会话结束或您选择**结束会话**时，窗口会显示**已断开与**对等节点名称的连接，并带有**重新连接**链接。如果查看器找不到该对等节点，会显示 **No peer selected** 或 **Could not load this peer**。请关闭窗口并从对等节点重新打开。
+
+### 剪贴板
+
+- 在远程机器上复制的文本会被复制到浏览器剪贴板。
+- 当查看器窗口获得焦点时，浏览器剪贴板中的文本会被发送到远程机器，前提是浏览器允许。浏览器可能会询问一次。
+- `Ctrl+V` 和 **Paste** 则会将文本键入远程机器。
+
+<Note>
+    对于外部服务器，剪贴板也会在窗口获得焦点时发送。如果您不希望剪贴板内容送达 NetBird 不检查的服务器，请在聚焦窗口之前清空它。
+</Note>
+
+## 支持的功能
+
+- 屏幕、键盘和鼠标，包括滚轮。
+- 文本复制与粘贴。在对等节点上复制的文本可在浏览器中使用，工具栏中的 **Paste** 按钮会将剪贴板文本发送到对等节点，包括登录界面。请参阅[剪贴板](#clipboard)。
+- 用于 Windows 对等节点的 Ctrl+Alt+Del，包括登录界面、UAC 提示和锁屏。
+- 仅查看会话。
+- 远程光标。
+- IPv4 和 IPv6。
+- Linux 和 FreeBSD 上的两种模式：当前屏幕或独立桌面。
+- 没有图形会话的 Linux 和 FreeBSD 机器的文本控制台。请参阅[文本控制台](#text-console)。
+
+## 各平台支持情况
+
+| | Linux 和 FreeBSD | Windows | macOS |
+| --- | --- | --- | --- |
+| **新桌面** | 支持 | 不支持 | 不支持 |
+| 需要用户登录 | 图形会话，没有图形会话时需要文本控制台 | 开启审批时，锁定或登录界面会被拒绝。关闭审批时可用 | 支持。在登录窗口处连接会被拒绝 |
+| 远程光标 | 支持 | 支持 | 不支持。不会显示 Mac 使用者的指针，因此您看不到他们的鼠标移动 |
+| 文本控制台 | Linux：支持，`uinput` 可用时可输入。FreeBSD：仅查看 | 不适用 | 不适用 |
+| 显示的画面 | 屏幕 | 主屏幕 | 仅主显示器，在 Retina 显示屏上以一半分辨率显示 |
+| 对等节点用户必须授予 | 无 | 无 | **屏幕录制**和**辅助功能** |
+| **Ctrl+Alt+Del** | 不适用 | 支持，Windows Server Core 除外 | 不适用 |
+
+### macOS 权限
+
+macOS 只允许应用在获得该 Mac 用户许可后捕获屏幕和发送键鼠输入。NetBird 需要两项权限：
+
+- **屏幕录制**，用于查看屏幕。没有它，查看器只显示桌面壁纸而没有窗口。
+- **辅助功能**，用于键入和点击。没有它，查看器能看到屏幕，但您的键盘和鼠标不起作用。
+
+第一次有人连接时，macOS 会在 Mac 自身的屏幕上请求这些权限，因此坐在 Mac 前的人必须响应。对于**屏幕录制**，提示会说 "NetBird" 想要录制此电脑的屏幕和音频，并提供**打开系统设置**和**拒绝**两个按钮。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-screen-recording-prompt.png" alt="macos-screen-recording-prompt" className="imagewrapper"/>
+</p>
+
+**辅助功能**提示会说 "NetBird" 想要使用辅助功能控制此电脑，同样有两个按钮。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-accessibility-prompt.png" alt="macos-accessibility-prompt" className="imagewrapper"/>
+</p>
+
+NetBird 会每隔几秒再次请求辅助功能权限，直到获得授权；如果 macOS 无法显示提示，NetBird 会为用户打开**系统设置 → 隐私与安全性 → 辅助功能**。
+
+在授予**屏幕录制**权限之前，查看器可以连接，但只显示桌面图片和菜单栏，没有 Dock 也没有窗口。如果看到这种情况，说明缺少该权限。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-without-screen-recording.png" alt="macos-without-screen-recording" className="imagewrapper-big"/>
+</p>
+
+要在不等待提示的情况下授予权限，请在 Mac 上执行以下操作：
+
+1. 打开**系统设置 → 隐私与安全性**。
+2. 打开**屏幕录制**（在较新版本的 macOS 上称为**屏幕与系统音频录制**），开启 **NetBird**。
+3. 打开**辅助功能**，开启 **NetBird**。
+4. 如果 macOS 提示 "NetBird" 在退出前可能无法录制屏幕内容，请选择**稍后**。权限会立即生效，因此已打开的查看器无需重新连接。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-quit-and-reopen.png" alt="macos-quit-and-reopen" className="imagewrapper"/>
+</p>
+
+在打开开关之前，**屏幕录制**列表中 **NetBird** 的开关处于关闭状态。之后开关变为绿色。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-screen-recording-pane-off.png" alt="macos-screen-recording-pane-off" className="imagewrapper"/>
+</p>
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-screen-recording-pane-on.png" alt="macos-screen-recording-pane-on" className="imagewrapper"/>
+</p>
+
+**辅助功能**列表的操作方式相同。**NetBird** 出现时开关关闭，您将其打开，更改立即生效。此处 macOS 不会要求输入密码或重启。
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-accessibility-pane-off.png" alt="macos-accessibility-pane-off" className="imagewrapper"/>
+</p>
+
+<p>
+    <img src="/docs-static/img/manage/peers/vnc/macos-accessibility-pane-on.png" alt="macos-accessibility-pane-on" className="imagewrapper"/>
+</p>
+
+请在需要访问无人值守的 Mac 之前完成这些操作，因为届时没有人在场批准提示。如果之后权限被移除，NetBird 会在下次连接时再次请求。
+
+### Windows 会话
+
+Windows 可以同时存在多个会话：机器自身屏幕上的会话（控制台），以及每个通过远程桌面连接的用户各一个会话。VNC 显示其中一个，NetBird 按以下方式选择：
+
+1. 有已登录用户的活动会话。可能是控制台上的用户，也可能是通过远程桌面连接的用户。
+2. 否则，处于登录界面的控制台。
+3. 否则，控制台会话。
+
+如果有多个会话都有已登录用户，NetBird 会选择它找到的第一个活动会话。您无法从查看器中选择会话。
+
+- **审批**会发送给正在显示的会话中的用户。如果该会话已锁定或处于登录界面，就没人能应答，因此在开启审批时连接会被拒绝。
+- **登录和锁定界面**只有在关闭连接审批时才能访问。无论审批开启还是关闭，**Ctrl+Alt+Del** 在已登录的会话中都可用。
+- **会话变化**，例如用户切换，或远程桌面连接或断开，会让 NetBird 跟随新的会话。此时已打开的 VNC 会话可能结束，您可以重新连接。
+- **通过远程桌面连接的用户**在其会话是带已登录用户的活动会话时会被显示。
+
+## 使用外部 VNC 服务器
+
+选择 **External** 可连接到对等节点上已运行的 VNC 服务器，适用于任何操作系统，并输入其端口。
+
+- NetBird 不检查谁连接到它，也不会请求对等节点用户审批。谁可以连接，以及是否询问对等节点用户，取决于该服务器的配置。
+- 没有仅查看模式，**Paste** 和 **Remote cursor** 控件不会显示。
+- 如果服务器要求密码，查看器会显示针对该对等节点和端口的 **VNC Password** 提示。密码是在该服务器上设置的密码，不是 NetBird 密码。如果服务器拒绝，提示会带着 **The server rejected that password.** 返回，您可以重试。如果服务器停止等待，提示会如此说明，您可使用**重新连接**。**取消**会返回连接界面。
+- 只支持仅要求密码的服务器。同时要求用户名的服务器会被拒绝。
+
+## 安全性
+
+- 只有被允许访问该对等节点的 NetBird 用户才能在内置服务器上打开会话。浏览器会用仅为该会话创建的密钥证明其身份。
+- 控制台为会话授予的访问权限是临时的，会话结束时会移除。
+- 如果会话进行中访问权限被撤销，会话会被关闭。
+- 除非您关闭审批，否则每次都由对等节点上的人决定。
+
+## 监控
+
+`netbird status` 会显示服务器是否开启以及有多少活动会话：`VNC Server: Disabled`、`Enabled` 或 `Enabled (N active session(s))`。`netbird status --detail` 还会列出每个会话，包括谁在连接、来自哪个地址、以哪个操作系统用户身份以及处于何种模式。有人连接时，对等节点上的桌面应用会显示 **Screen shared** 标记。
+
+## 故障排查
+
+| 消息 | 含义 |
+| --- | --- |
+| 您不被允许连接到此对等节点。 | 您的用户无权访问此对等节点，或无权访问您请求的操作系统用户。 |
+| 对等节点的用户拒绝了连接请求。 | 对等节点上的人选择了**拒绝**。 |
+| 对等节点的用户未及时响应连接请求。 | 60 秒内无人应答。请重试并请用户留意提示。 |
+| 无法向对等节点的用户显示连接请求。请确保 NetBird UI 正在对等节点上运行。 | 在对等节点上启动 NetBird UI。 |
+| 对等节点上没有已登录的用户。 | 没有已登录用户，例如处于登录界面或锁定的 Windows 机器上。请让人登录。在 Linux 和 Windows 上也可以关闭审批。在 macOS 上请在本地登录。 |
+| 对等节点无法捕获其屏幕。 | 在 macOS 上，检查是否允许**屏幕录制**。在 Linux 上，检查是否有图形会话或控制台可用。 |
+| 无法在对等节点上启动虚拟会话。 | **新桌面**失败。请检查是否安装了 `Xvfb` 或带 dummy 驱动的 `Xorg`，以及该用户是否存在。 |
+| 对等节点的平台不支持此操作。 | 例如 Windows 或 macOS 上的**新桌面**。请改用**当前屏幕**。 |
+| 无法访问对等节点。它可能已离线。 | 连接超时。查看器会自动重试一次。 |
+| 对等节点上的端口 N 没有任何程序监听。 | 对于外部服务器，端口错误或服务器未运行。 |
+| 无法获取 VNC 会话密钥。NetBird 客户端可能不支持 VNC。 | 控制台提供给浏览器的 NetBird 客户端版本早于 v0.84.0。在自托管控制台上，请管理员更新它。 |
+| 此 VNC 服务器要求查看器无法提供的凭据。 | 外部服务器要求用户名或其他凭据。请将它设置为只要求密码。 |
+
+## 限制
+
+- 内置服务器只能通过控制台的浏览器查看器访问。
+- 访问策略没有 VNC 规则类型。访问权限是按会话授予给发起会话的控制台用户的。
+- 每个对等节点只显示一个显示器。
+- 在 macOS 对等节点上，不会显示正在使用 Mac 的人的指针，因此您无法跟随他们的鼠标。**远程光标**控件在那里不可用。
+- 图像质量和缩放等设置无法从界面更改。

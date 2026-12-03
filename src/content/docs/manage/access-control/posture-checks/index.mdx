@@ -1,0 +1,187 @@
+---
+title: "理解 NetBird 态势检查"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 理解 NetBird 态势检查
+态势检查是一项安全功能，通过在授予网络访问权限之前对设备的安全状态实施自动评估来增强网络保护，从而确保只有合规设备才能访问你的网络资源。
+
+在这方面，NetBird 态势检查会验证连接设备的各个方面，提供对网络访问的精细控制。这些检查包括**验证 NetBird 客户端版本**，使你可以限制只有特定客户端软件版本的对等节点才能访问。此外，你可以基于国家/地区实施**地理限制**，让你控制连接可以从哪里发起。
+
+<YouTube videoId="nk7XM8oi-4Y" title="理解态势检查" />
+
+该功能还允许网络级别的限制，使你能**允许或阻止特定的对等节点网络范围**。此外，你可以基于连接设备的操作系统设置约束，**确保只有获批的操作系统版本才能获得访问**。为了实现更细粒度的控制，态势检查可以检查对等节点设备上运行的进程，**根据特定应用程序或服务的存在允许或拒绝访问**。最后，可以要求设备**持有由你自己的证书颁发机构颁发的证书**并证明它仍持有私钥，这将访问权限绑定到你颁发的凭据，而不是设备仅仅报告的任何内容。
+
+通过利用这些多样化的检查能力，NetBird 使你能够为网络创建强大且精细调整的安全态势，显著降低未经授权访问和潜在安全漏洞的风险。
+
+## 设置态势检查
+
+在 NetBird 中设置态势检查很简单。请按照下面的指南和示例操作：
+
+登录到 NetBird 控制台，在左侧菜单中导航到 `Networking`（网络）> `Access Control`（访问控制）> `Posture Checks`（态势检查）。点击 `Create Posture Check`（创建态势检查）或编辑现有检查。
+
+![NetBird 态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-01.png)
+
+将打开一个弹出窗口，包含两个选项卡：`Checks`（检查）和 `Name & Description`（名称和描述）。
+
+![创建态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-02.png)
+
+在这里，你可以基于以下几个方面使用态势检查管理访问：
+
+### NetBird 客户端版本
+限制只有特定 NetBird 客户端版本的对等节点才能访问，从而确保连接到网络的所有设备都使用最新、安全的客户端软件。
+
+![NetBird 客户端版本态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-03.png)
+
+### 国家和地区
+根据地理位置限制网络访问，帮助遵守数据法规或限制来自高风险地区的访问。请注意，此检查有两个可用选项卡：`Allow`（允许，绿色）和 `Block`（阻止，红色），便于设置你偏好的访问规则。
+
+![国家和地区态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-04.png)
+<Note>
+    在网络设置中允许来自特定位置的访问时，所有其他位置都会自动被阻止。相反，阻止某些位置意味着仅阻止这些位置，而其他所有位置的访问仍然开放。
+</Note>
+#### 对等节点网络范围
+此态势检查使你通过指定哪些 IP 范围可以连接到网络来精确控制网络访问。你可以创建仅允许来自获批位置（如办公室网络或受信任的远程办公设置）连接的策略。此外，你可以与基于地理位置的态势检查配合阻止高风险 IP 范围，以增强安全性。这种精细控制通过限制对已知、受信任来源的访问并阻止来自潜在危险或未经授权 IP 地址的连接，帮助创建更安全的网络环境。
+
+![对等节点网络范围态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-05.png)
+
+该检查根据两个地址信息来源评估对等节点：
+
+- **对等节点的本地网络接口** —— 设备上网卡配置的 IP 地址（例如设备所接入的办公室局域网 `192.168.1.0/24`）。
+- **对等节点的公网连接 IP** —— 对等节点连接时 NetBird 管理服务器观察到的源 IP（即出口 / 经过 NAT 的 IP）。
+
+当配置的某个范围完全包含其中一项时即匹配，因此同一检查既覆盖私有子网也覆盖公网 CIDR。请注意，本地接口贡献的是其整个子网（例如 `/24`），而不是单个地址，因此配置的范围不能比该子网更具体才能匹配它。`/32` 规则不会匹配位于 `/24` 中的网卡，但会匹配作为单个主机比较的连接 IP。支持 IPv4 和 IPv6。几个示例：
+
+- 阻止单个办公室公网 IPv4：`203.0.113.10/32`
+- 允许公网 ISP/办公室地址块：`198.51.100.0/24` 或 `203.0.113.0/24`
+- 阻止整个私有网络：`192.168.1.0/24`
+- 阻止单个 IPv6 主机：`2001:db8::1/128`
+- 阻止 IPv6 前缀：`2001:db8::/48`
+
+<Note>
+    匹配公网连接 IP 要求管理服务器看到对等节点的真实源 IP。如果 NetBird 位于反向代理或负载均衡器之后，请确保代理转发客户端 IP（例如通过 PROXY 协议或 `X-Forwarded-For`）；否则检查只能看到代理的 IP。快速验证方法：控制台中对等节点解析出的国家和地区应反映对等节点的实际位置，而不是你的代理的位置。
+</Note>
+
+### 操作系统
+根据连接设备的操作系统限制访问，确保只有获批且可能更安全的操作系统才能连接。
+
+![操作系统态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-06.png)
+<Note>
+    操作系统检查需要 NetBird [0.26.0](https://github.com/netbirdio/netbird/releases) 或更高版本。
+</Note>
+
+该检查对 Android、macOS 和 iOS 评估实际的 `OS version`（操作系统版本），而对 Linux 和 Windows 则评估 `kernel version`（内核版本）。
+
+以下是各操作系统的一些版本示例：
+
+* Android 14 Upside Down Cake：`14`、`14.3`
+* macOS 13 Ventura：`13`、`13.6.4`
+* macOS 14 Sonoma：`14`、`14.3.1`
+* iOS 16 / iPadOS 16：`16`、`16.7.5`
+* Linux 内核：`6`、`6.7.5`
+* Windows 10，版本 22H2：`10.0.19045`
+* Windows 11，版本 23H2：`10.0.22631`
+* Windows Server 2022，版本 21H2：`10.0.20348`
+
+### 进程
+[根据连接设备上运行的特定应用程序或服务限制网络访问](https://netbird.io/knowledge-hub/limit-network-access-based-on-running-processes)。通过验证特定应用程序或进程，你确保只有运行必要安全软件（如杀毒软件、防火墙或终端保护代理）的设备才能连接到网络，降低恶意软件通过无保护设备进入网络的风险。它还有助于通过在所有设备上强制执行一致的安全措施来保持符合监管要求。
+
+此外，这种基于进程的态势检查使你能够根据不同的用户组或网络段的独特安全需求为其创建特定策略。与 NetBird 中的其他态势检查配合使用时，此设置提供了一种全面且用户友好的网络安全方法。
+
+![进程态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-07.png)
+
+### 证书
+限制只有持有由你自己的证书颁发机构颁发的证书的对等节点才能访问。与大多数其他检查不同，此项不能通过设备报告的某些内容来满足：对等节点必须提供一张可链接到你在此处粘贴的某个 CA 的证书，并用该证书的私钥对来自管理服务器的挑战进行签名。复制到另一台机器但没有密钥的证书不会通过，密钥被移除或证书过期会在 4 小时内导致检查失败。
+
+![证书态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-certificate.png)
+
+客户端会在操作系统保存证书的位置查找证书：Windows 上的计算机和用户存储、macOS 上的系统和登录钥匙串，以及 Linux 上的 PEM 文件目录或 PKCS#11 令牌（包括保存在 TPM 中的密钥）。使用哪个存储、如何在每个平台上放置证书以及如何验证结果，请参见[要求设备证书](/manage/access-control/posture-checks/device-certificates)。
+
+<Note>
+    证书检查要求管理服务器和客户端均为 NetBird [0.81.0](https://github.com/netbirdio/netbird/releases) 或更高版本。它在 iOS 和 Android 上不受支持：移动对等节点始终无法通过检查，并被拒绝策略授予的访问权限，因此不要将其附加到移动设备依赖的策略上。
+</Note>
+
+## 名称和描述
+启用所需的态势检查后，进入 `Name & Description`（名称和描述）选项卡。在此为新建的态势检查输入一个描述性名称并保存。
+
+![为态势检查命名](/docs-static/img/manage/access-control/posture-checks/posture-checks-08.png)
+
+你会注意到态势检查名称左侧有一个灰点，表示它处于非活动状态。要激活态势检查，需要将其链接到访问控制策略。
+
+![新态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-09.png)
+
+## 将态势检查应用于访问控制策略
+
+要应用态势检查：
+
+* [创建或编辑访问控制策略](/manage/access-control)。
+* 在策略设置中找到 `Posture Checks`（态势检查）选项卡。
+* 选择 `Browse Checks`（浏览检查）以选择现有检查，或选择 `New Posture Check`（新建态势检查）以创建一个。
+
+请注意，你可以根据需要向单条策略添加多个态势检查，以实现全面的安全性。
+
+![向访问控制策略添加态势检查](/docs-static/img/manage/access-control/posture-checks/posture-checks-10.png)
+
+添加态势检查后，它将出现在 `POSTURE CHECKS`（态势检查）列中。为便于管理，你可以点击它来编辑访问控制策略，从而根据需要添加或移除态势检查。
+
+![访问控制策略控制台](/docs-static/img/manage/access-control/posture-checks/posture-checks-11.png)
+
+如果重新访问 `Posture Checks`（态势检查）控制台，你会注意到最近配置的态势检查旁边有一个绿点。这种颜色变化表示该态势检查现已激活并集成到你的网络安全框架中，正在积极为系统保护做贡献。
+
+![态势检查控制台](/docs-static/img/manage/access-control/posture-checks/posture-checks-12.png)
+
+按照这些步骤，你可以有效地实施和管理 NetBird 的态势检查，显著增强网络的安全态势。
+
+## 何时评估态势检查
+
+NetBird 在对等节点连接或登录时评估态势检查。在活动会话期间，当对等节点报告系统元数据发生变化时，也会重新评估检查。管理服务器会针对对等节点的先前和当前元数据重新执行每项检查，当某项检查的判定发生翻转时，它会重新计算网络映射并将更新分发给受影响的对等节点。
+
+当你在策略中添加或更改态势检查时，更新的配置会立即分发给已连接的对等节点。已经连接的对等节点会在其下次连接时根据新检查进行评估。没有周期性的重新分发间隔；分发由配置更改和对等节点元数据更改驱动，而不是计时器。唯一的例外是证书检查，管理服务器每四小时更新一次其挑战，使已连接的对等节点持续重新证明其持有密钥；参见[检查如何保持最新](/manage/access-control/posture-checks/device-certificates#how-the-check-keeps-itself-current)。有关更改如何到达对等节点的更多信息，参见[策略变更如何分发](/manage/access-control#how-policy-changes-are-distributed)。
+
+<Note>
+会话中重新评估需要运行 [0.74.0](https://github.com/netbirdio/netbird/releases) 或更高版本的 NetBird 管理服务器，并且由对等节点报告元数据更改驱动，而不是持续轮询。通过态势检查的对等节点在长时间会话期间稍后更改状态（例如操作系统降级或所需进程停止）时，会在其下一次元数据同步时重新评估。在低于 0.74.0 的管理服务器上，该状态更改要等到对等节点重新连接时才会被识别。
+</Note>
+
+## 已知限制
+
+### Android 上的对等节点网络范围检查
+
+此限制仅适用于低于 0.77.1 的 Android 客户端。这些客户端从不向管理服务器报告设备的本地网络接口，因此旨在匹配对等节点**本地网卡 IP** 的范围（例如 `192.168.1.0/24` 这样的办公室局域网）根本无法被评估。
+
+从 NetBird 客户端 [0.77.1](https://github.com/netbirdio/netbird/releases) 起，Android 会报告这些地址，本地网卡范围的评估方式与桌面端完全相同。
+
+<Note>
+    iOS 在较早版本中也受到相同限制。从 NetBird 客户端 [0.69.0](https://github.com/netbirdio/netbird/releases) 起，iOS 会正确报告和评估本地网络范围。
+</Note>
+
+**对低于 0.77.1 的 Android 客户端的影响：**
+
+本地网卡范围永远不会匹配，因此结果取决于检查的操作：
+
+- 基于本地网卡范围的 **Allow**（允许）检查永远不会被这些对等节点满足。它们检查失败，由该策略管控的路由对它们变得不可用。
+- 基于本地网卡范围的 **Deny**（拒绝）检查永远不会被触发，因此这些对等节点始终通过。阻止操作在这些设备上静默地不生效。
+
+基于**公网连接 IP** 的检查在所有 Android 版本上都不受影响，因为管理服务器自行观察该源 IP，不依赖客户端报告的任何内容。
+
+**建议：**
+
+将 Android 客户端升级到 0.77.1 或更高版本。当你的设备群中仍有较旧的 Android 客户端且需要基于本地网络成员身份进行管控时，请考虑以下方法之一：
+
+- 为这些客户端创建不包含基于本地网卡的对等节点网络范围态势检查的单独策略
+- 使用在所有平台上都受支持的替代态势检查（如地理位置）
+- 使用基于**公网连接 IP** 的对等节点网络范围检查，它适用于所有平台和所有版本
+- 仅将基于本地网卡的对等节点网络范围态势检查应用于针对会报告它们的平台（Windows、macOS、Linux、iOS 0.69.0+ 和 Android 0.77.1+）的策略
+
+### 移动设备上的证书检查
+
+NetBird iOS 和 Android 应用不收集证书证明，因此移动对等节点始终无法通过证书检查，并被拒绝所有携带该检查的策略的访问权限。目前尚无任何移动应用版本改变这一点。请仅在源组只包含桌面和服务器对等节点的策略上保留证书检查，并使用移动设备支持的检查来管控它们。
+
+## 开始使用 NetBird
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必[在 GitHub 上为我们加星](https://github.com/netbirdio/netbird)
+- 在 [X](https://x.com/netbird) 上关注我们
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

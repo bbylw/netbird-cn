@@ -1,0 +1,113 @@
+---
+title: "从 JumpCloud 嵌入式 IdP 配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 从 JumpCloud (嵌入式 IdP) 配置用户和组
+
+JumpCloud 是一个全面的基于云的目录平台，提供身份、访问和设备管理能力。
+它提供单点登录 (SSO)、多因素身份验证 (MFA) 和集中式用户管理等功能，
+帮助组织保护和管理对其资源的访问。
+
+NetBird 的 JumpCloud 集成通过允许你将 JumpCloud 用作身份提供者来增强用户管理。
+此集成可自动执行网络中用户身份验证，增加 SSO 和 MFA 支持，并简化
+对应用程序和资源的网络访问管理。
+
+<Note>
+    在创建此集成之前，请确保你已在嵌入式 IdP 中配置了 JumpCloud 连接器。
+    如果尚未配置，请参阅[身份提供者](/selfhosted/identity-providers)文档进行设置。
+</Note>
+
+## 先决条件
+
+在开始集成过程之前，请确保你具备必要的 [JumpCloud 管理员权限](https://jumpcloud.com/support/admin-portal-roles)。你需要一个具有以下角色之一的 JumpCloud 用户账户：
+
+* Administrator（管理员，最低要求）
+* Administrator with Billing（带账单权限的管理员）
+
+这些角色具备配置 SSO 应用程序和管理 SCIM 配置所需的权限。
+
+## 在 NetBird 中启用 JumpCloud SCIM
+
+要在 NetBird 中启用 SCIM 同步，请在 NetBird 控制台中导航到 `Integrations > Identity Provider Sync`（集成 > 身份提供者同步）。点击 `Connect Jumpcloud` 按钮。
+
+为此集成选择你的 **JumpCloud** 身份提供者连接器，然后点击 **Continue**（继续）。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/jumpcloud-sync/select-idp.png" alt="连接器选择器，已选中 JumpCloud 身份提供者" className="imagewrapper-big"/>
+</p>
+
+这将打开一个弹出窗口，其中包含一个易于使用的向导，引导你完成配置过程。
+
+点击 `Get Started`（开始使用）启动配置向导。系统将引导你完成几个配置选项：
+
+**要同步的组**
+
+默认情况下，JumpCloud 中分配给 NetBird 应用程序的所有组都会被同步。如果你只想同步以特定前缀开头的已分配组，可以在过滤器中指定它们。请注意，前缀匹配区分大小写。
+
+![NetBird 按前缀筛选要同步的组的向导步骤](/docs-static/img/manage/team/idp-sync/jumpcloud-sync/jumpcloud-scim-group-filter.png)
+
+点击 `Continue` 进入下一步。
+
+**要同步的用户**
+
+默认情况下，已分配给 NetBird 应用程序的组中的所有用户都会被同步。如果你想进一步筛选，仅同步特定已分配组中的用户，可以在过滤器中指定这些组名。组名匹配区分大小写。
+
+点击 `Continue` 生成你的 SCIM 凭据。
+
+**SCIM 凭据**
+
+NetBird 将生成配置 JumpCloud 所需的 SCIM 凭据。请记下 **Base URL** 和 **Token Key**，下一节完成 JumpCloud 配置时会用到它们。
+
+![NetBird 显示生成的 SCIM Base URL 和 Token Key 的向导](/docs-static/img/manage/team/idp-sync/jumpcloud-sync/jumpcloud-scim-credentials.png)
+
+点击 `Finish Setup`（完成设置）完成 NetBird SCIM 配置。
+
+![身份提供者同步选项卡显示 JumpCloud 集成已启用](/docs-static/img/manage/team/idp-sync/jumpcloud-sync/jumpcloud-scim-enabled.png)
+
+现在你可以继续使用上面生成的凭据在 JumpCloud 中配置 SCIM 应用程序。
+
+## 在 JumpCloud 中配置 SCIM 应用程序
+
+在你的 [JumpCloud 管理控制台](https://console.jumpcloud.com/)中，前往 `SSO Applications`，选择你的 `NetBird`
+应用程序，然后选择 `Identity Management` 选项卡。
+
+在 **Configuration Settings**（配置设置）部分，输入以下 SCIM 服务提供者详细信息：
+
+* **API Type**：`SCIM API`（默认）
+* **SCIM Version**：`SCIM 2.0`（默认）
+* **Base URL**：`https://api.netbird.io/api/scim/v2`
+* **Token Key**：粘贴你从 NetBird 复制的 Bearer 令牌
+* **Test User Email**：提供一个未使用过的新电子邮件地址用于测试（例如 `test@yourdomain.com`）
+
+![JumpCloud 身份管理选项卡，已填写 SCIM Base URL、Token Key 和测试用户电子邮件](/docs-static/img/manage/team/idp-sync/jumpcloud-sync/jumpcloud-scim-config.png)
+
+* 点击 `Test Connection`（测试连接）验证 SCIM 连接
+
+如果连接成功，你会看到成功消息。点击 `Activate`（激活）启用 SCIM 配置。
+
+## 分配组以进行 SCIM 同步
+
+要启用组及其成员关系到 NetBird 的 SCIM 同步，你需要将用户组分配给 NetBird SCIM 应用程序。
+
+在你的 [JumpCloud 管理控制台](https://console.jumpcloud.com/)中：
+
+* 导航到你的 `NetBird` SSO 应用程序
+* 点击 `User Groups` 选项卡
+* 选择你希望将其成员同步到 NetBird 的组
+* 点击 `Save`（保存）应用更改
+
+保存后，JumpCloud 将自动把所选组及其用户成员关系同步到 NetBird。
+
+## 验证同步
+
+在 JumpCloud 中分配组后，同步将自动开始。你可以通过导航到 NetBird 控制台中的 `Users` 来验证用户和组
+是否已成功同步。
+
+<Note>
+    SCIM 配置仅管理通过 Jumpcloud 创建的资源。任何直接在 NetBird 中创建的资源都不会由 SCIM 管理。
+</Note>
+
+<Note>
+    同步的组仅可用于成员关系，不会更改 NetBird 中用户的角色。
+</Note>

@@ -1,0 +1,264 @@
+---
+title: "管理服务的 PostgreSQL 存储"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 管理服务的 PostgreSQL 存储
+
+推荐在生产环境部署中使用 PostgreSQL。它支持并发访问，使多个管理服务实例能够实现高可用。
+
+## 配置
+
+### 组合式设置（config.yaml）
+
+要使用 PostgreSQL，请更新您的 `config.yaml`：
+
+```yaml
+server:
+  store:
+    engine: "postgres"
+    dsn: "host=<PG_HOST> user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB_NAME> port=<PG_PORT>"
+```
+
+您也可以在 `docker-compose.yml` 中通过 `netbird-server` 容器上的 `NB_` 环境变量传递 DSN：
+
+```yaml
+environment:
+  - NB_STORE_ENGINE_POSTGRES_DSN=host=<PG_HOST> user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB_NAME> port=<PG_PORT>
+```
+
+重启服务器并确认：
+```bash
+docker compose restart netbird-server
+docker compose logs netbird-server
+```
+您应该看到：
+```
+INFO management/server/store.go:109: using Postgres store engine
+```
+
+<Note>
+有关可用配置选项的完整列表，请参阅 [config.yaml.example](https://github.com/netbirdio/netbird/blob/main/combined/config.yaml.example) 参考文件。
+</Note>
+
+### 旧版多容器设置（management.json）
+
+<Note>
+本节适用于使用旧版多容器架构的部署，即 `management`、`signal`、`relay` 和 `coturn` 容器相互独立。如果您使用 [`getting-started.sh`](/selfhosted/selfhosted-quickstart) 脚本进行部署，则采用的是组合式设置，应使用上面的 `config.yaml` 说明。请参阅[迁移指南](/selfhosted/migration/combined-container)进行升级。
+</Note>
+
+要启用 Postgres，请在 `setup.env` 中添加：
+```bash
+NETBIRD_STORE_CONFIG_ENGINE=postgres
+```
+这会在您的 `management.json` 中设置以下内容：
+```json
+"StoreConfig": {
+    "Engine": "postgres"
+}
+```
+
+创建一个包含连接字符串的 `.env` 文件：
+```bash
+NETBIRD_STORE_ENGINE_POSTGRES_DSN="host=<PG_HOST> user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB_NAME> port=<PG_PORT>"
+```
+
+更新 `docker-compose.yml` 以将配置传递给 `management` 容器：
+```yaml
+environment:
+  - NETBIRD_STORE_ENGINE_POSTGRES_DSN=${NETBIRD_STORE_ENGINE_POSTGRES_DSN}
+env_file:
+  - .env
+```
+
+<Note>
+    在存储选项之间切换需要执行迁移步骤，以防止数据丢失。
+</Note>
+
+## 从 SQLite 存储迁移到 Postgres 存储
+此迁移过程使用户能够在保持数据完整性的同时，在存储选项之间无缝切换。
+
+<Note>
+    以下命令假设您使用带 compose 插件的最新版 docker。如果您将 docker-compose 作为独立程序安装，请使用 docker-compose 作为命令。
+</Note>
+
+1. 备份数据存储（`datadir` 中的 `store.db`，默认为 `/var/lib/netbird/`）
+
+对于组合式设置：
+```bash
+mkdir backup
+docker compose cp -a netbird-server:/var/lib/netbird/. backup/
+```
+
+对于旧版多容器设置：
+```bash
+mkdir backup
+docker compose cp -a management:/var/lib/netbird/. backup/
+```
+
+2. 将 SQLite 数据导入 Postgres
+
+对于 SQLite 数据的迁移，我们依赖 [pgloader](https://github.com/dimitri/pgloader) 工具。在 Debian 上可运行 `sudo apt-get install pgloader` 安装，在 MacOS 上可运行 `brew install pgloader`。
+
+```bash
+pgloader --type sqlite backup/store.db "postgresql://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/<PG_DB_NAME>"
+```
+
+3. 解决迁移过程中可能出现的任何兼容性问题。
+
+<Note>
+自 0.26.0 版本起，NetBird 使用 SQLite 作为默认数据库存储。然而，SQLite 不支持级联删除，这意味着当父条目被删除时，相关条目不会自动移除。迁移到 PostgreSQL 后，会强制实施外键约束（包括级联删除），以确保引用完整性。
+</Note>
+
+要解决此问题，您可以在 PostgreSQL 数据库中执行以下 SQL 命令：
+
+```sql
+DELETE FROM policy_rules WHERE policy_rules.policy_id NOT IN (SELECT id FROM policies);
+```
+
+```sql
+DELETE FROM routes WHERE routes.account_id NOT IN (SELECT id FROM accounts);
+```
+
+```sql
+DELETE FROM name_server_groups WHERE name_server_groups.account_id NOT IN (SELECT id FROM accounts);
+```
+
+```sql
+DROP TABLE IF EXISTS rules;
+```
+
+4. 在配置中启用 Postgres。
+
+对于组合式设置，更新 `config.yaml`：
+```yaml
+server:
+  store:
+    engine: "postgres"
+    dsn: "host=<PG_HOST> user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB_NAME> port=<PG_PORT>"
+```
+
+对于旧版多容器设置，更新 `management.json`：
+```json
+"StoreConfig": {
+    "Engine": "postgres"
+}
+```
+并按上面[旧版多容器设置](#older-multi-container-setup-managementjson)一节所述，通过环境变量传递 DSN。
+
+5. 重启服务器并确认：
+
+对于组合式设置：
+```bash
+docker compose restart netbird-server
+docker compose logs netbird-server
+```
+
+对于旧版多容器设置：
+```bash
+docker compose restart management
+docker compose logs management
+```
+
+您应该看到类似以下的条目：
+```
+INFO management/server/store.go:109: using Postgres store engine
+```
+
+## 回退到 SQLite 存储
+要回退到 SQLite 存储，请按以下步骤操作：
+
+1. 恢复 `store.db` 备份
+
+对于组合式设置：
+```bash
+docker compose cp backup/. netbird-server:/var/lib/netbird/
+```
+
+对于旧版多容器设置：
+```bash
+docker compose cp backup/. management:/var/lib/netbird/
+```
+
+2. 将存储引擎切换回 SQLite。
+
+对于组合式设置，更新 `config.yaml`：
+```yaml
+server:
+  store:
+    engine: "sqlite"
+```
+
+对于旧版多容器设置，更新 `management.json`：
+```json
+"StoreConfig": {
+    "Engine": "sqlite"
+}
+```
+
+3. 重启服务器并确认：
+
+对于组合式设置：
+```bash
+docker compose restart netbird-server
+docker compose logs netbird-server
+```
+
+对于旧版多容器设置：
+```bash
+docker compose restart management
+docker compose logs management
+```
+
+您应该看到类似以下的条目：
+```
+INFO management/server/store.go:109: using SQLite file store engine
+```
+
+## 可选：将 Postgres 数据回退到 SQLite
+
+此步骤是可选的，仅当您希望在相同 NetBird 版本下将数据从 Postgres 回退到 SQLite 时使用。
+对于 Postgres 数据的迁移，我们依赖 `pg_dump`、`sed` 和 `sqlite3` 工具。请确保在继续之前已安装这些工具。
+
+1. 导出 Postgres 数据
+```bash
+pg_dump --data-only --column-inserts "postgresql://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/<PG_DB_NAME>" > data.sql
+```
+
+2. 将导出的 Postgres 数据 SQL 转换为 SQLite 格式
+```bash
+sed \
+-e 's/\\\\:/\:/g' \
+-e 's/\\\\//g' \
+-e 's/\\\\;/;/g' \
+-e '/^SET /d' \
+-e '/setval/d' \
+-e "s/'true'/1/g" \
+-e "s/'false'/0/g" \
+-e 's/public\.//' \
+-e '/^[[:space:]]*SELECT/d' data.sql > data.sql
+```
+
+3. 从 SQLite 备份生成数据库模式
+```bash
+sqlite3 backup/store.db '.schema' > schema.sql
+````
+
+4. 使用 Postgres 导出的数据创建 SQLite 数据库
+```bash
+sqlite3 store.db '.read schema.sql' && sqlite3 store.db '.read data.sql'
+```
+
+5. 将数据库复制到容器
+
+对于组合式设置：
+```bash
+docker compose cp store.db netbird-server:/var/lib/netbird/store.db
+```
+
+对于旧版多容器设置：
+```bash
+docker compose cp store.db management:/var/lib/netbird/store.db
+```
+
+6. 按照上面[回退到 SQLite 存储](#rollback-to-sqlite-store)一节的说明，将存储引擎切换回 SQLite。

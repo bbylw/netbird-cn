@@ -1,0 +1,68 @@
+---
+title: "NetBird 与传统 VPN 对比"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '了解 NetBird 与传统集中式 VPN 的对比，以及为何它基于 WireGuard 构建快速、安全的点对点网络。'
+
+# NetBird 与传统 VPN 对比
+
+## 传统 VPN 的挑战
+在传统 VPN 模型中，一切都会汇聚到一个集中、受保护的网络，所有客户端都连接到一台中央 VPN 服务器。
+
+不断增加的连接数很容易使 VPN 服务器过载。
+即使是服务器短暂的停机，也可能造成代价高昂的系统中断，导致远程团队无法工作。
+
+集中式 VPN 意味着所有流量都要经过中央服务器，从而造成网络延迟和流量开销增加。
+
+这类系统需要经验丰富的团队来设置和维护。
+配置防火墙、设置 NAT、集成 SSO 以及管理访问控制列表可能是一场噩梦。
+
+传统的集中式 VPN 常被比作[城堡与护城河](https://en.wikipedia.org/wiki/Moat)模式，在这种模式下，一旦获得访问权限，用户就受到信任，可以不受任何限制地访问关键基础设施和资源。
+
+## NetBird 的优势
+
+与传统模式相反，NetBird 通过直接的点对点连接使网络去中心化。
+因此，网络性能得到提升，因为流量直接在机器之间流动，绕过了 VPN 服务器或网关。
+为此，NetBird 客户端应用程序使用信令服务器来查找其他机器并协商连接。
+这些服务器类似于 [WebRTC](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Signaling_and_video_calling#the_signaling_server) 中信令服务器。
+
+得益于下文中[为何 NetBird 选择 WireGuard](#why-wire-guard-with-net-bird) 一节概述的 [NAT 穿透技术](https://en.wikipedia.org/wiki/NAT_traversal)，
+NetBird 的安装无需复杂的网络和防火墙配置。
+它开箱即用，将维护工作降到最低。
+
+最后，NetBird 网络中的每台机器或设备都会验证传入连接，只接受受信任的连接。
+这是通过 WireGuard 的[加密路由概念](https://www.wireguard.com/#cryptokey-routing)来确保的。
+
+## 为何 NetBird 选择 WireGuard
+
+WireGuard 是一个现代且极其快速的 VPN 隧道，采用了最先进的[密码学](https://www.wireguard.com/protocol/)，NetBird 使用 WireGuard 在机器之间建立安全隧道。
+
+WireGuard 以简洁为设计原则，确保两台机器之间的流量被加密并正常传输，但在此之前需要完成一些准备工作。
+
+首先，为了建立连接，必须对机器进行配置。
+在每台机器上，你需要生成私钥和公钥，并准备一个 WireGuard 配置文件。
+配置中还包含一个专用 IP 地址，该地址对每台机器都必须是唯一的。
+
+其次，为了接受传入流量，机器必须相互信任。
+生成的公钥必须在机器上预先共享。
+其工作方式类似于 SSH 的 authorised_keys 文件。
+
+最后，必须确保机器之间的连通性。
+要让机器能够相互访问，你需要设置 WireGuard 的 endpoint 属性，指明要连接的远程机器的 IP 地址和端口。
+很多时候，机器隐藏在防火墙和 NAT 设备之后，
+这意味着你可能需要配置端口转发或在防火墙上开洞，以确保机器可达。
+
+如果你只有少数几台机器，上述工作可能并不复杂，但随着机器数量增加，复杂性也会随之增长。
+
+NetBird 通过自动生成私钥和公钥、分配唯一的专用 IP 地址，并负责在机器之间共享公钥，简化了设置。
+值得一提的是，私钥永远不会离开机器。
+因此，只有拥有该密钥的机器才能解密发往它的流量。
+这也同样适用于下文提到的中继流量。
+
+此外，NetBird 通过利用先进的 [NAT 穿透技术](https://en.wikipedia.org/wiki/NAT_traversal)
+消除了端口转发、在防火墙上开洞以及拥有公共静态 IP 地址的需要，从而确保连通性。
+在无法建立直接点对点连接的情况下，所有流量都会在对等节点之间安全地中继。
+NetBird 还会监控连接健康状况并重启断开的连接。
+
+请查看 WireGuard 的[快速入门](https://www.wireguard.com/quickstart/)指南，了解有关在没有 NetBird 的情况下配置"纯"WireGuard 的更多信息。

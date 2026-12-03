@@ -1,0 +1,50 @@
+---
+title: "将 NetBird 与 MDM 和 EDR 平台集成"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将 NetBird 与 MDM 和 EDR 平台集成
+
+![终端检测与响应](/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-integrations.png)
+
+## 什么是 EDR 和 MDM？
+
+终端检测与响应（EDR）是一种网络安全技术，旨在帮助组织检测、调查和响应终端设备上的威胁。终端是指任何连接到网络的设备，例如笔记本电脑、台式机、智能手机、平板电脑、服务器，甚至某些物联网（IoT）设备。
+
+MDM 代表移动设备管理。它是一种安全软件，使组织能够跨各种服务提供商和操作系统监控、管理和保护员工的移动设备，包括智能手机、平板电脑和笔记本电脑。
+
+MDM 侧重于管理和保护移动设备，而 EDR 侧重于检测和响应各种终端（包括台式机、笔记本电脑和服务器）上的威胁。
+
+## NetBird 的 EDR 和 MDM 集成
+
+随着远程办公的兴起，终端通常在传统企业网络边界之外运行，使其更容易受到攻击。EDR 提供了一层不依赖于终端物理位置的安全保护，从而将保护扩展到远程办公人员及其设备。
+
+NetBird 与主流 EDR 和 MDM 平台集成，仅允许公司 IT 部门管理的设备访问网络。启用集成后，NetBird 通过 API 同步由 MDM 或 EDR 平台管理的设备列表，并检查设备上是否存在 MDM 或 EDR 代理，如果未安装代理或不符合组织的安全策略，则阻止其访问网络。
+
+NetBird 不会将 MDM 和 EDR 检查应用于网络中的所有设备。相反，你可以选择特定的设备组来应用这些检查。
+
+<Note>
+     此功能在 NetBird 云版的[商业套餐](https://netbird.io/pricing)以及具有[企业商业许可证](/selfhosted/enterprise)的自托管部署中提供。开源社区版不包含此功能。
+</Note>
+
+## 支持的 EDR 平台
+
+NetBird 与以下 EDR 和 MDM 平台集成：
+
+* [CrowdStrike Falcon](/manage/access-control/endpoint-detection-and-response/crowdstrike-edr)
+* [FleetDM](/manage/access-control/endpoint-detection-and-response/fleetdm-edr)
+* [Huntress](/manage/access-control/endpoint-detection-and-response/huntress-edr)
+* [Microsoft Intune](/manage/access-control/endpoint-detection-and-response/intune-mdm)
+* [SentinelOne Singularity](/manage/access-control/endpoint-detection-and-response/sentinelone-edr)
+
+## 近期未签到的设备
+
+默认情况下，只有当平台报告设备签到时间较近时，NetBird 才会批准该对等节点。长时间关机的设备，例如假期后的笔记本电脑，会失去网络访问权限，直到其代理再次签到。要让此类设备在代理追赶签到期间保持连接，请设置宽限期：
+
+* [针对近期未签到设备的宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)
+
+## 管理例外
+
+在某些情况下，你可能需要向不满足 EDR 合规要求的设备授予网络访问权限。NetBird 为此类场景提供了合规绕过机制：
+
+* [为不合规的对等节点绕过合规检查](/manage/access-control/endpoint-detection-and-response/bypass-compliance)

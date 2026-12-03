@@ -1,0 +1,205 @@
+---
+title: "从 Google Workspace 配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 从 Google Workspace 配置用户和组
+
+[Google Workspace](https://workspace.google.com/) 提供了一套全面的基于云的生产力工具，可增强团队
+协作和沟通。值得注意的是，其[身份管理](https://cloud.google.com/architecture/identity/overview-google-authentication)功能简化了用户身份验证和访问控制，
+确保整个组织的效率与安全。
+
+NetBird 的 Google Workspace 集成通过将用户和组从
+Google Workspace 同步到 NetBird，增强了用户管理能力。你可以利用这些同步的组来配置网络、建立网络
+访问策略，并自动化入职和离职流程，为组织的工作流和安全态势增加重要价值。
+
+要使同步组的用户变更更新到其对等节点，必须在 `Settings` > `Groups` 中[启用用户组传播](/manage/settings/groups#enable-user-group-propagation)。如果禁用，将用户从 Google Workspace 组中移除后，其对等节点的现有组成员关系会保持不变。请在 NetBird 中手动更新这些对等节点成员关系，以撤销通过该组授予的访问权限。
+
+集成过程涉及两个互补的服务：Google Workspace 和 Google Cloud Platform (GCP)。
+Google Workspace 充当你的身份提供者 (IdP)，管理用户和组身份并提供单点登录 (SSO)
+能力。GCP 用于创建服务账号，NetBird 使用该服务账号通过 Admin SDK API 进行身份验证并访问 Google Workspace
+数据。该服务账号使用 OAuth 2.0 对 Workspace 信息进行安全、授权的访问。
+
+
+<Note>
+    如果你运行的是带有[商业许可证](https://netbird.io/pricing#on-prem)和嵌入式 IdP 的自托管部署，请改用本指南的[嵌入式 IdP 版本](/manage/team/idp-sync/embedded/google-workspace-sync)。
+</Note>
+
+## 开始使用 NetBird-Google Workspace 集成
+
+前往 **Integrations**（集成）并选择 **Identity Provider Sync**（身份提供者同步）选项卡。点击 `Google Workspace` 按钮。这将打开一个弹出窗口，其中包含一个直观的向导，引导你完成 NetBird 与 Google Workspace 之间的同步过程。
+
+![身份提供者同步选项卡上的 Google Workspace 卡片及其连接按钮](/docs-static/img/manage/team/idp-sync/google-workspace-sync/q1aq98X.png)
+
+## 先决条件
+
+NetBird-Google Workspace 集成过程包括：
+
+* 在 Google Cloud Platform 上创建项目。
+* 在该 GCP 项目中设置服务账号。
+* 为该服务账号创建密钥。
+* 在 Google Workspace 中创建一个新角色供服务账号使用。
+* 在 Google Workspace 中为该服务账号授予适当的角色。
+
+你需要一个具有足够权限的 Google Workspace 用户账户来创建和管理用户及组访问权限。具有这些权限的用户角色包括：
+
+* Super Admin（超级管理员）
+* Groups Admin（组管理员）
+* User Management Admin（用户管理管理员）
+
+要在 Google Workspace 中[检查你的用户权限](https://support.google.com/a/answer/7519580?hl=en)：
+
+* 登录你的 Google 管理控制台
+* 导航到 `Directory` > `Users`。
+* 选择你的用户账户并点击 `Admin roles and privileges` 查看分配的角色和权限。
+
+在继续集成之前，请确认你拥有其中一个必需的角色。
+
+如果你缺少所需权限，请联系你的 Workspace 管理员申请。
+
+由于 Google Cloud 会为新组织自动启用[默认安全强制措施](https://cloud.google.com/resource-manager/docs/secure-by-default-organizations)，你还需要一个具有足够权限的 GCP 用户账户来创建服务账号密钥。具有这些权限的用户角色包括：
+
+* Organization Administrator（组织管理员）
+* Organization Policy Administrator（组织策略管理员）
+
+要在 Google Cloud 中[检查你的组织级权限](https://cloud.google.com/resource-manager/docs/access-control-org)：
+
+* 登录 [Google Console](https://console.cloud.google.com)
+* 在顶部栏中点击下拉菜单。在列表中找到并选择你的组织。
+* 选择组织后，在左侧边栏前往 `IAM & Admin` > `IAM`。这将显示所有用户（主体）和在组织级别具有角色的服务账号的列表。
+* 查找具有 `Organization Administrator`、`Organization Policy Administrator` 或其他高级角色的用户。
+
+<Note>
+在继续集成之前，验证你的 GCP 权限是强制性的，因为在此过程中你可能需要临时禁用 `iam.disableServiceAccountKeyCreation` 约束。
+</Note>
+
+如果你缺少所需角色，请联系你组织的 IT 部门或设置 Google Cloud 账户的人员。
+
+## 创建 NetBird 项目
+
+获得必要权限后，在 GCP 中创建 NetBird 项目：
+
+* 登录 [Google Console](https://console.cloud.google.com)
+* 点击页面顶部的 Project 下拉菜单。
+* 在下拉菜单中点击 `New Project`。
+* 输入 `NetBird` 作为项目名称。
+* 确保在 `Organization` 字段中选择了正确的组织。
+* 点击 `CREATE`。
+
+要让 `NetBird` 进行身份验证并访问 Google Workspace，你必须启用 `Admin SDK API`。方法如下：
+
+* 确保你在正确的项目中。
+* 导航到 [https://console.cloud.google.com/apis/library/admin.googleapis.com](https://console.cloud.google.com/apis/library/admin.googleapis.com)
+* 点击 `Enable` 按钮。
+
+## 创建 NetBird 服务账号
+
+创建项目后，你可以设置 `NetBird` 服务账号。在 NetBird 上，点击 `Continue →` 进入服务账号步骤，然后按照以下说明操作：
+
+导航到 [https://console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials)，点击顶部菜单中的 `CREATE CREDENTIALS`，然后从下拉列表中选择 `Service account`。
+
+使用提供的值填写表单：
+* 服务账号名称填写 `NetBird`
+* 服务账号 ID 填写 `netbird`
+
+准备好后点击 `DONE`。
+
+## 获取服务账号电子邮件
+
+在 NetBird 上，点击 `Continue →`。你需要提供服务账号的电子邮件地址。你可以从 GCP 的 `Credentials` 页面复制它。
+
+## 创建新的服务账号密钥
+
+回到 NetBird，点击 `Continue →` 进入服务账号密钥步骤。
+
+在 GCP 的 `Credentials` 页面上，点击服务账号电子邮件以打开其详情。然后点击 `Keys` 选项卡，打开 `ADD KEY` 下拉菜单并选择 `Create new key`。在弹出的窗口中，选择 `JSON` 作为密钥类型。
+
+密钥将自动下载到你的本地设备。新密钥还会在 `KEYS` 选项卡中显示为 `active`。
+
+在创建服务账号密钥时，你可能会遇到以下错误：
+
+![组织策略阻止创建服务账号密钥时显示的 GCP 错误](/docs-static/img/manage/team/idp-sync/google-workspace-sync/mU2qAwe.png)
+
+如果是这样，请仅对 NetBird 项目解除该约束。在顶部菜单激活 Google Cloud Shell（shell 图标）并运行：
+
+```
+gcloud resource-manager org-policies disable-enforce iam.disableServiceAccountKeyCreation --project=PROJECT_ID
+```
+
+将 `PROJECT_ID` 替换为你为 NetBird 创建的项目的 ID。组织级策略保持原位，因此其他项目仍然无法创建密钥。然后重新创建密钥。
+
+现在，你可以将服务账号密钥上传到 NetBird。上传成功后，你会在 NetBird 界面中看到列出的密钥。
+
+![NetBird 上传服务账号 JSON 密钥的向导步骤，上传后列出密钥](/docs-static/img/manage/team/idp-sync/google-workspace-sync/g8omqCt.png)
+
+如果你解除了约束，现在请通过删除项目级覆盖来恢复它。你已创建的密钥仍能正常工作：
+
+```
+gcloud resource-manager org-policies delete iam.disableServiceAccountKeyCreation --project=PROJECT_ID
+```
+
+如果你的组织需要持久的例外，Google 建议对该项目使用[基于标签的豁免](https://docs.cloud.google.com/iam/docs/keys-create-delete)。
+
+## 在 Google Workspace 中创建新的管理员角色
+
+在 GCP 中创建服务账号并上传其密钥后，返回 NetBird 并点击 `Continue →`。接下来的步骤将在 Google Workspace 中为此服务账号创建角色。
+
+导航到 Google Workspace [管理控制台](https://admin.google.com/ac/home)。在左侧菜单选择 `Account`，点击 `Admin Roles`，然后点击 `Create new role`。
+
+使用 NetBird 中提供的值填写表单：
+* 名称：`User and Group Management ReadOnly`
+* 描述：`User and Group Management ReadOnly`
+
+完成后，点击 `CONTINUE`
+
+## 授予角色权限
+
+返回 NetBird 并点击 `Continue →`。下一个屏幕显示 Admin API 所需的权限。
+
+回到 Google Workspace，在搜索栏中输入 `admin api` 并为 Admin API 启用以下权限：
+* Users：`Read`
+* Groups：`Read`
+
+然后，点击 `CONTINUE`
+
+![Google Workspace 权限选择器，已勾选 Admin API 的 Users Read 和 Groups Read](/docs-static/img/manage/team/idp-sync/google-workspace-sync/nKLJX2H.png)
+
+查看 Admin API 权限以确认其正确，准备好后点击 `CREATE ROLE`。
+
+## 将 Admin API 权限分配给 Google Cloud 服务账号
+
+在 NetBird 中，点击 `Continue →`。为方便起见，你可以从此屏幕复制服务账号电子邮件，并用它在 Google Workspace 中授予其所需权限。
+
+然后，在 Google Workspace 中，点击 `Assign service accounts`，如下所示：
+
+![Google Workspace 中新角色页面上的分配服务账号链接](/docs-static/img/manage/team/idp-sync/google-workspace-sync/HHzmRAL.png)
+
+粘贴服务账号电子邮件地址并点击 `ADD` 按钮。
+
+验证电子邮件并点击 `ASSIGN ROLE`，将 `User and Group Management ReadOnly` 角色授予 `NetBird` 服务账号。
+
+## 输入客户 ID
+
+返回 NetBird 并点击 `Continue →`。下一个屏幕将提示你输入 Google Workspace 客户 ID。
+
+要获取客户 ID，请导航到[账户设置](https://admin.google.com/ac/accountsettings/profile?hl=en_US)并复制相应的 ID。
+
+![Google Workspace 账户设置资料页面上的客户 ID 字段](/docs-static/img/manage/team/idp-sync/google-workspace-sync/443kaDt.png)
+
+## 同步 Google Workspace 组和用户
+
+返回 NetBird。接下来的两个屏幕允许你选择要同步的 Google Workspace 组和用户。默认情况下，NetBird 会同步所有组和用户。如果你同意同步所有内容，请在两个屏幕上都点击 `Continue`。
+
+![NetBird 选择要同步的 Google Workspace 组的向导步骤](/docs-static/img/manage/team/idp-sync/google-workspace-sync/gAgKeL0.png)
+
+你也可以点击 `+ Add group (or user group) filter` 按需更改此设置。要完成集成过程，请点击 `Connect` 按钮。
+
+下一个屏幕确认集成成功：
+
+![显示集成已启用的 Google Workspace 卡片](/docs-static/img/manage/team/idp-sync/google-workspace-sync/EkPJqpJ.png)
+
+要验证集成是否正常工作，你还可以导航到 `Users`。在这里，你应该看到同步的 Google Workspace 用户列出的清单。
+
+![NetBird 用户表格列出从 Google Workspace 同步的用户](/docs-static/img/manage/team/idp-sync/google-workspace-sync/5AcaIqW.png)
+
+该列表应与你的 Google Workspace 管理控制台中的用户一致。

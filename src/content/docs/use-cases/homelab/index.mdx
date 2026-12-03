@@ -1,0 +1,55 @@
+---
+title: "家庭实验室使用案例"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 家庭实验室使用案例
+
+NetBird 帮助家庭实验室爱好者从任何地方安全访问家庭基础设施，并将多个家庭网络连接在一起。
+
+## 常见场景
+
+- **远程 NAS 访问**：从任何地方访问你的 Synology、QNAP 或 TrueNAS
+- **家庭自动化**：远程访问 Home Assistant、智能家居设备和 IoT 系统
+- **媒体服务器**：外出时串流 Plex、Jellyfin 或 Emby
+- **家庭网络共享**：将你的家庭网络与家人的网络互联
+- **自托管服务**：访问 Pi-hole、Nextcloud 及其他自托管应用
+
+## 入门指南
+
+如需连接整个家庭网络（访问未安装 NetBird 的设备），请参阅[远程访问概览](/use-cases/remote-access)。
+
+<Tiles
+    title="指南"
+    items={[
+        {
+            href: '/get-started/install/mikrotik',
+            name: 'MikroTik 路由器上的 NetBird',
+            description: '直接在你的 MikroTik 路由器上运行 NetBird，实现全网连接',
+        },
+        {
+            href: '/use-cases/remote-access/access-home-devices',
+            name: '访问家庭设备',
+            description: '设置 VPN 到站点的访问，从任何地方访问家庭网络设备',
+        },
+        {
+            href: '/use-cases/remote-access/site-to-site',
+            name: '连接家庭网络',
+            description: '使用站点到站点路由将多个家庭网络互联',
+        },
+    ]}
+/>
+
+## 推荐配置
+
+对于大多数家庭实验室爱好者，我们建议：
+
+1. **在你的设备上安装 NetBird** —— 笔记本、手机以及你直接访问的任何服务器
+2. **设置路由对等节点** —— 使用树莓派、带 Docker 的 NAS 或专用设备
+3. **配置网络访问** —— 使用网络（推荐）或路由（旧版）
+
+| 场景 | 推荐功能 |
+|----------|---------------------|
+| 从笔记本/手机访问家庭设备 | [网络](/manage/networks) |
+| 连接两个家庭网络 | [网络](/use-cases/remote-access/site-to-site) |
+| 在路由器上运行 NetBird | [MikroTik 指南](/get-started/install/mikrotik) |

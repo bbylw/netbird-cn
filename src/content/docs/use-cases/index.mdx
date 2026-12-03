@@ -1,0 +1,72 @@
+---
+title: "使用案例"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+sidebar:
+  group:
+    label: "使用场景"
+---
+
+export const description =
+  '找到适合你场景的 NetBird 指南：远程访问、站点到站点、云与 Kubernetes 部署、安全以及家庭实验室配置。'
+
+# 使用案例
+
+你已经知道自己想实现什么；这个页面帮你找到达成目标的指南。浏览你的场景，直接跳转即可。如果你刚接触 NetBird，请先从[快速开始](/get-started)入手。
+
+## 我想……
+
+### 连接远程网络与设备
+
+| 我想……                                            | 指南                                                                                             |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 了解我需要哪种远程访问场景                      | [远程访问概览](/use-cases/remote-access)                                                |
+| 连接两个网络（办公室、家庭或云）              | [使用网络实现站点到站点](/use-cases/remote-access/site-to-site)                               |
+| 让无客户端设备访问我的 NetBird 对等节点             | [站点到 VPN](/use-cases/remote-access/site-to-vpn)                                               |
+| 将云工作负载连接到本地服务                    | [云到本地](/use-cases/remote-access/cloud-to-on-premise)                               |
+| 从任何地方访问我的 NAS 和家庭设备                | [访问家庭设备](/use-cases/remote-access/access-home-devices)                               |
+| 访问运行在路由对等节点本身上的服务          | [访问路由对等节点上的服务](/use-cases/remote-access/reach-services-on-the-routing-peer) |
+| 让所有互联网流量经过一个对等节点              | [出口节点](/use-cases/remote-access/exit-nodes)                                                 |
+| 远程访问 Active Directory 和 Windows 文件共享 | [Active Directory 与 Windows 文件共享](/use-cases/remote-access/active-directory)               |
+| 在不安装 NetBird 的情况下授予第三方 RDP 访问权限 | [面向第三方的无客户端 RDP](/use-cases/remote-access/clientless-rdp)                       |
+
+### 在云中部署 NetBird
+
+| 我想……                                   | 指南                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| 使用 Terraform 在 AWS ECS 上部署 NetBird       | [AWS ECS 上的 NetBird](/use-cases/cloud/aws-ecs-terraform)                  |
+| 在无服务器平台上运行 NetBird            | [无服务器（FaaS）上的 NetBird](/use-cases/cloud/netbird-on-faas)          |
+| 构建跨多个云的 AI 基础设施             | [分布式多云 AI](/use-cases/cloud/distributed-multi-cloud-ai) |
+
+### 在 Kubernetes 中运行 NetBird
+
+| 我想……                                     | 指南                                                                                   |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| 开始使用 NetBird Kubernetes Operator | [入门指南](/use-cases/kubernetes)                                                |
+| 让我的对等节点访问集群中的服务            | [路由对等节点](/use-cases/kubernetes/routing-peer)                                      |
+| 为 Pod 赋予自己的对等节点身份             | [客户端 Sidecar](/use-cases/kubernetes/client-sidecar)                                  |
+| 使用 `kubectl` 管理远程集群                  | [API Server 代理](/use-cases/kubernetes/api-server-proxy)                              |
+| 通过 Gateway API CRD 暴露服务             | [Gateway API](/use-cases/kubernetes/gateway-api)                                        |
+| 端到端暴露单个 Kubernetes 服务             | [路由到 Kubernetes 服务](/use-cases/kubernetes/route-to-a-kubernetes-service)    |
+| 将路由对等节点部署到集群                  | [将路由对等节点部署到集群](/use-cases/kubernetes/routing-peers-and-kubernetes) |
+
+### 保护我的网络安全
+
+| 我想……                                            | 指南                                                                         |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 逐步实施零信任网络                              | [实施零信任](/use-cases/security/implement-zero-trust)              |
+| 在不开放入站端口的情况下发布内部服务        | [无入站端口的私有代理](/use-cases/security/private-no-inbound) |
+
+### 向公司设备推出 NetBird
+
+| 我想……                                                   | 指南                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------ |
+| 使用 MDM 在每台公司笔记本上安装并配置 NetBird | [使用 MDM 推出](/use-cases/deployment/mdm-rollout) |
+| 阻止用户更改受管设备上的 NetBird 设置            | [MDM 集成](/client/mdm-integration)             |
+
+### 在家中运行 NetBird
+
+家庭实验室爱好者可以参考专门的入门指南，涵盖 NAS 访问、家庭自动化、媒体服务器以及连接家庭网络：参见[家庭实验室指南](/use-cases/homelab)。如需直接在路由器上运行 NetBird，请参阅 [MikroTik](/get-started/install/mikrotik)、[OpenWrt](/get-started/install/openwrt)、[pfSense](/get-started/install/pfsense) 和 [OPNsense](/get-started/install/opnsense) 安装指南。
+
+## 在找功能文档吗？
+
+这些指南展示如何端到端完成某个场景。如需了解每项功能的工作原理及其配置选项，请参阅[管理 NetBird](/manage/networks)——例如[网络](/manage/networks)、[访问控制](/manage/access-control)和[反向代理](/manage/reverse-proxy)。

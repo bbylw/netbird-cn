@@ -1,0 +1,71 @@
+---
+title: "什么是 NetBird 智能体网络？"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+sidebar:
+  group:
+    label: "智能体网络"
+---
+
+export const description =
+  '智能体网络是 NetBird 面向 AI 智能体的控制层，是一个通往 LLM API 的无密钥网关，也是对内部资源基于身份的范围化访问，全部通过隧道完成，并带有按身份的策略、限制和审计。'
+
+# 什么是 NetBird 智能体网络？
+
+<Note>
+    智能体网络目前处于 Beta 阶段。它是开源的，可以自托管在你自己的基础设施上。
+</Note>
+
+随着 AI 在组织中普及，人类、智能体、工具和工作流都需要访问 LLM API 和内部系统。这类访问往往依赖共享的 API 密钥和宽泛的网络路径，从而造成凭证扩散、身份弱化、可见性差，以及对成本、使用量和每个智能体可访问范围的控制有限。这与许多地方仍在管理 SSH 密钥的方式如出一辙：共享、手工复制到机器上，人员离职后也从不撤销。
+
+智能体网络是 NetBird 面向 AI 智能体及运行它们的人员的访问控制层。它为每个智能体赋予关联到身份提供者（IdP）的真实身份，并管控其可访问的内容：可以调用的 LLM API 和 AI 网关，以及可以访问的内部资源。流量只通过加密的 NetBird 隧道流动，并受策略限定，没有可能泄露的 API 密钥或其他凭证。
+
+下方的 NetBird 控制中心概括了这一点：左侧的智能体只有在中间策略允许的情况下，才能访问右侧的内部数据库、服务器和 LLM API。
+
+<p>
+    <img src="/docs-static/img/agent-network/overview/agent-network-control-center-v2.png" alt="智能体网络" className="imagewrapper-big" />
+</p>
+
+## 两个用例
+
+智能体网络构建在 NetBird 的覆盖网络和反向代理能力之上，让任何 AI 智能体都能安全访问 LLM API 和私有资源。它既适用于 Claude Code 和 Codex 这类"人工参与"的工具，也适用于运行在虚拟机、Mac mini 或其他基础设施上的全自主工作负载。以下是两个天然适合智能体网络的具体用例。
+
+### 对 LLM API 的无密钥访问，实现成本控制与审计
+
+你的智能体通过单一端点访问 OpenAI、Anthropic 和 AI 网关，该端点只能通过端到端加密隧道访问。无需存储或共享 API 密钥或其他凭证。NetBird 在服务端持有提供商 API 密钥，因此密钥永远不会到达主调方，并且每个请求都关联到来自你的身份提供者（如 Okta、Microsoft Entra ID、Google 等）的真实身份。这使你能够对出站 LLM 流量应用按身份的策略、令牌和成本限制、模型护栏以及完整审计日志。
+
+<p>
+    <img src="/docs-static/img/agent-network/overview/agent-network-llm-policy.png" alt="智能体网络 LLM 策略" className="imagewrapper" />
+</p>
+
+### 对内部资源和本地模型的智能体访问
+
+同样，智能体可以安全访问数据库、API 和未暴露到互联网的内部服务等内部资源。这也涵盖由 Ollama、vLLM 或 GPU 集群提供的私有模型，让智能体通过同一条隧道安全访问，而无需公开暴露。
+
+NetBird 的覆盖网络可穿越防火墙，并跨数据中心和云环境工作，无需开放端口、配置安全组或更改网络拓扑。每个智能体使用自己的身份连接，访问策略精确定义它可以访问哪些资源，就像网络中的任何其他 NetBird 对等节点一样。
+
+<p>
+    <img src="/docs-static/img/agent-network/overview/agent-network-internal-resources-policy.png" alt="智能体网络 LLM 策略" className="imagewrapper" />
+</p>
+
+## NetBird 如何融入你的企业 IT 技术栈
+
+组织通常依赖集中式身份提供者，如 Okta、Microsoft Entra ID、Google 等。IT 团队通常也负责管理对内部资源的访问，同时控制成本。
+
+传统上，IT 通过网络来完成这项工作，使用 ZTNA 或 VPN 让员工访问数据库、Web 服务器、内部 API 和其他私有服务。
+
+AI 智能体应以同样的方式对待：作为访问网络的另一个实体。它们需要安全访问内部资源，而现代企业的资源现在除了传统基础设施外，还包括 LLM 和 API 端点。这使得智能体访问自然成为 IT 的职责。
+
+由于 NetBird 能与现有身份提供者无缝连接，IT 团队只需极少的更改即可将 NetBird 智能体网络集成到企业技术栈中。
+
+## 专注的仪表板视图
+
+某些账户打开后会直接进入智能体网络，并隐藏**网络**区域，以保持体验聚焦于智能体。**控制中心**、**对等节点**、**用户**和**组**仍位于侧边栏顶部，**账户**标题下的选项仍位于底部，具体取决于你的权限。这是专门为智能体网络开通的账户的默认设置。
+
+要显示网络区域，请打开**设置**并关闭**智能体网络专注视图**。你可以随时在同一设置中重新开启它。
+
+对于由 API 管理的账户，`agent_network_only` 要求启用 `dashboard_features.agent_network`。有关账户设置的架构，请参阅[账户 API 参考](/ipa/resources/accounts)。
+
+## 后续步骤
+
+- [快速入门](/agent-network/quickstart)。部署 NetBird 智能体网络并完成你的第一次路由式 LLM 调用。
+- [智能体网络的工作原理](/agent-network/how-it-works)。了解智能体网络的核心概念和架构。

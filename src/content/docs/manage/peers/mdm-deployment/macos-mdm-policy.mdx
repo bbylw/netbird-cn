@@ -1,0 +1,130 @@
+---
+title: "在 macOS 上强制实施 NetBird 设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "向 macOS 设备下发 NetBird MDM 策略：为 io.netbird.client 偏好设置域创建配置描述文件，包含 Jamf Pro、Kandji、Mosyle、Intune、Workspace ONE 和 JumpCloud 的步骤，以及如何确认它已到达。"
+
+# 在 macOS 上强制实施 NetBird 设置
+
+在 macOS 上，NetBird 客户端从 `/Library/Managed Preferences/io.netbird.client.plist` 读取其 MDM 策略。通常您不需要自己编写该文件：当您的 MDM 安装一个包含针对偏好设置域（bundle id）为 `io.netbird.client` 的受管偏好的配置描述文件时，macOS 会写入该文件。本页展示如何构建该描述文件、使用常见 MDM 下发它，并确认它已到达。
+
+每个键的作用，以及客户端如何应用和锁定策略，在[MDM 集成](/client/mdm-integration)页面上。如果您还没读过，请先阅读其[客户端如何应用策略](/client/mdm-integration#how-the-client-applies-a-policy)一节。
+
+示例使用[用户设备基线](/client/mdm-integration#the-user-device-baseline)：位于 `https://netbird.example.com:443` 的自托管服务器、只读设置，以及无额外配置。作为受管偏好设置，整个策略为：
+
+```xml
+<key>managementURL</key>
+<string>https://netbird.example.com:443</string>
+<key>disableUpdateSettings</key>
+<true/>
+<key>disableProfiles</key>
+<true/>
+```
+
+<Warning>
+**在未注册到 MDM 的 Mac 上，macOS 会在每次启动时清除 `/Library/Managed Preferences/`。** 手动写入该文件（使用 `defaults write` 或脚本）可用于快速测试，但下次重启后策略就消失了。除测试之外的任何场景，请使用 MDM 下发的配置描述文件。
+</Warning>
+
+## 模板
+
+下载与您的 MDM 匹配的模板：
+
+- <a href="/docs-static/files/netbird-macos.mobileconfig" download>netbird-macos.mobileconfig</a>：一个完整的配置描述文件。适用于 Kandji、Mosyle、Intune、Workspace ONE、JumpCloud 和 Apple Configurator。
+- <a href="/docs-static/files/io.netbird.client.plist" download>io.netbird.client.plist</a>：纯受管偏好设置字典，没有描述文件包装。适用于 Jamf Pro 的 Application & Custom Settings 载荷。
+- <a href="/docs-static/files/netbird-macos.sh" download>netbird-macos.sh</a>：直接写入策略文件的脚本，适用于未注册 MDM 的 JumpCloud 机群。
+
+每个模板都列出了所有键。删除您不想固定的键：只要键存在就会被固定，即使其值为 `false`。
+
+布尔值写为 `<true/>` 或 `<false/>`。`<integer>1</integer>` 和 `<integer>0</integer>` 也可用，但较旧的客户端会锁定整数布尔值而不应用它。
+
+## 构建配置描述文件
+
+1. 在文本编辑器中打开 `netbird-macos.mobileconfig`，或在描述文件编辑器（如 [iMazing Profile Editor](https://imazing.com/profile-editor) 或 [ProfileCreator](https://github.com/ProfileCreator/ProfileCreator)）中打开。
+2. 在 `mcx_preference_settings` 字典内，只保留您想固定的键及其值。对于用户设备基线，就是本页顶部显示的三个键。保持 `io.netbird.client` 作为偏好设置域。
+3. 将每个占位符 `PayloadUUID` 替换为新生成的 UUID（运行 `uuidgen`），使每次部署都有唯一标识符。
+
+通过 MDM 下发的描述文件由 MDM 签名，因此受管发布无需手动签名。如果您以其他方式分发描述文件，例如通过 Apple Configurator 或作为用户双击的文件，它将以未签名状态安装，较新的 macOS 版本会要求用户额外确认。要避免这种情况，请将描述文件签名为 CMS 消息：
+
+```bash
+security cms -S -N "<signing identity>" -i netbird-macos.mobileconfig -o signed.mobileconfig
+```
+
+使用目标 Mac 已信任的身份。配置描述文件**不**使用 `productsign` 签名（那是用于安装包的），也不使用 Apple Developer ID 证书签名。
+
+## 使用您的 MDM 下发
+
+- **Jamf Pro**：**计算机 → 配置描述文件 → 新建 → 应用与自定义设置 → 外部应用 → 上传文件（Plist 文件）**，偏好设置域为 `io.netbird.client`，并上传编辑好的 `io.netbird.client.plist`。Jamf 也可以通过 **计算机 → 配置描述文件 → 上传** 接收整个 `.mobileconfig`，但它可能会从未签名描述文件中丢弃它不识别的载荷键，因此如果使用该途径，请先签名描述文件。
+- **Kandji**：添加 **自定义描述文件** 库项目并上传 `.mobileconfig`。
+- **Mosyle**：**管理 → 管理描述文件 → 证书/自定义描述文件 → 添加新描述文件**，并上传 `.mobileconfig`。
+- **Microsoft Intune**：**设备 → 配置 → 创建描述文件 → macOS → 模板 → 自定义**，并上传 `.mobileconfig`。
+- **Workspace ONE** 和其他 MDM：将 `.mobileconfig` 作为自定义配置描述文件上传，并将其限定到目标设备组。
+- **Apple Configurator 2**，用于在没有 MDM 的情况下在连接的 Mac 上测试：将 `.mobileconfig` 拖到设备上并安装。
+
+### JumpCloud
+
+JumpCloud 可以通过两种方式下发策略。如果您的 Mac 已通过 JumpCloud 注册到 MDM，请使用第一种。
+
+#### MDM 自定义配置描述文件（已注册 MDM 的 Mac）
+
+1. 在 JumpCloud 管理控制台中，打开 **策略管理 → 策略 → +** 并选择 **Mac** 平台。
+2. 选择 **MDM 自定义配置描述文件** 策略模板。
+3. 在 **设置** 下，上传您编辑好的 `netbird-macos.mobileconfig`（请参阅[构建配置描述文件](#build-the-configuration-profile)）。
+4. 将策略绑定到目标设备组并保存。
+
+JumpCloud 通过 MDM 下发描述文件。在 JumpCloud 中移除策略会在下次同步时删除该文件，从而解除对客户端设置的固定。
+
+#### Shell 命令（未注册 MDM 的 Mac）
+
+对于由 JumpCloud 管理但未注册 MDM 的 Mac，使用 <a href="/docs-static/files/netbird-macos.sh" download>netbird-macos.sh</a>：
+
+1. 编辑脚本顶部的 `### POLICY VALUES ###` 块：设置您想固定的键，其余保持 `$NULL`。
+2. 在 JumpCloud 管理控制台中，转到 **设备管理 → 命令 → +**。将 **类型** 设为 **Mac, Shell**，**运行身份** 设为 **root**。
+3. 将编辑好的脚本粘贴到命令正文。
+4. 将命令绑定到目标设备组并运行。
+
+该脚本会写入 `/Library/Managed Preferences/io.netbird.client.plist`，所有者为 `root:wheel`，权限为 `600`，并重启 NetBird 守护进程使策略立即生效。在未注册 MDM 的 Mac 上，macOS 会在下次启动时删除该文件，因此每次重启后都要重新运行命令，或者将 Mac 注册到 MDM 并使用配置描述文件。
+
+<Note>
+**从配置描述文件来看，Mac 上的每个用户都可以读取策略文件。** macOS 将其写为 `root:wheel` 所有、权限 `644` 的二进制 plist，因此其中的 `preSharedKey` 或 `debugBundleUploadURL` 对任何能登录的人可见。上面的 shell 脚本以 `600` 权限写入，仅 root 可读。无论哪种方式，只有 root 可以更改它。客户端拒绝读取任何用户可写的策略文件，那样就完全不实施策略，因此切勿放宽该文件的权限。
+</Note>
+
+## 验证
+
+在目标 Mac 上，检查 macOS 是否写入了策略文件：
+
+```bash
+sudo defaults read "/Library/Managed Preferences/io.netbird.client"
+```
+
+输出应列出您描述文件中的键。然后检查客户端正在实施的内容：
+
+```bash
+netbird debug config
+```
+
+输出中的 `mDMManagedFields` 数组列出客户端读取的策略中的每个键。对于用户设备基线，它包含 `disableProfiles`、`disableUpdateSettings` 和 `managementURL`。位于 `/var/log/netbird/client.log` 的客户端日志在每次重新加载时都有一行 `MDM enrolled with N managed key(s): [...]`，并且在守护进程应用更改后一分钟内有一行 `MDM policy changed: added=[...]`。更多信息请参阅[验证强制实施](/client/mdm-integration#verifying-enforcement)。
+
+## 故障排除
+
+**策略文件不存在。**
+描述文件未安装，或它指向了错误的偏好设置域。在 Mac 上，打开 **系统设置 → 通用 → 设备管理**（macOS 11 和 12 上为 **系统偏好设置 → 描述文件**）并确认描述文件已列出，然后确认描述文件中的域正好是 `io.netbird.client`。
+
+**策略文件在重启后消失。**
+该 Mac 未注册到 MDM，因此 macOS 在启动时清除 `/Library/Managed Preferences/`。请注册它并以配置描述文件形式下发策略。
+
+**文件存在，但 `mDMManagedFields` 为空。**
+用 `ls -l "/Library/Managed Preferences/io.netbird.client.plist"` 检查文件权限。如果任何用户可写（最后三个权限字符中有 `w`），客户端会忽略整个策略，且默认日志不会提及。用 `sudo chown root:wheel` 和 `sudo chmod 600` 重置文件权限；客户端以 root 读取，`600` 可保证其中的机密私有。如果权限正常，请在客户端日志中查找 `MDM ignoring unknown plist key`：某个键名与[参考](/client/mdm-integration#policy-keys-reference)中的任何键都不匹配。
+
+**布尔键的行为与设置不符。**
+检查其值。客户端无法读取的布尔值，例如字符串 `maybe`，永远不会按预期应用。关闭某扇门的键，如 `blockInbound`，会被固定为其限制性值，并在客户端日志中出现类似 `MDM blockInbound has an unreadable value; enforcing the restrictive value true` 的警告。任何其他布尔值会被忽略，就像未设置该键一样，用户仍可更改该设置。请参阅[客户端无法使用的值](/client/mdm-integration#a-value-the-client-cannot-use)。在较旧的客户端上，还要检查布尔值是否为 `<true/>` 或 `<false/>`：那些客户端会锁定 `<integer>` 布尔值而不应用它。
+
+对于在各平台上表现相同的问题，请参阅 MDM 集成页面上的[故障排除](/client/mdm-integration#troubleshooting)。
+
+## 回顾
+
+- 客户端读取 `/Library/Managed Preferences/io.netbird.client.plist`，macOS 根据针对 `io.netbird.client` 的配置描述文件写入该文件。
+- 用户设备基线是三个键：`managementURL`、`disableUpdateSettings` 和 `disableProfiles`。
+- 将 `netbird-macos.mobileconfig` 上传到大多数 MDM（包括 JumpCloud）；Jamf Pro 的 Application & Custom Settings 接收纯 `io.netbird.client.plist`。
+- 用 `sudo defaults read` 确认，然后用 `netbird debug config` 确认。

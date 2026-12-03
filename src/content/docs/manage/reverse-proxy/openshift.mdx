@@ -1,0 +1,583 @@
+---
+title: "OpenShift 上的反向代理"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '使用无 root 的 UBI 镜像、Let\'s Encrypt 自动证书，以及 TCP LoadBalancer 或 TLS 透传 Route 在 Red Hat OpenShift 上运行 NetBird 反向代理以供公开访问。'
+
+# OpenShift 上的反向代理
+
+本指南在 OpenShift 上部署 NetBird 反向代理，使外部客户端能够通过 NetBird overlay 到达后端服务。代理通过 ACME 获取并续期自己的 TLS 证书，运行在默认的 `restricted-v2` 安全上下文约束下，无需自定义 SCC、特权模式、主机网络或提升的能力。
+
+它使用基于 Red Hat Universal Base Image (UBI) 9 构建的无 root 代理镜像，并为 Linux AMD64 和 ARM64 发布。该镜像以非 root 用户运行，并保持其可写目录为组可写，以便 OpenShift 分配任意 UID。[步骤 2](#step-2-deploy-the-proxy)中的清单固定了镜像标签；为获得可复现的部署，请固定版本或摘要，并在 [NetBird 发布页](https://github.com/netbirdio/netbird/releases)查看新版本。
+
+完成本指南后，命名空间中将包含：
+
+| 资源 | 名称 | 用途 |
+|----------|------|---------|
+| Secret | `netbird-proxy-config` | 代理令牌、集群域名和管理地址 |
+| PersistentVolumeClaim | `netbird-proxy-certs` | ACME 账户密钥和已签发的证书 |
+| Deployment | `netbird-proxy` | NetBird 反向代理，一个副本 |
+| Service | `netbird-proxy` | `ClusterIP`，或首选暴露方式下的 `LoadBalancer` |
+| Route | 每个服务主机名一个 | 仅用于 TLS 透传回退方案 |
+| Deployment 和 Service | `nginx-server` | 可选测试后端 |
+
+## 工作原理
+
+代理是一个普通的 NetBird 反向代理实例：它通过 gRPC 向你的管理服务注册，接收其集群域名的服务映射，为每个服务主机名向 Let's Encrypt 请求证书，终止 TLS，并通过 NetBird overlay 将流量转发到到达后端服务的路由对等节点。
+
+```mermaid
+flowchart LR
+    internet[Internet] -->|TCP 443| entry[Public TCP entrypoint]
+    entry -->|TLS intact| proxy[NetBird reverse proxy]
+    proxy ==>|NetBird overlay| peer[Routing peer]
+    peer -->|HTTP| app[Backend Service]
+    proxy -.->|gRPC: token, service mappings| mgmt[NetBird management]
+    proxy -.->|ACME| le[Let's Encrypt]
+```
+
+只有代理可从互联网访问。后端服务保持 `ClusterIP`，仅通过路由对等节点到达。
+
+公共 TCP 入口必须将 TCP 443 转发到代理**而不终止 TLS**，这样代理才能响应 Let's Encrypt 的 `tls-alpn-01` 验证并自行提供已签发的证书。OpenShift 提供两种方式。开始前请确定哪种适用于你的集群，因为它决定了你的 DNS 记录和后续工作：
+
+| | [TCP LoadBalancer](#preferred-exposure-a-tcp-load-balancer)（首选） | [TLS 透传 Route](#fallback-without-a-load-balancer-tls-passthrough-routes)（回退） |
+|---|---|---|
+| 要求 | 能分配可公开访问地址的 LoadBalancer 提供商 | 公共 OpenShift ingress 路由器 |
+| DNS | 服务主机名的通配符 `CNAME` | 服务主机名的通配符 `CNAME` |
+| 每个新服务的工作量 | 无 | 为该服务主机名创建一个 Route |
+| 自定义域名 | 仅需 DNS 记录 | DNS 记录，且每个主机名一个 Route |
+
+## 前置条件
+
+开始之前，请确保你具备：
+
+- 一个 OpenShift 登录身份，有权在目标命名空间中创建 Deployment、Service、Secret、PersistentVolumeClaim，若使用 Route 回退方案，还需创建 Route。无需额外 SCC。
+- 一个能配置 1 GiB PVC 的默认 StorageClass。
+- 来自 NetBird 管理服务的**代理访问令牌**。它不是客户端安装密钥，也不是个人访问令牌：
+  - **NetBird 云版** - 在控制台的 **网络** > **反向代理** > **集群** > **设置自托管集群** 下创建账户级令牌，或通过 API 创建。请参阅[自带代理](/manage/reverse-proxy/bring-your-own-proxy)。管理地址为 `https://api.netbird.io`。
+  - **自托管** - 使用 `netbird-server admin token create`（合并容器）或 `netbird-mgmt admin token create`（多容器）创建管理范围令牌。请参阅[启用反向代理](/selfhosted/migration/enable-reverse-proxy)。管理地址是你管理服务器的公开 URL。由于此代理运行于管理主机的 Docker 网络之外，管理服务器的 Traefik 还必须路由 `ProxyService` gRPC 路径并禁用其空闲超时。请先遵循[为跨主机代理准备管理服务](/selfhosted/maintenance/scaling/multiple-proxy-instances#prepare-the-management-server-for-cross-host-proxies)。此 [Traefik 要求](/manage/reverse-proxy#traefik-requirement)适用于管理服务，而不是此处部署的代理。
+- 你控制的公共 DNS 名称，以及从互联网到代理的 TCP 443 入站连接。
+- 集群到 NetBird 管理服务、配置的信令服务和中继服务、Let's Encrypt 以及 `pkgs.netbird.io` 的出站访问——代理启动时会从后者下载其地理位置数据库。
+- 一个能到达后端服务的 NetBird 路由对等节点。[步骤 4](#step-4-connect-a-backend)使用[OpenShift 安装指南](/get-started/install/openshift)中的无 root UBI 客户端，部署在同一集群中。
+
+<Note>
+    如果命名空间有 default-deny NetworkPolicy，请允许从代理 Pod 到 DNS、管理服务、信令服务、中继服务、Let's Encrypt 和 `pkgs.netbird.io` 的 TCP 443 出站流量。还要允许到代理 Pod 的 TCP 8443 入站流量：使用 Route 回退方案时来自 OpenShift 路由器（带有标签 `policy-group.network.openshift.io/ingress: ""` 的命名空间），首选暴露方案时来自负载均衡器的源地址。如果你的策略限制主机网络流量，请允许 kubelet 到达 TCP 8080 以进行健康探针。
+</Note>
+
+本指南使用三个值。请将示例替换为你的值：
+
+| 变量 | 示例 | 用途 |
+|----------|---------|---------|
+| `NB_PROXY_DOMAIN` | `proxy.example.com` | **集群域名**。代理在此域名下注册，服务作为其子域名创建。它也是代理 `NB_PROXY_DOMAIN` 环境变量的值。 |
+| `NB_PROXY_MANAGEMENT_ADDRESS` | `https://netbird.example.com:443` | 签发你令牌的管理服务器，云版为 `https://api.netbird.io`。它也是代理 `NB_PROXY_MANAGEMENT_ADDRESS` 环境变量的值。 |
+| `SERVICE_HOSTNAME` | `nginx.proxy.example.com` | 用户访问的**服务主机名**。仅为 shell 变量；代理从管理服务获知服务主机名。这里是集群域名的子域名；已验证的[自定义域名](/manage/reverse-proxy/custom-domains)同样有效。 |
+
+为本指南的命令导出这些变量，然后创建命名空间：
+
+```bash
+export NB_PROXY_DOMAIN=proxy.example.com
+export NB_PROXY_MANAGEMENT_ADDRESS=https://netbird.example.com:443
+export SERVICE_HOSTNAME=nginx.proxy.example.com
+export NAMESPACE=netbird-proxy
+
+oc create namespace "$NAMESPACE" --dry-run=client -o yaml | oc apply -f -
+```
+
+## 步骤 1：创建配置 Secret
+
+Deployment 从名为 `netbird-proxy-config` 的 Secret 读取其令牌、集群域名和管理地址。用你的代理访问令牌创建它：
+
+```bash
+export NB_PROXY_TOKEN=nbx_replace_with_your_proxy_token
+
+oc create secret generic netbird-proxy-config -n "$NAMESPACE" \
+  --from-literal=proxy-token="$NB_PROXY_TOKEN" \
+  --from-literal=proxy-domain="$NB_PROXY_DOMAIN" \
+  --from-literal=management-address="$NB_PROXY_MANAGEMENT_ADDRESS" \
+  --dry-run=client -o yaml | oc apply -f -
+```
+
+可以安全地重新运行该命令来更改值。代理仅在重启后才获取更改：`oc rollout restart deployment/netbird-proxy -n "$NAMESPACE"`。
+
+## 步骤 2：部署代理
+
+自签发的 ACME 证书及其账户密钥存放在单个可写卷上。因此 Deployment 以 `Recreate` 策略运行一个副本，对证书缓存使用文件锁，并在 `/certs` 挂载 PersistentVolumeClaim，以便 ACME 账户和已签发证书在 Pod 替换后仍然存在。
+
+将以下内容保存为 `netbird-proxy.yaml`。它无需修改；所有与环境相关的值都来自 Secret，命名空间来自 `oc apply` 命令。
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbird-proxy-certs
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbird-proxy
+  labels:
+    app.kubernetes.io/name: netbird-proxy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: netbird-proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: netbird-proxy
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: proxy
+          image: ghcr.io/netbirdio/reverse-proxy:0.80.0-ubi
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NB_PROXY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: netbird-proxy-config
+                  key: proxy-token
+            - name: NB_PROXY_DOMAIN
+              valueFrom:
+                secretKeyRef:
+                  name: netbird-proxy-config
+                  key: proxy-domain
+            - name: NB_PROXY_MANAGEMENT_ADDRESS
+              valueFrom:
+                secretKeyRef:
+                  name: netbird-proxy-config
+                  key: management-address
+            - name: NB_PROXY_ADDRESS
+              value: :8443
+            - name: NB_PROXY_HEALTH_ADDRESS
+              value: :8080
+            - name: NB_PROXY_ACME_CERTIFICATES
+              value: "true"
+            - name: NB_PROXY_ACME_CHALLENGE_TYPE
+              value: tls-alpn-01
+            - name: NB_PROXY_CERTIFICATE_DIRECTORY
+              value: /certs
+            - name: NB_PROXY_CERT_LOCK_METHOD
+              value: flock
+            - name: NB_PROXY_SUPPORTS_CUSTOM_PORTS
+              value: "false"
+          ports:
+            - name: https
+              containerPort: 8443
+            - name: health
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            httpGet:
+              path: /healthz/startup
+              port: health
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz/live
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          volumeMounts:
+            - name: certificates
+              mountPath: /certs
+      volumes:
+        - name: certificates
+          persistentVolumeClaim:
+            claimName: netbird-proxy-certs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbird-proxy
+  labels:
+    app.kubernetes.io/name: netbird-proxy
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: netbird-proxy
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+```
+
+应用它并等待 rollout 完成：
+
+```bash
+oc apply -n "$NAMESPACE" -f netbird-proxy.yaml
+oc rollout status deployment/netbird-proxy -n "$NAMESPACE" --timeout=5m
+```
+
+该 Service 故意设为 `ClusterIP`。[步骤 3](#step-3-expose-the-proxy)要么将其切换为 `LoadBalancer`，要么保持内部并在其前面放置 Route。
+
+<Note>
+    在 OpenShift 上，请不要设置 `runAsUser`、`runAsGroup` 和 `fsGroup`。`restricted-v2` 准入控制会为你应用命名空间允许的身份和卷组，镜像的构建方式使其能在该任意 UID 下工作。
+</Note>
+
+**检查点。** 启动探针仅在代理连接到管理服务并完成初始映射同步后才通过，因此 rollout 完成即确认令牌和管理地址正确。检查 PVC 和日志：
+
+```bash
+oc get pvc netbird-proxy-certs -n "$NAMESPACE"
+oc logs deployment/netbird-proxy -n "$NAMESPACE" --tail=50
+```
+
+PVC 为 `Bound`，日志包含 `Initial mapping sync complete`，集群在控制台的 **网络** > **反向代理** > **集群** 下显示并带有 **在线** 徽章。如果 rollout 超时，请参阅[故障排除](#troubleshooting)。
+
+### 配置说明
+
+| 设置 | 原因 |
+|---------|-----|
+| `replicas: 1` 和 `strategy: Recreate` | 一个进程拥有 PVC 上的证书缓存。滚动更新会短暂让两个写入者同时使用同一卷。请参阅[运行多个副本](#running-more-than-one-replica)。 |
+| `NB_PROXY_CERT_LOCK_METHOD=flock` | 在 PVC 上使用文件锁。`auto` 默认值可能选择 Kubernetes 租约后端，那需要一个具有租约 RBAC 的服务账户。此 Deployment 不挂载服务账户令牌。 |
+| `NB_PROXY_ADDRESS=:8443` | 代理监听非特权端口。Service 将 443 端口映射到它。 |
+| `NB_PROXY_HEALTH_ADDRESS=:8080` | 将健康端点绑定到所有接口，以便 kubelet 访问启动、就绪和存活探针。同一端点还提供 [Prometheus 指标](/selfhosted/observability/proxy)。 |
+| `NB_PROXY_ACME_CERTIFICATES=true` 和 `NB_PROXY_ACME_CHALLENGE_TYPE=tls-alpn-01` | 代理通过 443 端口自行签发和续期证书。不需要 80 端口。`tls-alpn-01` 为单个主机名签发证书，而非通配符。请参阅[TLS-ALPN-01 要求](/manage/reverse-proxy#tls-alpn-01-requirements)，如需 `http-01` 请参阅[使用 http-01 替代 tls-alpn-01](#using-http-01-instead-of-tls-alpn-01)。 |
+| PVC 上的 `NB_PROXY_CERTIFICATE_DIRECTORY=/certs` | 在 Pod 替换后保留 ACME 账户密钥和证书。请保留 PVC；删除它会强制重新签发，并计入 Let's Encrypt 速率限制。 |
+| `NB_PROXY_SUPPORTS_CUSTOM_PORTS=false` | Service 和 Route 都不暴露任意 TCP 或 UDP 端口，因此集群不宣告 **自定义端口** 能力。 |
+| `automountServiceAccountToken: false` 和 `capabilities: drop: [ALL]` | 代理不需要 Kubernetes API 访问权限，也不需要任何 Linux 能力。 |
+
+有关变量的完整列表，请参阅[环境变量参考](/selfhosted/migration/enable-reverse-proxy#environment-variable-reference)。
+
+## 步骤 3：暴露代理
+
+选择你在[工作原理](#how-it-works)中选定的选项。两种情况下，公共 TCP 443 都必须到达代理的 8443 端口，以完成初始证书签发和每次续期。
+
+### 首选暴露方式：TCP LoadBalancer
+
+如果你的集群有 LoadBalancer 提供商，请更改 Service 类型。此模式不需要 Route：
+
+```bash
+oc patch service netbird-proxy -n "$NAMESPACE" -p '{"spec":{"type":"LoadBalancer"}}'
+oc get service netbird-proxy -n "$NAMESPACE"
+```
+
+正常工作的提供商会在 `EXTERNAL-IP` 列分配一个外部可达地址，并将 TCP 443 作为普通 TCP 转发到代理。云网络负载均衡器或带公共路由的 MetalLB 都符合要求。仅 MetalLB 本身并不能让私有地址从互联网可达。
+
+用 `A`/`AAAA` 记录（针对 IP）或 `CNAME`（针对负载均衡器主机名）将集群域名指向分配的地址。然后用通配符 `CNAME` 将服务主机名指向集群域名：
+
+| 记录类型 | 名称 | 值 |
+|-------------|------|-------|
+| `A` 或 `CNAME` | `proxy.example.com` | 负载均衡器的 IP 或主机名 |
+| `CNAME` | `*.proxy.example.com` | `proxy.example.com` |
+
+只有在 IPv6 路径端到端可用时才发布 `AAAA` 记录。NetBird 代理根据 TLS 握手中的主机名路由，并自行处理每个配置的服务主机名，因此新服务无需进一步的 OpenShift 更改。
+
+**检查点。** `EXTERNAL-IP` 显示一个地址而不是 `<pending>`，并且 `dig "$SERVICE_HOSTNAME"` 解析到该地址。
+
+### 无 LoadBalancer 时的回退方案：TLS 透传 Route
+
+如果集群没有 LoadBalancer 提供商，请改用现有的公共 OpenShift ingress 路由器。保持 `netbird-proxy` Service 为 `ClusterIP`。如果你已将其切换为 `LoadBalancer` 且 `EXTERNAL-IP` 一直是 `<pending>`，请切换回来：
+
+```bash
+oc patch service netbird-proxy -n "$NAMESPACE" -p '{"spec":{"type":"ClusterIP"}}'
+```
+
+OpenShift 路由器通过将 Route 的主机名与 TLS 握手中的 SNI 匹配来选择后端，而不是按 Service 名称。**因此，NetBird 知道的每个服务主机名都需要自己的 TLS 透传 Route，指向代理 Service。** 是每个主机名一个 Route，而不是每个主机名一个 Kubernetes Service。
+
+```mermaid
+flowchart LR
+    internet[Internet] -->|TCP 443| router[OpenShift router]
+    router -->|SNI match, TLS passthrough| svc[proxy Service]
+    svc -->|TCP 8443| proxy[NetBird reverse proxy]
+    proxy ==>|NetBird overlay| peer[Routing peer]
+    peer -->|HTTP| app[Backend Service]
+```
+
+为示例服务主机名创建 Route：
+
+```bash
+oc create route passthrough nginx-proxy -n "$NAMESPACE" \
+  --hostname="$SERVICE_HOSTNAME" \
+  --service=netbird-proxy \
+  --port=https
+```
+
+等效的清单（用 `oc apply -n "$NAMESPACE" -f` 应用）：
+
+```yaml
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: nginx-proxy
+spec:
+  host: nginx.proxy.example.com
+  to:
+    kind: Service
+    name: netbird-proxy
+  port:
+    targetPort: https
+  tls:
+    termination: passthrough
+```
+
+然后配置 DNS。集群域名指向公共 OpenShift ingress 端点，服务主机名指向集群域名：
+
+| 记录类型 | 名称 | 值 |
+|-------------|------|-------|
+| `CNAME` | `proxy.example.com` | 路由器的公共端点，例如 `router-default.apps.<cluster>.example.com` |
+| `CNAME` | `*.proxy.example.com` | `proxy.example.com` |
+
+DNS 让连接到达路由器。Route 的主机名匹配让连接从路由器到达 NetBird 代理。`CNAME` 不会改变 TLS 握手发送的主机名，因此 Route 必须与服务主机名完全匹配。针对裸集群域名或父域名的 Route 不匹配 `nginx.proxy.example.com`。
+
+<Warning>
+    只使用 `passthrough` 终止方式。使用 `edge` 或 `reencrypt` 时，路由器会终止 TLS，客户端收到集群的通配符证书，`tls-alpn-01` 验证永远无法完成。
+</Warning>
+
+**检查点。** 路由器已接纳该 Route：
+
+```bash
+oc get route nginx-proxy -n "$NAMESPACE" \
+  -o jsonpath='{range .status.ingress[*].conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
+```
+
+输出显示 `Admitted=True`，且 `dig "$SERVICE_HOSTNAME"` 解析到路由器的公共端点。
+
+#### 添加更多服务
+
+你之后在 NetBird 中添加的每个服务（包括自定义域名上的服务）都需要自己的 Route，才能签发证书。用唯一名称创建，保持 `--service=netbird-proxy --port=https`：
+
+```bash
+oc create route passthrough app-proxy -n "$NAMESPACE" \
+  --hostname=app.proxy.example.com \
+  --service=netbird-proxy \
+  --port=https
+```
+
+如果主机名对应的 Route 已存在，请更新它而不要创建重复的。
+
+## 步骤 4：连接后端
+
+后端用于验证端到端连通性。它应只能通过代理和 NetBird overlay 到达，永远不能从互联网直接访问。
+
+### 部署测试后端
+
+部署一个监听 8080 端口的非特权 nginx，前面是一个名为 `nginx-server` 的 `ClusterIP` Service，将 HTTP 80 端口映射到容器的 8080 端口。将其保存为 `nginx-server.yaml` 并用 `oc apply -n "$NAMESPACE" -f nginx-server.yaml` 应用。保持此 Service 为内部；公共入口针对的是 NetBird 代理，而不是 nginx。
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx-server
+  template:
+    metadata:
+      labels:
+        app: nginx-server
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:stable-alpine
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-server
+spec:
+  type: ClusterIP
+  selector:
+    app: nginx-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+```
+
+### 将后端添加到 NetBird
+
+代理通过路由对等节点到达后端，因此后端必须首先作为网络资源存在：
+
+1. **在集群中部署路由对等节点。** 按照 [OpenShift 安装](/get-started/install/openshift)运行无 root UBI 客户端，最好使用[持久对等节点身份](/get-started/install/openshift#persistent-peer-identity)，以便路由对等节点分配在重启后仍然保留。
+2. **创建网络和一个域名资源**，地址为 `nginx-server.netbird-proxy.svc.cluster.local`（如果你更改了 `NAMESPACE`，请替换 `netbird-proxy`），并将 UBI 客户端指定为其路由对等节点。集群中的任何 Pod 都能解析并到达此 Service。请参阅[网络](/manage/networks)。
+3. **添加访问策略**，允许代理的内置对等节点到达该资源。代理在收到首个服务映射时以对等节点身份加入你的 NetBird 网络。请参阅[访问控制](/manage/access-control/manage-network-access)。
+4. 在 **网络** > **反向代理** > **服务** > **添加服务** 下**创建反向代理服务**。完整对话框请参阅[反向代理快速入门](/manage/reverse-proxy#quick-start)。
+
+   | 字段 | 值 |
+   |-------|-------|
+   | 子域名 | `nginx` |
+   | 基础域名 | 你的集群域名 `proxy.example.com` |
+   | 模式 | **HTTP** |
+   | 目标 | `nginx-server` **域名**资源 |
+   | 协议 | **HTTP** |
+   | 端口 | `80` |
+   | 认证 | 按需。请参阅[认证](/manage/reverse-proxy/authentication)。 |
+
+只有当管理服务向代理发送服务映射时，代理才会为该服务主机名请求证书，因此最后这一步才是触发签发的步骤。仅 DNS 记录或 Route 本身不会注册服务。
+
+**检查点。** **网络** > **反向代理** > **服务** 下的服务从 `certificate_pending` 变为 `active`，代理日志包含 `certificate for domain "nginx.proxy.example.com" ready`。
+
+<Note>
+    在首个证书就绪之前，对于通过路由器或负载均衡器到达的连接，代理会记录 `TLS handshake error ... acme/autocert: missing certificate`，并可能在签发完成期间记录一次 `orderNotReady` 错误。这些警告是预期的，证书签发后会停止。如果它们持续超过几分钟，请参阅[故障排除](#troubleshooting)。
+</Note>
+
+## 步骤 5：端到端验证
+
+从集群外部，在不禁用证书验证的情况下检查 HTTPS：
+
+```bash
+curl --head --show-error --connect-timeout 10 "https://$SERVICE_HOSTNAME/"
+```
+
+HTTPS 必须为服务主机名提供受信任的证书。如果你在服务上启用了认证，出现认证重定向或拒绝是预期的；在浏览器中完成认证后，nginx 欢迎页面可确认后端通过 overlay 可达。
+
+可选：确认 Pod 是以 OpenShift 分配的 UID 在 `restricted-v2` 下接纳的：
+
+```bash
+oc get pods -n "$NAMESPACE" -l app.kubernetes.io/name=netbird-proxy \
+  -o 'custom-columns=NAME:.metadata.name,SCC:.metadata.annotations.openshift\.io/scc,UID:.spec.containers[0].securityContext.runAsUser'
+```
+
+## 运维代理
+
+### 升级
+
+更改 `netbird-proxy.yaml` 中的镜像标签并重新应用。由于 Deployment 使用 `Recreate`，旧 Pod 会在新 Pod 启动前停止，因此此集群上的每个服务都会出现短暂中断。PVC 保留已签发的证书，因此新 Pod 不会请求新证书。
+
+### 运行多个副本
+
+此配置运行单个副本，因为证书缓存位于 `ReadWriteOnce` 卷上。请勿原样提高 `replicas`。要实现高可用，请使用相同的集群域名运行额外实例，每个实例有自己的证书卷，或按[使用 cert-manager 替代 ACME](#using-cert-manager-instead-of-acme)中所述切换到共享通配符证书。权衡利弊请参阅[运行多个代理实例](/selfhosted/maintenance/scaling/multiple-proxy-instances#tls-certificate-management)。
+
+### 使用 cert-manager 替代 ACME
+
+如果 cert-manager 已在你的集群中签发证书，你可以将其 TLS Secret 以只读卷挂载到 `/certs`，设置 `NB_PROXY_ACME_CERTIFICATES=false`，并去掉 PVC 和锁设置。证书必须覆盖集群域名和 `*.{cluster domain}`，代理才能服务每个服务主机名。请为 Deployment 选择一种证书管理模式，而不是两者组合。请参阅[TLS 证书配置](/manage/reverse-proxy#tls-certificate-configuration)。
+
+### 使用 http-01 替代 tls-alpn-01
+
+本指南使用 `tls-alpn-01`，因为它只需要 TCP 443。只有当你 ACME CA 或网络策略要求时才切换到 `http-01`。
+
+使用 `http-01` 时，Let's Encrypt 通过连接到每个服务主机的**公共 80 端口**来验证它。代理在由 `NB_PROXY_ACME_ADDRESS` 设置的独立普通 HTTP 监听器上应答。UBI 镜像将其设置为 `:8081`，因为 `restricted-v2` 下的非 root 容器无法绑定 1024 以下的端口。**公共 80 端口必须到达容器端口 8081。** 如果像本指南其余部分那样只暴露 TCP 443，每次验证都会失败，服务停留在 `certificate_pending`。
+
+1. 在 Deployment 中，更改验证类型、显式设置验证地址并暴露端口：
+
+   ```yaml
+   env:
+     - name: NB_PROXY_ACME_CHALLENGE_TYPE
+       value: http-01
+     - name: NB_PROXY_ACME_ADDRESS
+       value: :8081
+   ports:
+     - name: acme-http
+       containerPort: 8081
+   ```
+
+2. 在 `netbird-proxy` Service 中，在现有 `https` 端口旁添加 80 端口：
+
+   ```yaml
+   ports:
+     - name: https
+       port: 443
+       targetPort: https
+     - name: http
+       port: 80
+       targetPort: acme-http
+   ```
+
+3. 重新应用清单，并确认负载均衡器从互联网转发 TCP 80 和 TCP 443。
+
+验证监听器只应答 ACME 请求，并将所有其他 HTTP 请求重定向到 HTTPS，因此开放 80 端口不会通过普通 HTTP 暴露服务。
+
+<Warning>
+    `http-01` 需要 [TCP LoadBalancer](#preferred-exposure-a-tcp-load-balancer) 暴露方式。它不适用于 TLS 透传 Route 回退方案：透传 Route 只承载 443 端口上的 TLS 流量，路由器不会将该主机名的 80 端口上的普通 HTTP 转发到代理。使用 Route 时请采用 `tls-alpn-01`。
+</Warning>
+
+### 移除部署
+
+请先在控制台中删除使用此集群的 NetBird 服务，然后移除 OpenShift 资源：
+
+```bash
+oc delete namespace "$NAMESPACE"
+```
+
+这也会删除证书 PVC。如果你计划很快用相同的主机名重新部署，请改为删除 Deployment、Service 和 Route，并保留 PVC，以避免重新签发证书。
+
+## 故障排除
+
+各行按事情发生的顺序排列：Pod 启动、管理连接、公开暴露、证书签发和后端流量。
+
+| 症状 | 检查内容 |
+|---------|---------------|
+| Pod 在 `/certs` 或 `/var/lib/netbird` 下因权限错误而失败 | 确认 Pod 在 `restricted-v2` 下运行且没有固定的 `runAsUser` 或 `fsGroup`，PVC 为 `Bound` 且以读写方式挂载在 `/certs`，并且 StorageClass 支持 Pod 卷权限。不要添加特权 init 容器或放宽 SCC 来绕过此问题。 |
+| 代理日志在启动后立即显示 `Unauthenticated` | 令牌错误或已撤销，或者令牌来自与 Secret 中 `management-address` 不同的管理服务。更新 Secret 并重启 Deployment。 |
+| rollout 超时；管理 gRPC 日志显示 HTML `404`/`502` 响应 | 管理服务的反向代理未路由 `ProxyService` gRPC 路径。请参阅[为跨主机代理准备管理服务](/selfhosted/maintenance/scaling/multiple-proxy-instances#prepare-the-management-server-for-cross-host-proxies)。 |
+| 日志大约每分钟重复一次 `management connection failed ... PROTOCOL_ERROR`，随后出现 `Initial mapping sync complete` | rollout 成功，但管理服务的反向代理或负载均衡器在空闲超时后切断了长寿命 HTTP/2 流。请禁用或提高 `ProxyService` gRPC 路径的该超时。请参阅[为跨主机代理准备管理服务](/selfhosted/maintenance/scaling/multiple-proxy-instances#prepare-the-management-server-for-cross-host-proxies)。 |
+| rollout 超时且没有管理错误 | 检查从命名空间到管理服务、信令服务和中继服务的出站流量，包括任何 NetworkPolicy 或出口防火墙。 |
+| LoadBalancer Service 的 `EXTERNAL-IP` 一直是 `<pending>` | 集群没有可用的 LoadBalancer 提供商。改用 [Route 回退方案](#fallback-without-a-load-balancer-tls-passthrough-routes)，并先将 Service 切换回 `ClusterIP`。 |
+| 服务主机名返回的是集群的通配符证书 | 流量到达了路由器但未到达代理。检查 Route 的确切 `host`、其接纳状态、目标 Service 和端口，以及终止方式是否为 `passthrough`。 |
+| 服务停留在 `certificate_pending`，或 ACME 报告 `no viable challenge type found` | 验证失败；该错误并不仅表示不支持验证类型。检查公共 `A`/`AAAA`/`CNAME` 记录、到代理的端到端 TCP 443，以及对于 Route 回退方案，是否存在针对该确切主机名的 Route。还要确认该主机名位于集群域名下或附加到该集群的已验证[自定义域名](/manage/reverse-proxy/custom-domains)下，并且任何 [CAA 记录](/manage/reverse-proxy/custom-domains#check-your-caa-records)都允许 `letsencrypt.org`。 |
+| 使用 `http-01` 时，服务停留在 `certificate_pending` | Let's Encrypt 无法到达公共 80 端口。检查 Service 是否将 80 端口映射到容器端口 8081，负载均衡器是否转发 TCP 80，以及你是否未使用 Route 回退方案。如果日志显示 `ACME HTTP-01 challenge server failed` 并带有权限错误，说明 `NB_PROXY_ACME_ADDRESS` 是低于 1024 的端口；请将其设置为 `:8081`。请参阅[使用 http-01 替代 tls-alpn-01](#using-http-01-instead-of-tls-alpn-01)。 |
+| 无法写入证书或获取锁 | 检查 PVC 是否已绑定并以读写方式挂载在 `/certs`，且 `NB_PROXY_CERT_LOCK_METHOD` 为 `flock`。 |
+| HTTPS 正常但 nginx 不可达，或服务停留在 `tunnel_not_created` | 检查路由对等节点是否已连接、访问策略是否覆盖代理的内置对等节点、资源地址是否可从路由对等节点解析，以及目标是否使用 80 端口上的 HTTP。请参阅[反向代理故障排除](/manage/reverse-proxy/troubleshooting)。 |
+
+在修复 DNS 或公共路由之前，请勿反复删除证书 PVC 或重启代理来重试签发。每次尝试都会计入 Let's Encrypt 速率限制。
+
+## 相关页面
+
+- [OpenShift 安装](/get-started/install/openshift) - 在 OpenShift 上运行无 root UBI NetBird 客户端，包括作为路由对等节点
+- [自带代理](/manage/reverse-proxy/bring-your-own-proxy) - NetBird 云版上的账户级代理令牌和集群
+- [启用反向代理](/selfhosted/migration/enable-reverse-proxy) - 管理范围代理令牌和完整的环境变量参考
+- [运行多个代理实例](/selfhosted/maintenance/scaling/multiple-proxy-instances) - 远程代理的管理服务准备和 HA 模式
+- [自定义域名](/manage/reverse-proxy/custom-domains) - 为服务主机名使用你自己的域名
+- [反向代理故障排除](/manage/reverse-proxy/troubleshooting) - 诊断后端连接问题

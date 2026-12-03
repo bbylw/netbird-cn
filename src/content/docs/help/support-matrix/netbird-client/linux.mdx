@@ -1,0 +1,40 @@
+---
+title: "Linux"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  'NetBird 客户端支持的 Linux 内核版本和模式。'
+
+# Linux
+
+NetBird 的 Linux 支持取决于你运行的客户端模式：
+
+- **用户空间模式**在 Go 工具链受支持的任何地方都受支持。每个 NetBird 版本的内核下限遵循 Go 的最低操作系统要求（见下表）。
+- **内核模式**取决于主机发行版上可用的 iptables / nftables 功能。
+
+NetBird 团队的端到端测试覆盖以下发行版。**Ubuntu 20.04** 是经过测试的最旧版本：
+
+- Ubuntu 20.04、22.04、24.04
+- Debian 12
+- Rocky Linux 9
+- Fedora 41
+
+其它发行版未经过主动测试；其兼容性遵循上面按模式划分的规则。
+
+<Warning>
+  下面的内核范围源自 Go 针对每个 NetBird 版本所用 Go 版本的[最低操作系统要求](https://go.dev/wiki/MinimumRequirements)，适用于用户空间模式。内核模式的要求可能更严格，具体取决于发行版，生产部署请与团队确认。
+</Warning>
+
+## Linux 内核（用户空间模式）
+
+| 内核范围 | NetBird 版本范围 |
+|---|---|
+| 3.2 及更新版本 | v0.60.3 及之后（Go 1.24+） |
+| 2.6.32 至 3.1 | ≤ v0.60.2（Go ≤1.23） |
+
+2.6.32 这一下限主要影响 RHEL 6、CentOS 6、Ubuntu 14.04 和 Debian 8，这些版本均已在上游停止维护（EOL）。
+
+## 报告兼容性问题
+
+请参阅[报告错误与问题](/help/report-bug-issues)。请附上你的发行版、内核版本（`uname -r`）和 NetBird 客户端版本（`netbird version`）。

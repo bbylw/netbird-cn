@@ -1,0 +1,84 @@
+---
+title: "AWS Bedrock"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '使用 Bedrock API 密钥将 Amazon Bedrock 连接到 NetBird 智能体网络，实现对 AWS 上 Claude、Llama 和 Nova 模型的无密钥、基于身份的访问。'
+
+# AWS Bedrock
+
+[Amazon Bedrock](https://aws.amazon.com/bedrock/) 在 AWS 上提供 Anthropic 的 **Claude** 模型以及 **Meta Llama** 和 **Amazon Nova**。将其接到 NetBird 后面，可让你的智能体通过隧道获得无密钥访问：NetBird 在服务端持有 Bedrock API 密钥，将每个请求关联到来自你的 IdP 的真实身份，并在通往 Bedrock 的路上应用你的策略、限制和审计。
+
+Bedrock 使用 **Bedrock API 密钥**进行认证，这是你在 AWS 中生成的长期密钥，NetBird 会在每个请求中将其作为 bearer token 注入。你只需创建一次密钥，交给 NetBird，它就会保留在服务端。
+
+## 先决条件
+
+- 一个在目标区域提供 **Amazon Bedrock** 的 AWS 账户。
+- 对计划使用的模型授予的**模型访问权限**（Amazon Bedrock 控制台 → **模型访问**），按区域分别授权。
+- 生成 Bedrock API 密钥的权限。
+
+## 生成 Bedrock API 密钥
+
+在 AWS 控制台中，打开 **Amazon Bedrock → API 密钥**并生成一个**长期 API 密钥**。详细信息请参阅 [Bedrock API 密钥](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html)。
+
+<Warning>
+  Bedrock API 密钥可访问你 AWS 账户中的模型。请将其视为机密：安全存储，绝不提交到源代码仓库，并在存入 NetBird 后删除本地副本。
+</Warning>
+
+## 连接提供商
+
+1. 前往**智能体网络 → 智能体 → 提供商**，单击**连接提供商**。
+2. 选择 **AWS Bedrock**。将**上游 URL** 设置为你所在区域的 Bedrock 运行时主机，例如 `https://bedrock-runtime.us-east-1.amazonaws.com`。Bedrock 与区域相关，因此主机必须包含你启用模型访问的区域。
+3. 粘贴 **Bedrock API 密钥**。NetBird 在服务端加密存储它，在每个请求中作为 `Authorization: Bearer …` 注入，并且从不返回给主调方。
+4. _（可选）_ 限制**允许的模型**，例如 `anthropic.claude-opus-4-8`、`anthropic.claude-sonnet-4-6`、`meta.llama3-3-70b-instruct` 或 `amazon.nova-pro`。留空则允许目录中的任何模型。
+5. 保存提供商。密钥现在保存在服务端，下一步将授权谁可以使用它。
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-bedrock-connect.png" alt="在 NetBird 智能体网络中连接 AWS Bedrock 提供商" className="imagewrapper" />
+</p>
+
+详细信息请参阅[提供商](/agent-network/providers)。
+
+### 跨区域推理配置文件
+
+Bedrock 还提供跨区域推理配置文件，其模型 ID 带有地理代码前缀（如 `eu.` 或 `us.`），可将请求路由到一组区域，而不是固定到单个区域。如果需要的配置文件不在选择器中，请按照与[添加目录中不存在的模型](/agent-network/providers#adding-a-model-not-in-the-catalog)相同的方式添加：在**模型**选项卡的**模型**字段中输入完整的配置文件 ID（例如 `eu.anthropic.claude-sonnet-5`），并自行设置输入/输出定价。
+
+<p>
+    <img src="/docs-static/img/agent-network/providers/agent-network-custom-model.png" alt="模型选项卡，显示带地理区域前缀的 Bedrock 推理配置文件 ID 和手动输入的输入/输出定价" className="imagewrapper" />
+</p>
+
+## 创建策略
+
+默认情况下什么都不允许：必须先让策略将源组连接到 Bedrock 提供商，任何人才可以通过它路由。
+
+1. 前往**智能体网络 → 智能体 → 智能体策略**并添加策略。
+2. 将**源**设置为应能访问 Bedrock 的用户或智能体（例如你 IdP 中的 `Engineering` 组）。
+3. 将**提供商**设置为你刚连接的 AWS Bedrock 提供商。
+4. 可选地附加按用户或按组的[令牌和预算限制](/agent-network/policies/limits)以及[护栏](/agent-network/policies/guardrails)（如模型允许列表）。
+
+详细信息请参阅[策略](/agent-network/policies)。
+
+## 成本分摊
+
+NetBird 默认会将主调方的身份转发给每个提供商。一般行为和关闭方法请参阅[身份元数据](/agent-network/providers#identity-metadata)。对于 Bedrock，该身份会进入 [`X-Amzn-Bedrock-Request-Metadata`](https://docs.aws.amazon.com/bedrock/latest/userguide/cost-mgmt-request-metadata.html) 请求头，AWS 读取该请求头用于成本分摊标签，其中包含主调方的**用户**和**授权该请求的组**：
+
+```
+X-Amzn-Bedrock-Request-Metadata: {"user": "user@example.com", "group": "engineering"}
+```
+
+在 **AWS Billing and Cost Management → 成本分摊标签**中激活相应的**成本分摊标签**；随后 AWS Cost Explorer 中的 Bedrock 支出就可以按 NetBird 用户和组细分。值在发送前会经过清理，以符合 Bedrock 接受的字符集。
+
+提供商的**映射**选项卡显示 NetBird 实际发送的内容：
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-bedrock-mappings.png" alt="Bedrock 身份元数据映射：user 映射到用户邮箱，group 映射到 X-Amzn-Bedrock-Request-Metadata 请求头中的组" className="imagewrapper" />
+</p>
+
+## 与 Claude Code 一起使用
+
+要通过此 Bedrock 提供商而非 Anthropic API 路由 [Claude Code](/agent-network/integrations/claude-code)，请参阅 Claude Code 集成页面上的[在 AWS Bedrock 上使用 Claude](/agent-network/integrations/claude-code#use-claude-on-aws-bedrock)。
+
+<Note>
+  轮换密钥在 NetBird 中只是服务端的一次更改：生成新的 Bedrock API 密钥、更新提供商的凭证，然后在 AWS 中禁用旧密钥。
+</Note>

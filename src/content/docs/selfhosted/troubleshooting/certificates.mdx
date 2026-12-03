@@ -1,0 +1,37 @@
+---
+title: "证书问题"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "自托管 NetBird 证书故障排查：Let's Encrypt 续期以及自定义反向代理后的 TLS 错误。"
+
+# 证书问题
+
+自托管部署中的 TLS 和证书问题。有关其他方面，请从[故障排查](/selfhosted/troubleshooting)开始。
+
+## Let's Encrypt 证书未续期
+
+**症状**：TLS 证书过期且未自动续期，因此客户端和浏览器报告证书已过期或无效。
+
+**可能的原因和修复方法**（按常见程度排序）：
+
+1. **端口 443 无法从互联网访问。** 随附的 Traefik 代理使用 TLS-ALPN-01 挑战进行验证，该挑战通过入站 TCP/443 运行。请确认您的防火墙和云安全组允许此端口。端口 80 仅用于 HTTP→HTTPS 重定向，不用于验证，因此开放它无法解决证书颁发问题。
+2. **域名不再指向此主机。** 请验证 `A`/`AAAA` 记录是否解析到服务器的公网 IP。
+3. **代理中出现续期错误。** 查看代理日志：`docker compose logs traefik`。Traefik 会自行重新加载配置，因此没有重载命令；如果需要强制重试，请使用 `docker compose restart traefik` 重启容器。
+
+在 NetBird 切换到 Traefik 之前创建的部署可能仍在使用 Caddy，它也可以在端口 80 上使用 HTTP-01 挑战。在这些部署上，请保持入站 TCP/80 开放，并改为查看 `docker compose logs caddy`。
+
+**确认**：`curl -vI https://YOUR_DOMAIN 2>&1 | grep -E "issuer|expire"` 显示一个当前有效的 Let's Encrypt 证书。
+
+## 自定义反向代理下的证书错误
+
+**症状**：在您自己的反向代理（而非随附的代理）上终止 TLS 时出现 TLS 错误。
+
+**可能的原因和修复方法**（按常见程度排序）：
+
+1. **NetBird 也在终止 TLS，导致两个组件相互冲突。** 使用 `getting-started.sh` 选项 1 至 5 的安装不会出现这种情况：netbird-server 在您的代理后提供明文 HTTP。如果您自己编写了 `config.yaml`，请将 `server.tls.certFile` 留空并将 `server.tls.letsencrypt.enabled` 设置为 `false`。对于使用 `configure.sh` 安装的旧版部署，请在 `setup.env` 中设置 `NETBIRD_DISABLE_LETSENCRYPT=true`。
+2. **缺少转发头。** 请在代理上设置 `X-Forwarded-For` 和 `X-Forwarded-Proto`，以便 NetBird 看到原始协议和客户端。
+3. **没有 HTTP/2 时 gRPC 失败。** 管理服务的 gRPC 端点需要 HTTP/2；请在代理上启用它。
+
+**确认**：控制台通过您的代理加载时没有 TLS 警告，且客户端上的 `netbird status` 显示 `Management: Connected`。

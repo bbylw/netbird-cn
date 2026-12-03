@@ -1,0 +1,95 @@
+---
+title: "在 Android 上强制实施 NetBird 设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "通过 Android Enterprise 托管配置向 Android 设备下发 NetBird MDM 策略：在 Intune 和其他 MDM 中的设置位置、更改何时到达隧道，以及每个键在应用中的作用。"
+
+# 在 Android 上强制实施 NetBird 设置
+
+在 Android 上，策略通过**托管配置**到达应用，这是 Android Enterprise 用于配置受管应用的渠道。NetBird 应用发布它接受的键，因此您的 MDM 控制台会将它们列为一个表单：选择一个键、设置其值，控制台会将结果发送给包名为 `io.netbird.client` 的应用。
+
+每个键的作用，以及客户端如何应用和锁定策略，在[MDM 集成](/client/mdm-integration)页面上。如果您还没读过，请先阅读其[客户端如何应用策略](/client/mdm-integration#how-the-client-applies-a-policy)一节。
+
+<Note>
+**设备必须注册到 Android Enterprise，并且 NetBird 必须是受管应用。** 这意味着完全托管的设备，或个人设备上的工作资料，并且 NetBird 从受管 Google Play 安装。从个人 Play 商店安装的副本不会收到任何托管配置，NetBird 在其中不应用任何策略。
+</Note>
+
+## 下发配置
+
+在您的 MDM 的 NetBird 托管配置表单中设置[用户设备基线](/client/mdm-integration#the-user-device-baseline)：
+
+| 键 | 值 |
+| --- | --- |
+| `managementURL` | `https://netbird.example.com:443` |
+| `disableUpdateSettings` | `true` |
+| `disableProfiles` | `true` |
+
+- **Microsoft Intune**：**应用 → 应用配置策略 → 添加 → 受管设备**，平台选择 **Android Enterprise**，选择 NetBird 应用，然后使用 **配置设置格式 → 使用配置设计器** 添加键。
+- **Workspace ONE**、**Jamf**、**Kandji**、**JumpCloud** 和其他 Android Enterprise MDM：相同的表单出现在应用的分配中，通常称为 *托管配置* 或 *应用配置*。
+
+与所有平台一样，您设置的键会被固定，即使其值为 `false`，因此只添加您确实想要固定的键。
+
+## 应用接受的键
+
+Android 应用接受以下键，MDM 控制台也只提供这些键：
+
+- **服务器和应用：** `managementURL`、`disableUpdateSettings`、`disableProfiles`、`disableNetworks`、`disableAdvancedView`。
+- **设备暴露：** `blockInbound`、`allowServerSSH`、`disableServerRoutes`、`disableClientRoutes`。
+- **加密：** `preSharedKey`、`rosenpassEnabled`、`rosenpassPermissive`。
+- **网络：** `disableDNS`、`disableFirewall`、`disableIPv6`、`blockLANAccess`、`mtu`。
+- **连接调优：** `wireguardPort`、`lazyConnection`、`extraIFaceBlackList`、`forceRelay`、`disableIPv6Discovery`、`dnsRouteInterval`。
+- **支持：** `allowRemoteJobs`、`debugBundleUploadURL`。
+- **分流隧道：** `splitTunnelMode` 和 `splitTunnelApps`，仅 Android 适用。见下文。
+
+仅限桌面的键，如 `disableAutostart`、桌面应用键、SSH 服务器选项和 `interfaceName`，不会提供。
+
+### 分流隧道
+
+`splitTunnelMode` 和 `splitTunnelApps` 决定哪些应用使用 NetBird：
+
+| `splitTunnelMode` | 效果 |
+| --- | --- |
+| `allow` | 只有 `splitTunnelApps` 中的应用经过 NetBird。 |
+| `disallow` | `splitTunnelApps` 中的应用不经过 NetBird；其他所有应用都经过它。 |
+
+`splitTunnelApps` 是以逗号分隔的包名列表，例如 `com.example.crm,com.example.mail`。当策略设置了它们时，**分流隧道**屏幕会显示固定的选择且无法更改。应用无法识别的模式会保留用户自己的选择。
+
+## 策略何时生效
+
+托管配置更改后，Android 会立即通知 NetBird 应用。当 NetBird 已连接时，应用会将新策略与已应用的策略进行比较。如果发生了变化，连接会以新策略重启，打开的应用会显示“NetBird 配置已被您的 IT 策略更新”。不改变任何内容的下发会被忽略，不会重启。
+
+当 NetBird 断开连接时，策略会在下次连接时应用，相关界面会在用户下次打开应用时反映出来。
+
+## 用户看到的内容
+
+固定的设置会变灰且无法更改，并带有说明 **此设置由您的组织管理，无法更改。** 被限制的部分会消失：
+
+| 键 | 在 Android 应用中的效果 |
+| --- | --- |
+| `managementURL` | 设置中的服务器行被锁定，引导和配置编辑器使用固定的 URL。 |
+| `disableProfiles` | 隐藏配置管理。 |
+| `disableNetworks` | 移除 **网络** 选项卡。 |
+| `disableAdvancedView` | 隐藏设置中的 **高级**。 |
+| `disableUpdateSettings` | 只读模式：每个配置控件都被锁定。 |
+| `rosenpassEnabled`、`rosenpassPermissive`、`allowServerSSH`、`disableClientRoutes`、`disableServerRoutes`、`blockInbound`、`disableDNS`、`disableFirewall`、`disableIPv6`、`forceRelay` | 锁定其在 **高级** 中的开关并显示固定值。 |
+
+其他键没有要锁定的控件，因为客户端直接将它们应用到连接上。
+
+## 故障排除
+
+**应用中没有任何内容被锁定。**
+应用未收到配置。请检查设备是否已注册到 Android Enterprise，NetBird 是否从受管 Google Play 安装，以及托管配置是否分配给与应用相同的设备组。
+
+**应用显示了策略，但连接行为仍和以前一样。**
+策略到达时 NetBird 处于断开状态。连接后，新策略即会应用。
+
+对于在各平台上表现相同的问题，请参阅 MDM 集成页面上的[故障排除](/client/mdm-integration#troubleshooting)。
+
+## 回顾
+
+- Android 以 Android Enterprise 托管配置的形式将策略下发给 NetBird 应用，包名为 `io.netbird.client`。
+- MDM 控制台列出应用接受的键；用户设备基线为 `managementURL`、`disableUpdateSettings` 和 `disableProfiles`。
+- 当 NetBird 已连接时，更改会重启连接，否则在下次连接时应用。
+- Android 是唯一应用 `splitTunnelMode` 和 `splitTunnelApps` 的平台。

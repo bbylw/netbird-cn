@@ -1,0 +1,89 @@
+---
+title: "使用 CrowdStrike Falcon® 限制网络访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 CrowdStrike Falcon® 限制网络访问
+
+[CrowdStrike Falcon](https://www.crowdstrike.com/platform/) 是一个基于云的终端保护平台，提供全面的可见性和威胁检测能力。CrowdStrike Falcon 代理运行在你的设备（终端）上，收集和分析终端数据，以实时检测并响应威胁。代理在终端上的存在及其收集的数据可用于强制执行访问策略，并根据终端的"健康"状态限制网络访问。
+
+NetBird 与 CrowdStrike Falcon 的集成为组织提供了网络安全控制，仅允许运行 CrowdStrike 且由 IT 管理的设备访问网络。此外，该集成利用 [CrowdStrike 零信任评估（ZTA）评分](https://www.crowdstrike.com/press-releases/crowdstrike-extends-zero-trust-to-endpoint-devices/)，使管理员能够根据每台设备的安全态势进一步限制网络访问。
+
+CrowdStrike 的零信任评估（ZTA）评分是对设备安全态势的数值表示，取值范围为 0 到 100。该评分基于多种因素计算，包括设备的安全配置、软件漏洞以及 CrowdStrike 的威胁情报数据。通过与 CrowdStrike Falcon 集成，NetBird 可以确保只有安全态势较高的设备才能访问网络。
+
+在本指南中，我们将带你了解将 CrowdStrike Falcon 与 NetBird 集成的配置步骤，并使用 ZTA 评分允许满足指定 ZTA 阈值的设备访问网络。
+
+## 前置条件
+
+在开始创建和配置 CrowdStrike 集成之前，请确保你具备以下条件：
+- 一个具有创建和管理 API 密钥权限的 CrowdStrike 账户。
+  如果你没有所需权限，请向 CrowdStrike 管理员申请授予。
+
+## 创建 CrowdStrike API 密钥
+
+- 导航到 [API 客户端和密钥](https://falcon.eu-1.crowdstrike.com/api-clients-and-keys/)页面
+- 点击右上角的 `Create API client`（创建 API 客户端）
+- 设置 Hosts - Read（主机 - 读取）权限
+- 设置 Zero Trust Assessment - Read（零信任评估 - 读取）权限
+- 点击 `Create`（创建）
+- 复制凭据。在 NetBird 中配置集成时需要使用这些凭据。
+
+## 在 NetBird 中配置 CrowdStrike 集成
+
+- 导航到 NetBird 控制台中的[集成 &raquo; EDR](https://app.netbird.io/integrations?tab=edr) 选项卡
+- 点击 `Connect CrowdStrike`（连接 CrowdStrike）以启动配置向导
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-integration.png" alt="事件流集成" className="imagewrapper-big"/>
+</p>
+
+- 首先，选择你的 CrowdStrike 账户所在区域
+<p>
+  <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-region.png" alt="crowdstrike-区域" className="imagewrapper"/>
+</p>
+  - 然后输入你在[步骤 1](#step-1-create-a-crowd-strike-api-key)中创建的客户端 ID 和密钥，并点击 `Continue`（继续）
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-credentials.png" alt="crowdstrike-凭据" className="imagewrapper"/>
+</p>
+- 选择要应用该集成的组
+- 如果要应用 ZTA 阈值，请启用[零信任评估评分](https://www.crowdstrike.com/blog/tech-center/securing-private-applications-with-crowdstrike-zero-trust-assessment-and-aws-verified-access/)并设置所需的限制值。
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/crowdstrike-edr/crowdstrike-groups-zta.png" alt="crowdstrike-组-ZTA" className="imagewrapper"/>
+</p>
+
+- 可选。开启**宽限期**，以便在设备长时间离线后重新上线时，保持对等节点连接一段时间，让设备重新向 CrowdStrike 签到。参见[针对近期未签到设备的宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)。
+- 点击 `Connect`（连接）。
+
+<Note>
+    EDR 检查仅应用于所选组中的计算机，并要求 CrowdStrike 代理正在运行。
+</Note>
+<Note>
+    你也可以使用[从身份提供者（IdP）同步](/manage/team/idp-sync)的组。
+</Note>
+
+- 安装了 CrowdStrike 代理的对等节点将被授予网络访问权限。未安装代理的对等节点将在对等节点列表中显示 `Approval required`（需要批准）标记，并且在安装代理之前无法访问网络。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
+</p>
+
+- 可选。你可以通过在 CrowdStrike 主机管理控制台中隐藏主机来试验并查看集成的工作方式：
+    - 导航到 CrowdStrike 控制台中的[主机管理](https://falcon.crowdstrike.com/host-management/hosts)页面
+    - 选择要隐藏的主机
+    - 点击 `Actions`（操作），然后点击 `Hide`（隐藏）
+    - 该主机将被移至回收站（你稍后可以恢复它）
+    - 大约一分钟后，该对等节点将与网络断开连接，并在 NetBird 控制台中标记为 `Approval required`（需要批准）。
+      如果该集成启用了[宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)且设备尚未使用过它，则在线对等节点将保持网络访问权限直到其宽限期结束。
+    - 要在 CrowdStrike 中恢复主机，请导航到回收站并点击 `Restore`（恢复）
+
+<Note>
+    NetBird 大约每分钟通过 API 同步一次由 EDR 平台管理的设备列表。
+    更改可能不会立即生效。
+</Note>
+
+<Note>
+    如果你在对等节点加入网络后为其安装 CrowdStrike 代理，NetBird 将在代理签到后的下一次同步时批准该对等节点，前提是设备满足你的 ZTA 评分阈值。你无需重新连接该对等节点。
+</Note>
+
+## 管理例外
+
+如果你需要向未通过 CrowdStrike 合规检查的对等节点授予网络访问权限，可以为该对等节点绕过合规检查。详情参见[为不合规的对等节点绕过合规检查](/manage/access-control/endpoint-detection-and-response/bypass-compliance)。

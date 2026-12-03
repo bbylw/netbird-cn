@@ -1,0 +1,49 @@
+---
+title: "自动将团队成员从 NetBird 中移除"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自动将团队成员从 NetBird 中移除
+
+[NetBird 的 IdP 同步集成](/manage/team/idp-sync)简化了团队成员的离职流程，提高了
+安全性和效率。通过此集成，你可以在用户离职时、自由职业者的临时访问在项目结束后到期时，
+或季节性员工的合同结束时自动撤销访问权限。
+同样，你可以利用此集成在项目结束时限制对特定资源或环境的访问。
+例如，当团队成员被从某个组中移除，或某个组从你的身份提供者中被整体删除时，
+你可以限制其网络和资源的访问。
+
+自动移除适用于由 IdP 同步集成管理的用户。SCIM 不管理直接在 NetBird 中创建或邀请的用户；离职时请在 NetBird 中手动移除这些用户。基于组的访问撤销还取决于[用户组传播设置](#revoking-group-access)。
+
+## 移除团队成员
+
+本教程使用三个示例用户，他们在 NetBird 的 `Users` 页面中具有以下成员关系：
+
+| 用户 | 组 |
+| --- | --- |
+| `user_01` | `IT Administrators` |
+| `user_02`, `user_03` | `Staging` |
+
+首先，访问你的身份提供者 (IdP) 控制台。在本例中，我们将使用 [Microsoft Entra ID (Azure AD)](/manage/team/idp-sync/microsoft-entra-id-sync)。
+
+在 IdP 的用户管理部分，选择 `user_01` 并点击 `Delete`（删除）以撤销该用户的访问权限。
+
+删除后，点击 `Refresh`（刷新）按钮确认该用户不再处于活跃状态。
+
+对于本例中使用的 Entra ID API 集成，请等待下一个同步周期，通常需要 300 秒。或者，前往 NetBird 控制台的 **Integrations**（集成），打开 `Identity Provider Sync` 选项卡，手动触发同步。
+
+NetBird 中的手动同步仅适用于基于 API 的集成，即通过 API 连接的 Google Workspace 和 Microsoft Entra ID。基于 SCIM 的集成会按照提供者的配置计划从 IdP 发送变更。例如，[Entra ID (SCIM)](/manage/team/idp-sync/microsoft-entra-id-scim-sync#start-provisioning) 通常在初始同步后大约每 40 分钟运行一次。要请求更早的更新，请使用你的 IdP 提供的按需配置选项。在确认用户已从 NetBird 中移除后，才可将离职流程视为完成。
+
+![NetBird 集成强制同步](/docs-static/img/manage/team/auto-offboard-users/ogiiUeT.png)
+
+现在，前往 NetBird 的 `Users` 控制台，验证该用户是否已不再列出。
+
+## 撤销组访问权限
+
+要使 IdP 组成员关系的变更更新其对等节点，必须在 `Settings` > `Groups` 中[启用用户组传播](/manage/settings/groups#enable-user-group-propagation)。当该设置禁用时，即使用户的组发生变化，对等节点仍保留其现有的组成员关系。请在 NetBird 中手动更新对等节点成员关系，以撤销通过这些组授予的访问权限。
+
+设想这样一个场景：你有一个访问策略，授予 `Staging` 组的所有成员访问 `Servers` 组中资源的权限。
+
+假设当前项目已完成，你不再希望 `Staging` 组的成员访问
+`Servers` 组。一种方法是从你的 IdP 中删除 `Staging` 组。
+
+一旦变更在 NetBird 中同步完成，请验证受影响的对等节点不再属于 `Staging` 组，并且不再拥有[通过该组获得的网络访问权限](/manage/access-control/manage-network-access)。如果对等节点的成员关系仍然存在，请在将撤销视为完成之前手动移除它们。

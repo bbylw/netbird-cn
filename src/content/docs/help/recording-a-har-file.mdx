@@ -1,0 +1,49 @@
+---
+title: "录制 HAR 文件"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "如何在 Chrome、Edge、Firefox 或 Safari 中录制 HAR 文件，并安全地分享给 NetBird 支持团队，以调试控制台、登录和反向代理问题。"
+
+# 录制 HAR 文件
+
+当浏览器端出现问题时，例如控制台无法加载、SSO 登录始终无法完成，或反向代理返回错误，问题出在你的浏览器与服务器之间的流量上。[调试包](/help/troubleshooting-client#debug-bundle)可以捕获客户端和守护进程，但看不到这些流量。而 HAR 文件可以。
+
+HAR（HTTP Archive）文件会记录浏览器发出的每一个网络请求，包括每个请求的时间、请求头和响应。在复现故障操作时录制一份 HAR 文件，就能让支持团队拿到浏览器与服务器之间准确的交互过程，从而看到实际出了什么问题，而不是根据描述去猜测。
+
+<Warning>
+HAR 文件包含浏览器发送和接收的所有内容，包括 Cookie、授权头、会话令牌以及请求和响应正文。请把它当作一个有效的凭据：只能**通过私密渠道**与 NetBird 支持团队分享，绝不要在公开的 GitHub 讨论或 issue 中分享。如果你的浏览器提供**脱敏**导出（Chrome 和 Edge 支持），请优先使用。如果包含有效令牌的 HAR 被泄露，请退出登录使会话失效。
+</Warning>
+
+## 录制前
+
+有两个容易出错的地方，请先设置好：
+
+- **在复现问题之前打开 DevTools。** HAR 只包含 Network 标签页录制期间捕获的请求。在你打开它之前发生的任何内容都会丢失。
+- **开启“Preserve log”（Chrome、Edge）或“Persist Logs”（Firefox）。** 登录和 SSO 流程会一次或多次重定向页面，而默认情况下每次导航都会清除日志，抹掉恰好失败的那个请求。保留日志可以跨重定向保存所有内容。
+
+## 录制与导出
+
+各浏览器的流程相同：
+
+1. 打开 **DevTools**（`F12`，或右键页面并选择**检查**），然后选择 **Network**（网络）标签页。
+2. 启用 **Preserve log** / **Persist Logs**。
+3. 清空当前日志，使捕获内容干净。
+4. 按照失败时相同的步骤复现问题。等待问题出现后再停止。
+5. 将所有内容导出为 `.har` 文件。
+
+各浏览器的导出步骤：
+
+- **Google Chrome**：在 Network 标签页中，点击下载（导出）图标，或右键任意请求并选择 **Save all as HAR (sanitized)**。参见[将网络请求保存为 HAR 文件](https://developer.chrome.com/docs/devtools/network/reference/#save-as-har)。
+- **Microsoft Edge**：使用与 Chrome 相同的 DevTools，因此右键请求并选择 **Save all as HAR (sanitized)**，或使用导出图标。参见[网络功能参考](https://learn.microsoft.com/en-us/microsoft-edge/devtools/network/reference)。
+- **Mozilla Firefox**：在 Network 标签页中，右键请求（或使用设置菜单）并选择 **Save All As HAR**。参见[网络监视器工具栏](https://firefox-source-docs.mozilla.org/devtools-user/network_monitor/toolbar/index.html)。
+- **Safari**：先启用开发菜单（**设置 → 高级 → 显示网页开发者功能**），然后打开 **Web Inspector**（`⌥⌘I`）并选择 **Network** 标签页。使用 **Export** 按钮将录制内容保存为 `.har` 文件。Apple 的 [Network 标签页](https://support.apple.com/guide/safari-developer/network-tab-dev1f3525e58/mac)参考文档介绍了该标签页本身，但未介绍导出功能，导出位于 Network 标签页的右上角。
+
+<Note>
+在 Chrome 和 Edge 上，普通的 **Save all as HAR** 选项会包含敏感请求头，而 **Save all as HAR (sanitized)** 会将其剔除。除非支持团队要求完整捕获，否则请使用脱敏版本。
+</Note>
+
+## 分享给 NetBird
+
+将 `.har` 文件附加到与团队已有的对话中：回复你的 [NetBird 支持](/help/netbird-support)邮件，或发送到支持团队要求你使用的渠道。如果你是被引导到这里而尚未创建案例，请从[报告错误与问题](/help/report-bug-issues)开始，以找到正确的渠道。请遵循上述警告中的原因，不要将其发布到公开渠道。

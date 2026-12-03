@@ -1,0 +1,223 @@
+---
+title: "排查资源连通性"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = "你的对等节点显示已连接，但路由对等节点后面的服务无法访问。找出是 NetBird 未能送达流量，还是资源本身拒绝了它。"
+
+# 排查资源连通性
+
+你的对等节点显示 `Connected` 且隧道健康，但路由对等节点后面的服务无法访问：RDP 打不开、Web 应用超时、数据库拒绝连接。本页教你找出流量*在哪里*停止，特别是区分从客户端看起来完全相同的两种情况：要么是 NetBird 没有送达数据包，要么是 NetBird 送达了而资源本身拒绝了该会话。
+
+如果连接是*中继*或缓慢而非无法访问，那是传输层的问题，而不是资源的问题。请从[排查中继连接](/help/troubleshooting-relayed-connections)开始。
+
+<Note>
+NetBird 的职责止于资源的 `IP:port`。一旦那里的 TCP 握手完成，NetBird 就已经把流量送达。在此之后出现的重置、空响应或 TLS/认证错误都位于应用或主机中，而不在 NetBird。
+</Note>
+
+## 先确认在哪里停止
+
+在客户端上，详细检查路由对等节点和路由：
+
+```bash
+netbird status -d
+```
+
+找到路由对等节点，确认隧道健康，并检查资源地址是否落在该对等节点实际路由的范围内：
+
+```
+ routing-peer-1.netbird.cloud:
+  NetBird IP: 100.92.0.12
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  Last WireGuard handshake: 12 seconds ago
+  Networks: 10.0.50.0/24
+```
+
+| 字段 | 它告诉你什么 |
+|---|---|
+| `Status: Connected` | 到路由对等节点的隧道已建立，因此问题出在对等节点之后 |
+| `Connection type` | 如果是 `Relayed`，请先解决传输问题（见中继连接页面） |
+| `Networks` | 该对等节点路由的范围；你的资源地址必须落在其中之一 |
+| `Last WireGuard handshake` | 握手时间最近意味着隧道本身健康 |
+
+如果对等节点不是 `Connected`，请到此为止。那是传输问题，而不是资源问题，请从[通用客户端排查页面](/help/troubleshooting-client#net-bird-client-status)开始。
+
+## 心智模型
+
+如果你只记住一件事，请记住：**NetBird 通过隧道把流量送到资源的 `IP:port`，到此为止。** 你的任务是弄清楚你处于以下两个世界中的哪一个：
+
+```
+            Can the client reach the resource?
+                          │
+      ┌───────────────────┴───────────────────┐
+      │                                        │
+  NetBird isn't delivering            NetBird delivered fine
+  (peer, DNS, route, ACL, or          (the handshake to IP:port
+  forwarding on the peer; find        completed; a reset or error
+  it and fix it)                      after that is the app or host)
+```
+
+分界线是**到资源 `IP:port` 的 TCP 握手**。在它完成之前，问题出在 NetBird 路径中的某处。一旦完成，NetBird 就已完成职责，重置、立即关闭、空响应、TLS 或证书错误、认证失败或错误的上游目标都属于应用或主机。请通过**排除法**从上到下排查：确认对等节点已连接、名称可解析、存在路由和策略、对等节点转发流量，最后是握手在哪里成功或终止。
+
+## 五个层次
+
+客户端与资源之间有五样东西。每一样都对应下面流程中的一项检查。
+
+**对等节点连通性。** 客户端需要到路由对等节点的健康隧道。如果没有，下游的一切都无从谈起；如果链路只是*中继*，那属于另一个页面。
+
+**DNS。** 对于域名资源，名称是在**路由对等节点上**解析的，使用对等节点自身的解析器。对等节点必须能够解析它。请参阅 [DNS 故障排查](/manage/dns/troubleshooting)。
+
+**路由与 ACL。** 解析出的地址必须在客户端上安装为路由，并且策略必须允许确切的**协议和端口**。策略是按协议划分的，因此仅允许 TCP 的策略会静默丢弃同时使用 TCP 和 UDP 的协议的 UDP 那一半。请参阅[访问控制](/manage/access-control)以及[网络](/manage/networks)中的 forward 链与 input 链说明。
+
+**对等节点上的转发。** 路由对等节点必须把数据包放到通向资源的 LAN 上。一个微妙之处导致了这里的大多数情况：如果资源解析到**路由对等节点自身的 IP**（运行在对等节点本身上的服务），那是 *input 链*，而不是 *forward 链*。它需要对等节点到对等节点的策略，对于用户空间对等节点还需要 `NB_ENABLE_LOCAL_FORWARDING=true`（见[环境变量](/client/environment-variables)）。位于*另一台* LAN 机器上的子网或主机资源则使用 forward 链和 IP 伪装。
+
+**交接。** 一旦到 `IP:port` 的 TCP 握手完成，NetBird 就结束了。
+
+## 判断握手在哪里终止
+
+确定责任归属的最快方法是捕获这次尝试并读取结果：
+
+| 你看到的情况 | 责任方 |
+|---|---|
+| 对等节点未 `Connected`，WireGuard 握手时间过旧 | NetBird 传输（见中继连接页面） |
+| 资源解析到错误或空的 IP | NetBird DNS，或对等节点的上游解析器 |
+| 解析出的地址缺少路由或允许的 IP | NetBird 路由 |
+| 正确的端口被阻止，或 UDP 那一半被丢弃 | NetBird ACL（协议与端口） |
+| `SYN` 离开对等节点的 LAN 网卡，无 `SYN-ACK`，在 LAN 内也失败 | 资源主机、服务或其防火墙 |
+| 握手完成，随后出现 `RST`、`FIN`、空响应、认证或证书错误 | 应用或网关配置 |
+| 从资源自身的 LAN 可用，仅通过隧道失败 | NetBird 转发（升级处理） |
+
+## 决策流程
+
+请按顺序执行这些步骤。每一步都会告诉你何时继续、何时停止。
+
+```
+Peer Connected?  ── no ──▶ fix transport (relayed-connections page)
+   │ yes
+   ▼
+1. Does the name resolve to the expected IP? (on the peer, for domain resources)
+2. Is a route installed, and does a policy allow this protocol and port?
+3. Does the peer forward it? (forward chain vs self-targeted local forwarding)
+4. Does the handshake to the resource IP:port complete?
+       ├─ yes ──▶ NetBird is done; investigate the application or host
+       └─ no  ──▶ run the LAN bypass test:
+              ├─ fails on-LAN too ──▶ not NetBird (service, host, or firewall)
+              └─ works on-LAN     ──▶ NetBird forwarding; escalate with captures
+```
+
+<Note>
+有关这些检查的实操版、逐命令说明，以及一个追踪客户端到内部服务器的完整示例，请参阅[调试对网络资源的访问](/help/troubleshooting-client#debugging-access-to-network-resources)。
+</Note>
+
+### 步骤 1：名称能否解析？
+
+对于域名资源，名称必须**在路由对等节点上**解析到预期的地址，因为解析和转发是由对等节点完成的。在你的客户端上能解析但在对等节点上不能解析的名称，或解析到过时或空地址的名称，都会把流量送往无处。确认解析出的地址，然后将其与上面状态输出中的 `Networks` 范围核对。有关解析器和路由问题，请参阅 [DNS 故障排查](/manage/dns/troubleshooting)。
+
+### 步骤 2：是否有路由和匹配的策略？
+
+解析出的地址必须在客户端上安装为路由，并且策略必须允许**确切的协议和端口**。仅允许 TCP 而不允许 UDP 的策略会静默丢弃需要两者的协议的 UDP 那一半，看起来就像部分中断。
+
+<Note>
+`netbird debug trace` 会模拟一个数据包穿过防火墙规则而不发送真实流量，因此你可以直接确认 ACL 的判定结果。例如：`netbird debug trace in 100.64.1.1 self -p tcp --dport 3389`。它在 macOS 和 Windows 上最有用。请参阅[追踪防火墙规则](/help/troubleshooting-client#tracing-firewall-rules)。
+</Note>
+
+### 步骤 3：对等节点是否转发？
+
+路由对等节点必须把数据包放到它的 LAN 上。常见的陷阱是资源解析到路由对等节点自身的 IP：那条路径是 *input 链*，而不是 *forward 链*。它需要对等节点到对等节点的策略，在用户空间对等节点上还需要 `NB_ENABLE_LOCAL_FORWARDING=true`（[环境变量](/client/environment-variables)）。位于另一台 LAN 机器上的资源使用 forward 链和 IP 伪装，[网络](/manage/networks)中的 forward 链与 input 链说明涵盖了这一点。
+
+### 步骤 4：握手在哪里终止？
+
+这是分界线。捕获连接尝试，观察通向资源 `IP:port` 的 TCP 握手。
+
+- 如果握手**完成**，NetBird 已送达流量。之后的重置、空响应或 TLS/认证错误属于应用或主机。
+- 如果**没有 `SYN-ACK`**，请运行下面的 LAN 直通测试，判断是 NetBird 还是资源的问题。
+
+<Note>
+LAN 直通测试：从资源自身子网上的另一台主机连接该资源的 `IP:port`，完全绕过 NetBird。如果在那里也失败，那问题从来就不是 NetBird。如果在那里可用但通过隧道不行，问题就是 NetBird 转发，需要升级处理。
+</Note>
+
+### 步骤 5：下结论或升级处理
+
+如果握手完成，或资源在自身 LAN 上也失败，答案就在应用或主机中，而不在 NetBird。如果资源在自身 LAN 上可访问但通过隧道始终不行，那么你遇到了值得升级处理的 NetBird 转发问题。在升级之前请收集证据：
+
+- 来自客户端的[调试包](/help/troubleshooting-client#debug-bundle)，以及在可能的情况下来自路由对等节点的调试包：`netbird debug bundle --system-info`
+- 显示对等节点及其 `Networks` 的 `netbird status -d` 输出
+- 来自路由对等节点 LAN 网卡的数据包捕获，显示 `SYN` 发出但没有 `SYN-ACK` 返回
+
+## 演练：一个关闭连接的网关
+
+客户端访问一个运行远程桌面网关的 Windows 路由对等节点，但 RDP 会话始终打不开。相邻网关上的镜像配置使用相同策略却能工作。按流程排查：
+
+1. **对等节点与 DNS。** 对等节点为 `Connected`，资源解析到对等节点自身的 LAN IP，因此网关运行*在*路由对等节点*上*。
+2. **路由与 ACL。** 解析出的 `/32` 已安装在客户端上，策略允许网关的端口。`netbird debug trace` 确认 ACCEPT。
+3. **转发。** 已设置 `NB_ENABLE_LOCAL_FORWARDING=true`，与正常工作的镜像一致，因此本地递送已启用。
+4. **握手。** 客户端侧的捕获显示到网关 `IP:port` 的 TCP 握手完成，客户端发送了它的第一条消息，而网关立即以零字节返回关闭了连接。
+
+握手已完成，因此 NetBird 正确送达了流量。是网关本身拒绝了该会话。
+
+<Success>
+根本原因：网关上注册了错误的上游目标。NetBird 路径中没有任何问题，这就是为什么镜像上相同的策略表现不同。
+</Success>
+
+## 何时不是 NetBird 的问题
+
+在以下情况下，请停止查看 NetBird 并调查资源侧：
+
+- **到 `IP:port` 的握手完成**，但应用重置、关闭、不返回任何内容，或出现 TLS/认证错误。那是服务的问题。
+- **LAN 直通测试也失败。** 问题出在服务、它的绑定地址或主机防火墙上，与 NetBird 无关。
+- **路由对等节点上的代理或网关指向错误或已失效的上游。** 那是它自身的配置问题，不是隧道的问题。
+
+NetBird 支持覆盖网络：传输、路由、ACL 和 DNS。资源后面的代理、防火墙和应用位于它之外，几乎总是可以在资源侧本地验证。[反向代理故障排查](/manage/reverse-proxy/troubleshooting)页面对代理目标也说明了同样的边界。
+
+## 检查清单
+
+要快速解决这些问题并避免整个机群中出现意外情况：
+
+- 在继续查看任何下游内容之前，**确认对等节点为 `Connected` 且不是 `Relayed`**。
+- 对于域名资源，**在路由对等节点上解析名称**，而不只是在客户端上。
+- **让策略与确切的协议和端口匹配**，并记住仅允许 TCP 的策略会丢弃 UDP 那一半。
+- **弄清楚资源是自身目标的**（input 链、本地转发）**还是位于另一台 LAN 机器上**（forward 链、IP 伪装）。
+- **以握手作为判定依据。** 如果握手完成，就把问题连同捕获一起交给应用或主机的负责人。
+
+## 小结
+
+一句话概括：**NetBird 把流量送到资源的 `IP:port`，那里的握手就是分界线。** 从上到下排查：对等节点已连接、名称可解析、存在路由和策略、对等节点转发流量，然后是握手。如果握手始终未完成且资源在自身 LAN 上可访问，那是值得升级处理的 NetBird 送达问题。如果握手完成，或资源在自身 LAN 上也失败，答案就在应用或主机中，那才是该查看的地方。
+
+<Tiles
+    title="深入了解"
+    description="本页所涉及的更底层内容"
+    items={[
+        {
+            href: '/help/troubleshooting-relayed-connections',
+            name: '排查中继连接',
+            description: '传输层的姊妹页：为什么连接走中继而非直连。',
+        },
+        {
+            href: '/manage/dns/troubleshooting',
+            name: 'DNS 故障排查',
+            description: '路由对等节点上的名称解析和管理端 DNS 配置。',
+        },
+        {
+            href: '/manage/networks',
+            name: '网络',
+            description: '路由对等节点，以及 forward 链与 input 链的区别。',
+        },
+        {
+            href: '/manage/reverse-proxy/troubleshooting',
+            name: '反向代理故障排查',
+            description: '对等节点后面的代理和网关目标的分界点。',
+        },
+        {
+            href: '/client/environment-variables',
+            name: '环境变量',
+            description: 'NB_ENABLE_LOCAL_FORWARDING 及其它客户端守护进程设置。',
+        },
+        {
+            href: '/help/troubleshooting-client',
+            name: '排查客户端问题',
+            description: '客户端上的调试追踪、调试包和日志级别。',
+        },
+    ]}
+/>

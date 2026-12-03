@@ -1,0 +1,61 @@
+---
+title: "在无服务器环境（FaaS）中运行 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在无服务器环境（FaaS）中运行 NetBird
+
+函数即服务（Function as a Service，FaaS）是一种云计算模型，开发者部署小型、特定用途的代码函数，由云提供商管理。
+
+然而，FaaS 环境会施加一些限制，例如对系统 root 权限、内核和网络栈的访问受限，这对于共享云基础设施的安全性至关重要。
+
+自 [v0.25.3](https://github.com/netbirdio/netbird/releases) 起，NetBird 支持从 AWS Lambda 和 Azure Functions 等无服务器函数到云或本地服务器、容器、数据库及其他内部资源的安全连接和访问。NetBird 通过利用 [gVisor](https://github.com/google/gvisor) Go 包（属于 [Wireguard-go](https://github.com/netbirdio/wireguard-go) 的一部分）中的 netstack，适应了 FaaS 环境的限制，使 WireGuard 协议栈能够完全在用户空间运行。这种方法规避了对网络或内核级访问的典型需求。
+
+## 如何启用 netstack 模式？
+你可以通过环境变量为 NetBird 客户端启用 netstack 模式：
+
+`NB_USE_NETSTACK_MODE`：设置为 true 以启用 netstack 模式。（默认值：false）
+`NB_SOCKS5_LISTENER_PORT`：设置 Socks5 代理监听的端口。（默认值：1080）
+
+有了这些变量，NetBird 将启动一个 Socks5 代理，你可以用它连接到内部资源。
+
+<Note>
+    不支持 DNS 功能。你只能通过 IP 地址访问对等节点。
+</Note>
+
+### 本地运行
+```bash
+export NB_USE_NETSTACK_MODE=true
+export NB_SOCKS5_LISTENER_PORT=30000
+netbird up -F
+```
+
+### Docker
+某些容器环境也可能受到限制。例如，Docker 容器默认不允许创建新的 VPN 接口。因此，你可以用标准模式运行 NetBird 客户端以启用 netstack 模式：
+```bash
+docker run --rm --name PEER_NAME --hostname PEER_NAME -d \
+-e NB_SETUP_KEY=<SETUP KEY> -e NB_USE_NETSTACK_MODE=true -e  NB_SOCKS5_LISTENER_PORT=1080 -v netbird-client:/var/lib/netbird netbirdio/netbird:latest
+```
+当你想配置一个简单的路由对等节点而不添加特权权限或 Linux capabilities 时，这很有用。
+
+<Note>
+SOCKS5 代理默认绑定到 `127.0.0.1`，因此只能从同一容器内访问。如果你的应用在**独立的**容器中运行，并通过 Docker 网络连接到客户端的代理，请在客户端上设置 `NB_SOCKS5_LISTENER_ADDRESS=0.0.0.0`，以便代理接受这些连接。该代理未经身份验证，因此仅在受信任的网络中这样做。
+在这种配置下，将应用指向 NetBird 客户端容器的服务名称或 IP；只有当应用与客户端在同一容器中运行时，`127.0.0.1` 才能访问到代理。
+</Note>
+
+## 如何使用 SOCKS5 代理？
+一旦客户端以 netstack 模式运行，你需要配置应用使用 SOCKS5 代理。以下是一个 python 3 应用示例：
+```python
+import socks
+import socket
+import os
+def Example():
+    socks.set_default_proxy(socks.SOCKS5, "127.0.0.1", int(os.getenv('NB_SOCKS5_LISTENER_PORT', '1080')))
+    socket.socket = socks.socksocket
+    # rest of the code...
+```
+## 如何在 FaaS 环境中使用 NetBird？
+AWS 和 Azure 等云提供商允许你为其函数服务配置自定义运行时环境，在 AWS 中称为 Lambda Layers，在 Azure 中称为容器化 Azure Functions。
+
+你可以通过多种方式用 NetBird 的客户端二进制文件配置这些环境。我们创建了一个使用容器化 Azure Functions 的简单示例，你可以查看 [Azure Functions Python 数据库访问示例
+](https://github.com/netbirdio/azure-functions-python-db-access)。

@@ -1,0 +1,834 @@
+---
+title: "排查客户端问题"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+<HashRedirect
+  map={{
+    "net-bird-agent-status": "/help/troubleshooting-client#net-bird-client-status",
+  }}
+/>
+
+# 排查客户端问题
+
+本文档提供实用技巧和见解，帮助你调试各种问题，确保顺畅的用户体验。这里的步骤是跨平台的；有关特定操作系统的细节，请使用下面的平台指南。
+
+<TroubleshootingStart
+  eyebrow="从这里开始"
+  title="先收集诊断信息"
+  id="collect-diagnostics-first"
+  description="大多数客户端问题在掌握两样东西后能更快解决：当前状态和调试包。在深入之前先获取它们。每一步都链接到解释它的章节。"
+  steps={[
+    { label: "1. 检查状态", title: "客户端状态", href: "#net-bird-client-status", command: "netbird status -d", hint: "对等节点是否已连接，管理服务、信令服务和中继服务是否可达？" },
+    { label: "2. 收集调试包", title: "调试包", href: "#debug-bundle", command: "netbird debug bundle -A -S", hint: "日志、状态、路由和配置集中在一个归档中。查看其中包含什么。" },
+  ]}
+/>
+
+<TroubleshootingTiles
+  title="特定平台指南"
+  id="platform-specific-guides"
+  description="特定操作系统的步骤位于各自的页面。本页的其它内容适用于所有平台。"
+  items={[
+    {
+      title: "Linux",
+      href: "/help/troubleshooting-client/linux",
+      icon: "terminal",
+      description: "永久设置调试日志级别（systemd、service、Docker）和主机防火墙（UFW、firewalld）。",
+      chips: [
+        { label: "调试日志", href: "/help/troubleshooting-client/linux#set-the-log-level-permanently" },
+        { label: "主机防火墙", href: "/help/troubleshooting-client/linux#host-based-firewall" },
+      ],
+    },
+    {
+      title: "Windows",
+      href: "/help/troubleshooting-client/windows",
+      icon: "windows",
+      description: "调试日志级别、通过 PSExec 以前台模式运行、Windows 防火墙和 Windows DNS（NRPT/GPO、Active Directory）。",
+      chips: [
+        { label: "前台模式（PSExec）", href: "/help/troubleshooting-client/windows#run-the-client-in-foreground-mode" },
+        { label: "Windows DNS", href: "/help/troubleshooting-client/windows#windows-dns-scenarios" },
+      ],
+    },
+    {
+      title: "macOS",
+      href: "/help/troubleshooting-client/macos",
+      icon: "laptop",
+      description: "在 macOS 上永久设置调试日志级别和主机防火墙。",
+      chips: [
+        { label: "调试日志", href: "/help/troubleshooting-client/macos#set-the-log-level-permanently" },
+        { label: "主机防火墙", href: "/help/troubleshooting-client/macos#host-based-firewall" },
+      ],
+    },
+    {
+      title: "Android",
+      href: "/help/troubleshooting-client/android",
+      icon: "android",
+      description: "启用跟踪日志并使用 ADB 捕获。",
+      chips: [
+        { label: "跟踪日志（ADB）", href: "/help/troubleshooting-client/android#enable-trace-logs-and-capture-them-with-adb" },
+      ],
+    },
+    {
+      title: "iOS",
+      href: "/help/troubleshooting-client/ios",
+      icon: "mobile",
+      description: "从应用中收集调试包。设备端调试能力有限。",
+    },
+  ]}
+/>
+
+如果你的杀毒软件或 EDR 产品将 NetBird 标记为恶意软件，请参阅[杀毒软件与 EDR 告警](/help/troubleshooting-client/antivirus-alerts)。
+
+## NetBird 客户端状态
+
+NetBird 客户端是在后台运行的守护进程服务；它提供有关已连接对等节点以及 NetBird 控制服务的信息。你可以使用以下命令检查客户端状态：
+
+```shell
+netbird status --detail
+````
+
+这将输出以下信息：
+
+```shell
+Peers detail:
+ server-a.netbird.cloud:
+  NetBird IP: 100.75.232.118
+  Public key: kndklnsakldvnsld+XeRF4CLr/lcNF+DSdkd/t0nZHDqmE=
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  ICE candidate (Local/Remote): host/host
+  ICE candidate endpoints (Local/Remote): 10.128.0.35:51820/10.128.0.54:51820
+  Relay server address: rels://us-nyc-2.relay.netbird.io:443
+  Last connection update: 20 seconds ago
+  Last WireGuard handshake: 19 seconds ago
+  Transfer status (received/sent) 6.1 KiB/20.6 KiB
+  Quantum resistance: false
+  Networks: 0.0.0.0/0, 10.0.0.0/24
+  Latency: 37.503682ms
+
+ server-b.netbird.cloud:
+  NetBird IP: 100.75.226.48
+  Public key: Mi6jtrK5Tokndklnsakldvnsld+XeRF4CLr/lcNF+DSdkd=
+  Status: Connected
+  -- detail --
+  Connection type: Relayed
+  ICE candidate (Local/Remote): -/-
+  ICE candidate endpoints (Local/Remote): -/-
+  Relay server address: rels://us-nyc-2.relay.netbird.io:443
+  Last connection update: 20 seconds ago
+  Last WireGuard handshake: 18 seconds ago
+  Transfer status (received/sent) 6.1 KiB/20.6 KiB
+  Quantum resistance: false
+  Networks: -
+  Latency: 89.503682ms
+
+OS: linux/amd64
+Daemon version: 0.76.3
+CLI version: 0.76.3
+Profile: default
+Management: Connected to https://api.netbird.io:443
+Signal: Connected to https://signal.netbird.io:443
+Relays:
+  [stun:stun.netbird.io:443] is Available
+  [stun:stun.netbird.io:5555] is Available
+  [turns:turn.netbird.io:443?transport=tcp] is Available
+  [rels://us-nyc-2.relay.netbird.io:443] is Available
+Nameservers:
+  [8.8.8.8:53, 8.8.4.4:53] for [.] is Available
+FQDN: my-workstation.netbird.cloud
+NetBird IP: 100.75.143.239/16
+Interface type: Kernel
+Wireguard port: 51820
+Quantum resistance: false
+Lazy connection: false
+SSH Server: Disabled
+VNC Server: Disabled
+Networks: -
+Peers count: 2/2 Connected
+```
+
+如你所见，输出显示已连接的对等节点、NetBird IP 地址、公钥、连接状态和连接类型。如果有连接中继服务、管理服务或信令服务的问题，状态也会报告。
+
+对于对等节点，状态报告以下字段：
+
+### 连接类型
+
+`P2P` 或 `Relayed`。中继连接表明存在网络限制，阻止对等节点之间建立直连。要诊断和修复中继连接，请参阅[排查中继连接](/help/troubleshooting-relayed-connections)。
+
+### ICE 候选（本地/远程）
+
+ICE 为隧道选定的候选对：先是本地对等节点的候选类型，然后是远程对等节点的。`host/host` 表示双方都通过本地接口地址连接；任一侧出现 `srflx` 表示该地址是通过 STUN 发现的。在中继连接上，两个对等节点的该字段都是 `-/-`，因为 ICE 从未选定候选对；这是预期行为，不是额外的故障。完整细分（包括 `-/-` 背后的原因）见[排查中继连接](/help/troubleshooting-relayed-connections#reading-the-ice-candidates)。
+
+### 中继服务地址
+
+此对等节点连接可用的 NetBird 中继（`rels://…`）。它在 P2P 连接中也会出现；只有当 `Connection type` 为 `Relayed` 时它才承载流量。
+
+### 网络
+
+此对等节点为本设备路由的范围：网络资源，例如办公室子网（`10.0.0.0/24`），以及当该对等节点是设备的出口节点时的默认路由（`0.0.0.0/0`）。`-` 表示该对等节点不为本设备路由任何内容。
+
+### 上次 WireGuard 握手
+
+WireGuard 握手上次完成的时间，在活动连接上通常每 2 分钟刷新一次。空值表示尚未完成任何握手。时间戳过旧表示该对等节点以前连接过但握手已过期，因此请检查它是否仍然有效。
+
+### 抗量子性
+
+`true` 或 `false`，表示连接上是否启用了后量子密钥交换（[Rosenpass](/client/post-quantum-cryptography)）。启用了抗量子性的对等节点只会连接到同样启用了该功能的对等节点，因此如果对方关闭了该功能、运行较旧的客户端或在移动设备上（不支持），这种不匹配可能导致某个对等节点无法连接或根本不显示。如果某个对等节点缺失或卡住，请在双方统一设置，启用[宽松模式](/client/post-quantum-cryptography#enable-permissive-mode)以便非 Rosenpass 对等节点仍能连接，或将其关闭。
+
+### 传输状态（接收/发送）
+
+对等节点接收和发送的数据量，可用于检查连接是否正在被使用。
+
+有关 status 命令的更多细节请见[这里](/get-started/cli#status)。
+
+## 获取客户端日志
+
+默认情况下，客户端日志位于 macOS 和 Linux 上的 `/var/log/netbird/client.log` 文件，以及 Windows 上的 `C:\ProgramData\netbird\client.log` 文件。
+
+你可以分析日志以找出问题的根本原因。如果需要帮助，请打开一个 [GitHub issue](https://github.com/netbirdio/netbird/issues/new/choose) 并附上日志。
+
+### 日志轮转
+
+NetBird 默认会自行轮转 `client.log`，旧文件以 gzipped 归档形式写在活动日志旁边（例如 `client-2025-04-01T12-00-00.000.log.gz`）。活动文件的最大大小由 [`NB_LOG_MAX_SIZE_MB`](/client/environment-variables#logging) 控制（默认：15 MB）。
+
+对同一个文件同时运行 NetBird 内置的轮转**和** Linux 的 `logrotate` 服务会导致问题，日志文件可能损坏并丢失日志。为避免这种情况，NetBird 在 Linux 启动时会扫描 `/etc/logrotate.conf` 和 `/etc/logrotate.d/*`。如果任何非注释行提到 `netbird`，客户端会记录一条警告并禁用自身轮转，让 `logrotate` 接管该文件。你会在 `netbird.err` 或控制台中看到这样一行：
+
+```text
+log rotation conflict detected in: "/etc/logrotate.d/netbird", rotation is disabled
+```
+
+<Note>
+要使用 `logrotate`，我们要求在配置文件中设置 `copytruncate` 而不是 `create`，否则轮转后需要重启守护进程才能打开新的日志文件。
+
+NetBird 支持 `compress`、`delaycompress` 和 `nocompress`。
+</Note>
+
+在 macOS 和 BSD 系统上，`logrotate` 的对应工具是 `newsyslog`，通过 `/etc/newsyslog.conf` 或 `/etc/newsyslog.d/` 中的文件配置。NetBird 不会自动检测 `newsyslog` 配置，因此如果你希望 `newsyslog` 管理 `client.log`，必须在守护进程上设置 [`NB_LOG_DISABLE_ROTATION=true`](/client/environment-variables#logging) 以禁用内置轮转。一个 `/etc/newsyslog.d/netbird.conf` 条目示例：
+
+```text
+# logfilename                  [owner:group]  mode count size when flags
+/var/log/netbird/client.log    root:wheel     600  10    15360 *   Z
+```
+
+`Z` 标志告诉 `newsyslog` 对轮转后的文件进行 gzip 压缩，调试包可以读取这种文件。
+
+<Note>
+`newsyslog` 通过重命名活动文件并创建一个新文件来轮转（类似于 `logrotate` 默认的 `create` 模式，而非 `copytruncate`）。轮转后，netbird 守护进程仍持有已重命名文件的文件描述符，并会继续向它写入直到重启。请在 `newsyslog` 运行后重启守护进程，或者改为将日志写入 syslog 并让 `newsyslog` 管理 syslog 文件。
+</Note>
+
+如果你想强制禁用日志轮转（例如你的 `logrotate` 配置位于 `/etc/logrotate.d/` 之外，或不包含字面字符串 `netbird`，或者你正在使用 `newsyslog` 或其它外部轮转工具），请在守护进程上设置 [`NB_LOG_DISABLE_ROTATION=true`](/client/environment-variables#logging)。当设置了该环境变量时，`netbird.err` 或控制台将显示：
+
+```text
+log rotation is disabled by env flag
+```
+
+<Warning>
+  如果禁用了内置轮转而未配置外部轮转工具，`client.log` 将无限增长。在关闭轮转之前，请确保有某种机制在轮转该文件。
+</Warning>
+
+### 调试包
+
+可以使用以下命令生成一个包含近期日志和执行时状态的调试归档。
+
+添加 `--anonymize (-A)` 标志会匿名化日志，删除敏感信息，例如公共 IP 地址和域名。如果遇到隧道问题，省略 `--anonymize` 标志可能有助于我们的分析。
+添加 `--system-info (-S)` 标志会添加系统信息，例如网络路由和接口。
+
+```shell
+netbird debug bundle --anonymize --system-info
+```
+
+NetBird 始终会在守护进程的临时目录中创建一个本地 ZIP，即使你选择上传调试包也是如此。使用标准服务安装时，调试包存储在：
+
+| 平台 | 默认位置 |
+|---|---|
+| Linux | `/tmp/netbird.debug.<number>.zip` |
+| macOS | `/tmp/netbird.debug.<number>.zip` |
+| Windows | `C:\Windows\Temp\netbird.debug.<number>.zip` |
+
+CLI 始终会打印生成的路径。当上传被禁用或失败时，桌面应用会显示 ZIP 路径和一个**打开文件夹**操作；上传成功后则显示上传密钥。如果操作系统的临时目录已被覆盖，请使用客户端显示的路径。该 ZIP 归属于运行 NetBird 守护进程的账户：标准 Linux 和 macOS 安装上为 `root`，Windows 上为 `LocalSystem`。直接访问它可能需要提升权限。
+
+在 iOS 上，`netbird` CLI 不可用。请改为从应用中收集调试包，位置在**设置 → 故障排查**。请参阅 [iOS 上的 NetBird 客户端](/help/troubleshooting-client/ios)。
+
+#### 调试包中包含什么
+
+该归档将最有用的诊断信息收集到一个文件中，每个调试包都附带一个 `README.txt`，说明每一项内容。你最常会用到的有：
+
+| 文件 | 内容 |
+|---|---|
+| `status.txt` | 状态输出，与 `netbird status -d` 视图相同 |
+| `client.log`、`netbird.err`、`netbird.out` | 近期客户端日志，以及 stderr 和 stdout |
+| `routes.txt`、`ip_rules.txt` | 系统路由表和 IP 规则（带 `--system-info`） |
+| `iptables.txt`、`nftables.txt`、`ipset.txt` | 带数据包计数器的防火墙规则（Linux，带 `--system-info`） |
+| `resolv.conf`、`scutil_dns.txt`、`resolved_domains.txt` | DNS 解析器配置和 NetBird 解析过的域名 |
+| `network_map.json` | 同步响应：对等节点、路由、DNS 设置和防火墙规则 |
+| `config.txt`、`state.json` | 客户端配置和内部客户端状态 |
+| `service_params.json` | 可用时的服务安装参数；敏感环境值已掩码 |
+| `metrics.txt` | 可用时缓冲的客户端指标；对等节点标识符已匿名化 |
+
+使用 `--anonymize` 时，公共 IP 地址、域名和 MAC 地址会在所有文件中被一致替换，使调试包在敏感值被掩码的同时保持可读；私有、CGNAT 和链路本地 IP 范围会保留，接口名称不会匿名化。添加 `--anonymize-level strict`（隐含 `--anonymize`）还会掩码这些内部 IP 范围、对等节点名称和 WireGuard 公钥。在这两个级别下，状态文件都保留每个远程对等节点的 NetBird IPv4 地址，以及 `netbird.io` 下的对等节点名称。私钥和 SSH 密钥绝不会包含在内，数据包捕获（`capture.pcap`）也不会包含在匿名化调试包中，因为它包含原始解密数据包。
+
+### 针对特定时间进行调试
+
+要捕获特定时间段的日志，可以使用 `debug for` 命令。它会在指定的时间过去后生成调试包。
+
+```shell
+netbird debug for 5m --system-info
+```
+
+<Note>
+  标志 `--anonymize (-A)` 可用于在需要时匿名化日志和状态输出中的 IP 地址及非 netbird.io 域名。
+</Note>
+
+要捕获 `up` 和 `down` 过程中出现的任何问题，此命令会将日志级别设置为 `TRACE` 并让 netbird 反复 `up` 和 `down` 几次。
+5 分钟后，netbird 状态将恢复到之前的状态，并生成调试包。
+
+### 上传调试包
+
+从 `0.43.1` 版本起，你可以使用 `--upload-bundle (-U)` 标志与 NetBird 开发团队分享调试包，而无需本地管理员权限。
+它会安全地生成调试包并上传到我们的服务器，供 NetBird 开发团队访问。示例如下：
+
+针对特定时间进行调试并上传调试包：
+
+```shell
+netbird debug for 1m --system-info --upload-bundle
+```
+
+要在不重启客户端的情况下生成调试包然后上传：
+
+```shell
+netbird debug bundle --system-info --upload-bundle
+```
+
+这将输出一个 `Upload file key`，它实际上是我们内部存储系统中的一个随机文件名，可以安全地通过 GitHub Issues、Slack 或 Discord 等公开渠道与我们分享。
+上传调试包不会从临时目录中删除本地 ZIP。
+
+```shell
+netbird debug bundle --system-info --upload-bundle
+Local file:     
+/tmp/netbird.debug.2611377582.zip
+Upload file key:
+1234567890ab27fb37c88b3b4be7011e22aa2e5ca6f38ffa9c4481884941f726/12345678-90ab-cdef-1234-567890abcdef
+```
+
+<Note>
+  标志 `--anonymize` 可用于在需要时匿名化日志和状态输出中的 IP 地址及非 netbird.io 域名。
+</Note>
+
+<Note>
+  使用 `--upload-bundle-url` 上传到自定义端点（例如自托管上传服务器）需要 `--upload-bundle`、root/管理员权限和一个 `https` URL。要上传到使用 `http` 或不受信任 TLS 证书的服务器，请添加 `--upload-bundle-insecure`。如果没有 `--upload-bundle`，命令会失败并提示 `--upload-bundle-url requires --upload-bundle`。
+</Note>
+
+<Warning>
+  `--upload-bundle-insecure` 会跳过证书验证，因此路径上的任何东西都可能在传输过程中读取或篡改调试包。请仅对你控制的网络上你控制的端点使用它，并考虑同时使用 `--anonymize`，因为调试包包含日志、对等节点地址和主机名。
+</Warning>
+
+### 通过 GUI 上传调试包
+桌面应用可以在不使用 CLI 的情况下创建并可选择上传调试包。打开**设置 → 故障排查**。
+
+<p>
+    <img src="/docs-static/img/help/troubleshooting-client/ui-settings.png" alt="NetBird 桌面应用中的故障排查设置" className="imagewrapper-big"/>
+</p>
+
+选择适合该问题的数据和捕获行为：
+
+* **匿名化敏感数据**在支持的情况下掩码 IP 地址、域名、接口名称和对等节点标识符。
+* **包含系统信息**添加路由、接口、解析器状态和防火墙信息。
+* **上传调试包到 NetBird 服务器**将完成的归档上传到 NetBird 固定的调试包服务。禁用它可将调试包保留在本地。
+* **启用跟踪日志**在收集调试包期间临时提高客户端日志级别。
+* **重启连接**在收集期间切换 NetBird 连接。如果重新连接会让问题消失，请禁用它。
+* **捕获数据包**在收集新日志时添加数据包捕获。数据包捕获不包含在匿名化调试包中，因为它们包含原始数据包。
+* **捕获时长**接受 1–30 分钟。
+
+<p>
+    <img src="/docs-static/img/help/troubleshooting-client/ui-bundle-wizard.png" alt="NetBird 桌面应用中的调试包捕获选项" className="imagewrapper-big"/>
+</p>
+
+点击**创建调试包**。在收集日志期间你可以取消。操作完成后：
+
+* 如果启用了**上传调试包到 NetBird 服务器**，应用会显示一个上传密钥。复制该密钥并与 NetBird 团队分享。
+* 如果禁用了上传，应用会显示 ZIP 位置和一个**打开文件夹**按钮。
+
+在这两种情况下，ZIP 都存储在上面列出的平台临时目录中的本地位置。
+
+<p>
+    <img src="/docs-static/img/help/troubleshooting-client/ui-bundle-success.png" alt="NetBird 桌面应用中已完成并带密钥上传的调试包" className="imagewrapper-big"/>
+</p>
+
+如果你将调试包保留在本地，请通过你正在使用的支持渠道附上该 ZIP。
+
+### 远程生成调试包
+
+管理员可以通过管理 API 或控制台远程向对等节点客户端请求调试包。有关远程作业能力、权限和配置的完整概述，请参阅[远程作业文档](/manage/peers/remote-jobs)。
+
+这在排查本地访问受限的远程机器上的问题时，或与使用命令行工具不熟悉的最终用户合作时特别有用。
+
+当请求远程调试包时：
+1. 管理服务向目标对等节点发送作业请求
+2. 对等节点客户端接收作业并自动生成调试包
+3. 生成的调试包被上传到一个集中位置
+4. 管理员收到上传密钥以访问该调试包
+
+#### 使用管理 API
+
+你也可以通过管理 API 以编程方式触发远程调试包。
+
+有关完整的 API 参考，请参阅[对等节点 API 文档](/ipa/resources/peers#create-peer-debug-bundle-job)，包括：
+- 创建调试包作业
+- 列出某个对等节点的所有作业
+- 获取作业状态和上传密钥
+
+#### 使用控制台
+
+你可以直接从 NetBird 控制台触发远程调试包，无需 CLI 访问。
+
+**要生成远程调试包：**
+
+1. 在控制台中导航到**对等节点**
+2. 点击你要排查的对等节点
+3. 点击**运行远程作业**按钮（该对等节点必须在线且已连接）
+4. 从下拉菜单中选择**调试包**
+5. 配置调试包选项：
+   - **日志文件数量**：要包含的日志文件数（1-50，默认：10）
+   - **启用包时长**（可选）：在生成调试包前收集特定时间段（1-5 分钟）的日志
+   - **匿名化日志数据**：删除 IP 地址和域名等敏感信息
+6. 点击**创建调试包**
+
+**查看作业状态和结果：**
+
+触发后，该作业会出现在对等节点详情页面的**远程作业**部分。表格显示：
+- **类型**：作业类型（调试包）
+- **状态**：待处理（黄色）、已完成（绿色）或失败（红色）
+- **创建/更新**：作业生命周期的时间戳
+- **输出**：完成后，显示你可以复制并与 NetBird 支持团队分享的上传密钥
+
+点击上传密钥即可自动复制。通过 GitHub Issues、Slack、Discord 或支持渠道分享此密钥。
+
+#### 限制
+
+- 对等节点必须在线并连接到管理服务才能接收作业
+- 根据日志大小和系统信息，生成调试包可能需要几秒到几分钟
+- 调试包会自动上传到 NetBird 的安全存储（对于自托管部署，则上传到你配置的上传端点）
+- 出于安全考虑，上传密钥会在 30 天后过期
+
+### 追踪防火墙规则
+
+如果连接被阻止且你怀疑是策略问题，`debug trace` 命令可以让你模拟一个数据包穿过防火墙规则，而无需发送真实流量。完整用法和示例请参阅 [CLI 参考](/get-started/cli#debug-trace)。
+
+```shell
+netbird debug trace in 100.64.1.1 self -p tcp --dport 80
+```
+
+<Note>
+在 Linux 上，用户空间数据包过滤器仅在内核防火墙后端（nftables/iptables）不可用时才生效。`debug trace` 主要在 macOS 和 Windows 上有用。
+</Note>
+
+### 高级环境变量
+
+客户端提供了用于调整路由、防火墙行为、ICE 连接和 WireGuard 模式的环境变量。这些可以帮助解决边缘情况（例如 `NB_USE_LEGACY_ROUTING` 用于路由环路问题、`NB_WG_KERNEL_DISABLED` 强制使用用户空间 WireGuard、`NB_SKIP_NFTABLES_CHECK` 回退到 iptables）。完整列表请参阅[客户端环境变量](/client/environment-variables)。
+
+## 在客户端启用调试日志
+
+可以使用以下命令临时设置日志。
+
+```shell
+netbird debug log level debug
+```
+
+或
+
+```shell
+netbird debug log level trace
+```
+
+下次守护进程重启时，日志级别将恢复为配置的级别。
+
+使用 `netbird down` 和 `netbird up` 不会重置日志级别。
+
+要**永久**设置日志级别，请按照你的平台的步骤操作：[Linux](/help/troubleshooting-client/linux#set-the-log-level-permanently)、[Windows](/help/troubleshooting-client/windows#set-the-log-level-permanently)、[macOS](/help/troubleshooting-client/macos#set-the-log-level-permanently) 或 [Android](/help/troubleshooting-client/android#enable-trace-logs-and-capture-them-with-adb)。
+
+<Note>
+  默认日志级别为 `info`。要恢复原始状态，可以用 `info` 代替 `debug` 或 `trace` 重复上述操作。
+</Note>
+
+## 以前台模式运行客户端
+
+你可以以前台模式运行客户端，在终端中查看日志。这在调试客户端问题时很有用。在 Linux 和 macOS 上：
+
+```shell
+sudo netbird service stop
+sudo netbird up -F
+```
+
+在 Windows 上，前台模式需要 PSExec，因为客户端以系统账户运行。请参阅 Windows 页面上的[以前台模式运行客户端](/help/troubleshooting-client/windows#run-the-client-in-foreground-mode)。
+
+## 在用户空间启用 WireGuard
+
+有时，你希望测试 NetBird 运行在用户空间模式而不是内核模块上。这可以用来检查 NetBird 在内核模式下的防火墙管理是否有问题。
+
+你必须以前台模式运行客户端，并将环境变量 `NB_WG_KERNEL_DISABLED` 设置为 `true`。
+
+```shell
+sudo netbird service stop
+sudo bash -c 'NB_WG_KERNEL_DISABLED=true netbird up -F'  > /tmp/netbird.log
+```
+
+## 当客户端无法管理防火墙规则时
+
+在 Linux 上，客户端会安装自己的 `nftables` 或 `iptables` 规则来过滤流量，并在路由对等节点上转发路由流量。某些主机缺少这些规则所依赖的 netfilter 模块，例如用于策略路由的 `mark` 匹配或用于匹配地址集的 `ipset`。客户端会报告这一点，并在没有原生防火墙的情况下继续运行：
+
+```
+WARN client/firewall/create_linux.go:55: failed to create native firewall:
+init firewall: router init: create containers: add static nat rules:
+add outbound masquerade rule: running [/sbin/iptables -t nat
+-A NETBIRD-RT-NAT -m mark --mark 0x1bd21 ! -o lo -j MASQUERADE --wait]:
+exit status 2: iptables v1.8.3 (legacy):
+Couldn't load match `mark':No such file or directory
+. Proceeding with userspace
+```
+
+发生这种情况后，NetBird 仍会继续工作。过滤转移到用户空间数据包过滤器，在路由对等节点上转发路径也转移到用户空间，这比让内核转发要慢。这种情况通常出现在设备和 NAS 固件上。
+
+要恢复内核路径，请从范围较窄的选项开始，因为它们让 NetBird 继续负责过滤：
+
+- 如果固件提供了缺少的模块，请在主机上加载它，例如针对上面 `mark` 匹配的 `xt_mark`。
+- `NB_SKIP_NFTABLES_CHECK` 让客户端直接使用 iptables 后端，这在 nftables 存在但无法工作时有帮助。
+- `NB_USE_LEGACY_ROUTING` 回退到更简单的路由方法，不依赖 `fwmark` 或 `ip rule`。
+
+这两个变量都在[客户端环境变量](/client/environment-variables)中有说明。
+
+如果主机无法支持客户端的规则，而你更愿意使用主机已有的防火墙工具，请完全停止客户端管理规则：
+
+```shell
+netbird up --disable-firewall
+```
+
+<Warning>
+此标志与上面的自动回退不同。使用 `--disable-firewall` 时，客户端不管理主机防火墙规则，用户空间数据包过滤器也不会接管，因此 NetBird 不会在此对等节点上实施任何访问控制。你在 NetBird 中配置的策略不会在此应用，任何能通过隧道访问此对等节点的对等节点都不会被过滤，除非你用主机自身的防火墙重新建立这些限制。只在你确实会这样做的地方使用它。
+</Warning>
+
+然后你需要承担客户端原本做的两项工作。
+
+1. 如果该对等节点为其它节点路由流量，请开启转发：
+
+```shell
+sudo sysctl -w net.ipv4.ip_forward=1
+sudo sysctl -w net.ipv6.conf.all.forwarding=1
+```
+
+2. 用你自己的过滤规则替换 NetBird 原本实施的访问控制，作用于 NetBird 接口（`wt0`），使用主机提供的任何工具，例如 iptables、nftables 或设备自身的防火墙界面。反映你在 NetBird 策略中预期的访问方式，并默认拒绝任何未明确允许的内容。
+
+要确认结果，请用 `sysctl net.ipv4.ip_forward` 检查转发，然后从另一个对等节点测试你真正关心的流量。隧道可能建立并在 `netbird status -d` 中报告健康，而过滤或转发仍然缺失。
+
+## 调试 GRPC
+
+NetBird 客户端使用 GRPC 框架与管理服务和信令服务通信。使用这些参数，你可以为此服务设置详细日志。
+
+```shell
+sudo netbird service stop
+sudo bash -c 'GRPC_GO_LOG_VERBOSITY_LEVEL=99 GRPC_GO_LOG_SEVERITY_LEVEL=info netbird up -F' > /tmp/netbird.log
+```
+
+## 调试 ICE 连接
+
+NetBird 客户端通过 [RFC 8445](https://datatracker.ietf.org/doc/html/rfc8445) 中描述的交互式连接建立（ICE）协议与其它对等节点通信。要调试连接过程，请使用 `PIONS_LOG_DEBUG` 或 `PIONS_LOG_TRACE` 变量为 [Pion/ICE](https://github.com/pion/ice) 库设置详细日志。
+
+```shell {{ title: '环境变量' }}
+PIONS_LOG_DEBUG=all
+NB_LOG_LEVEL=debug
+```
+
+```shell
+sudo netbird service stop
+sudo bash -c 'PIONS_LOG_DEBUG=all NB_LOG_LEVEL=debug netbird up -F' > /tmp/netbird.log
+```
+
+## 客户端登录失败
+
+在 `config.json` 文件的整个生命周期内，单台机器只能以同一用户/登录方式连接到一个 NetBird 账户：
+
+- Linux/MacOS 为 `/var/lib/netbird/default.json`
+- Windows 为 `C:\ProgramData\netbird\default.json`
+
+当你尝试在登录时使用安装密钥/不同的 SSO 用户账户时，可能会看到如下错误：
+
+```
+2025-04-08T15:03:04+01:00 ERRO management/client/grpc.go:351: failed to login to Management Service: rpc error: code = PermissionDenied desc = peer login has expired, please log in once more
+2025-04-08T15:03:04+01:00 ERRO management/client/grpc.go:351: failed to login to Management Service: rpc error: code = PermissionDenied desc = invalid user
+2025-04-08T15:03:04+01:00 ERRO client/internal/login.go:145: failed registering peer rpc error: code = PermissionDenied desc = invalid user,00000000-0000-0000-0000-000000000000
+2025-04-08T15:03:04+01:00 WARN client/server/server.go:267: failed login: rpc error: code = PermissionDenied desc = invalid user
+```
+
+<Note>
+  从 `0.50.0` 版本开始，`invalid user` 消息的描述更清晰：
+  `peer is already registered by a different User or a Setup Key`
+</Note>
+
+
+遇到此问题最常见的例子有：
+
+- 一台共享机器，和/或之前由其他人登录过的机器，
+- 之前使用安装密钥登录、但现在尝试 SSO 登录的机器，
+- 用户误选了某个选项，
+- 用户在开始工作时使用不同的浏览器/配置文件，或在 SSO 登录时选错了账户，
+
+如果你知道之前登录的确切对等节点，只需在控制台中删除它，无需其它操作，然后再次尝试登录。
+
+否则，要解决此问题，你需要在 NetBird 客户端守护进程停止时手动删除该文件，以便以不同的用户/安装密钥使用这台机器：
+
+1. `netbird service stop`
+2. `sudo rm /var/lib/netbird/default.json` (*nix) or `rm C:\ProgramData\netbird\config.json` (Windows)
+3. `netbird service start`
+
+## 调试对网络资源的访问
+
+本节是针对对等节点为 `Connected` 但路由对等节点后面的服务无法访问这种情况的实操级命令手册。若要先了解概念模型（流量在哪里停止，以及 TCP 握手作为 NetBird 问题与应用问题的分界线），请从[排查资源连通性](/help/troubleshooting-resource-connectivity)开始。然后本节用具体命令走一遍同样的检查。
+
+本节先给出所涉及的机器和服务的术语表，接着介绍一个具体用例，先简明概述常用步骤，再展开为详细的逐步演练。
+
+### 术语表
+
+我们将对 NetBird 网络之外的资源使用以下名称：
+
+- `int-net1`：内部网络 `10.123.45.0/24`，
+- `srv-c`：运行在 `10.123.45.17` 的内部 HTTP 服务器，
+- `int-dns1`：运行在 `10.123.45.6` 的内部 DNS 服务器，
+- `int-dns2`：运行在 `10.7.8.9` 的内部 DNS 服务器，
+- `cf-dns`：可通过互联网访问的 CloudFlare DNS 服务器，地址为 `1.1.1.1` 和 `1.0.0.1`，
+
+以及以下 NetBird 网络资源：
+
+- `peer-a`：运行 NetBird 客户端的最终用户设备，
+- `peer-b`：内部网络中运行 NetBird 客户端的 Linux 服务器，
+  - 它可以直接访问整个 `int-net1` IP 范围，
+- `users:employees`：包含 `peer-a` 的 NetBird 组，
+- `routers:int-net1`：包含 `peer-b` 的 NetBird 组，
+- `access:srv-c`：仅作为 `srv-c` 的 ACL 规则目标的 NetBird 组，
+- `access:int-net1`：作为整个子网 ACL 规则目标的 NetBird 组，
+- `net-a`：一个 NetBird 网络
+  - `net-a:srv-c`：处理到 `10.123.45.17/32`（`srv-c`）流量的网络资源，
+  - `net-a:int-net1`：处理到 `10.123.45.0/24`（`int-net1`）流量的网络资源，
+- `route:int-net1`：处理到 `10.123.45.0/24`（`int-net1`）流量的 NetBird 网络路由，
+- `route:srv-c`：处理到 `10.123.45.17/32`（`srv-c`）流量的 NetBird 网络路由，
+
+### 从 `peer-a` 访问 `srv-c`
+
+简而言之：
+
+1. `peer-b` 能否直接访问 `srv-c` 的 `80` 端口？
+2. 路由对等节点 `peer-b` 能否向 `srv-c` 转发流量？
+3. NetBird 的网络路由资源是否已配置？
+4. NetBird 的访问控制规则是否允许从 `peer-a` 访问目标的 ACL 组？
+5. `peer-a` 的操作系统是否配置为使用该路由？
+
+从 `peer-a` 到 `peer-b` 的连通性不需要访问控制规则。
+
+#### `peer-b` 是否能直接访问 `srv-c` 的 `80` 端口？
+
+登录到 `peer-b` 后，你可以通过执行以下任一命令来确认/排查 HTTP `80` 端口连接：
+
+```shell
+curl -v "http://10.123.45.17"
+curl --fail -v --max-time=2 "http://10.123.45.17:80"
+wget -O - --timeout=2 "http://10.123.45.17:80"
+nc -nvz -w 2 10.123.45.17 80
+```
+
+You can also try `ping` (an ICMP packet), but the firewall might have a different configuration for ICMP and TCP ports:
+
+```shell
+ping --numeric --count=1 --timeout=2 10.123.45.17
+```
+
+#### Can a routing peer `peer-b` forward traffic to `srv-c`?
+
+This is more complicated to test, but usually boils down to confirming `net.ipv4.ip_forward` is set to `1` on `peer-b`'s
+Linux operating system:
+
+```shell
+> sysctl net.ipv4.ip_forward
+net.ipv4.ip_forward = 1
+```
+
+It should be set up automatically by the NetBird client unless it runs inside a container (which would not be able
+to modify `sysctl`), then it requires manual setup.
+
+For setting up the value persistently (across reboots) please consult your operating system's documentation.
+It is often handled by either `/etc/sysctl.conf` or `/etc/sysctl.d/*.conf` files.
+
+Testing the functionality in practice involves:
+
+- connecting to another machine with direct access to `peer-b`,
+- adding a routing table entry to route `int-net1` (`10.123.45.0/24`) traffic through it,
+- trying to at least `ping 10.123.45.17` (`srv-c`)
+
+#### Are NetBird's network routing resources configured?
+
+For NetBird network routing resources configurations you can use either (new) _Networks_ or (old) _Routes_.
+
+A Network `net-a` should have at minimum:
+
+- _Network Resource_: `net-a:srv-c` with either of:
+  - an _Address_ set to `10.123.45.17/32` to configure route to `srv-c` exclusively and nothing else,
+  - _Assigned Groups_ set to `access:srv-c`
+- _Routing Peer Group_ assigned to `routers:int-net1`
+
+A _Network Route_ `route:srv-c` should have at least:
+
+- a _Network Range_ set to `10.123.45.17/32` to configure route to `srv-c` exclusively and nothing else,
+- _Routing Peer Group_ assigned to `routers:int-net1`,
+- _Distribution Group_ assigned to `users:employees`,
+- (optional) _Access Control Groups_ assigned to `access:srv-c`,
+
+You can loosen the rules and replace following to grant access to the whole `int-net1` network range:
+
+- _Address_: `10.123.45.17/32` -> `10.123.45.0/24`,
+- _Assigned Groups_ / _Access Control Groups_: `access:srv-c` -> `access:int-net1`
+
+#### Do NetBird's Access Control rules allow access from `peer-a` to the target's ACL Group?
+
+You can skip this check, when you are using (old) Network Route feature without filling in _Access Control Groups (
+optional)_ section.
+
+Otherwise, there should be an _Access Control Policy_ present allowing traffic from one of `peer-a`'s Groups to:
+
+- _Networks Resource_'s _Assigned Groups_: `access:srv-c` or `access:int-net1`,
+- _Network Route_'s _Access Control Groups_: `access:srv-c` or `access:int-net1`,
+
+You can confirm the _Policy_ is working by:
+
+1. logging in to `peer-a`,
+2. issuing `netbird status -d` command,
+3. finding `peer-b.netbird.cloud` under `Peers detail`,
+4. finding `10.123.45.0/24` or `10.123.45.17/32` under `peer-b.netbird.cloud`'s _Networks_ field,
+
+In the most specific setup it should have at:
+
+- have `TCP` protocol selected,
+- a blue arrow should point from left to right and a second right-to-left arrow should be greyed out,
+- a _Source group_ set to `users:employees`,
+- a _Destination group_ set to `access:srv-c`,
+- have `80` in the Ports section,
+
+Just like with the previous section you can loosen the above example by:
+
+- replacing `access:srv-c` _Group_ with `access:int-net1` _Group_,
+- allowing `ALL` protocol, _Ports_ will become greyed out because all traffic will be allowed,
+- creating a bidirectional rule (both arrows should be green),
+- selecting a different source group from the pool assigned to `peer-a`,
+  - it could be built-in `All` group, but it is discouraged,
+- selecting a different destination group from the pool assigned to `peer-b`,
+  - it could be built-in `All` group, but it is discouraged,
+
+#### Is `peer-a`'s operating system configured to use the route?
+
+After all resources are configured in the NetBird management you should check whether they are
+properly registered with your operating system.
+
+You can start by checking NetBird client's configuration with `netbird status -d` command:
+
+```shell
+% netbird status -d                                                                                                                    
+Peers detail:
+ brys-vm-nbt-ubuntu-isolated-01.netbird.cloud:
+...
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+...
+  Networks: 10.123.45.0/24
+...
+Peers count: 1/1 Connected
+```
+
+You should be primarily looking for _Networks_ section under each _Peers detail_, but you can also check:
+
+- _Peer_'s name,
+- _Peer_'s _Status_: it should be `Connected`,
+- _Peer_'s _Connection type_: it can be either `P2P` (direct) or `Relayed` (over the Internet),
+- _Peers count_ near the end of the output,
+
+If it's missing you can search for clues with `netbird networks ls` command:
+
+```shell
+% netbird networks ls
+Available Networks:
+...
+  - ID: net-a:int-net1
+    Network: 10.123.45.0/24
+    Status: Selected
+...
+```
+
+The _Status_ could be `Not Selected`, which you can fix with `netbird networks select <ID>` or
+`netbird networks select all`
+
+##### Verifying routing configuration on the Windows operating system
+
+Below commands assume running a PowerShell prompt with administrator's privileges.
+
+The easiest way is to read output of `Get-NetRoute` command:
+
+```shell
+PS C:\Users\user> Get-NetRoute
+
+ifIndex DestinationPrefix                              NextHop                                  RouteMetric ifMetric PolicyStore
+------- -----------------                              -------                                  ----------- -------- -----------
+...
+17      10.123.45.255/32                             0.0.0.0                                          256 5        ActiveStore
+17      10.123.45.0/24                               0.0.0.0                                            1 5        ActiveStore
+...
+17      100.83.255.255/32                              0.0.0.0                                          256 5        ActiveStore
+17      100.83.183.133/32                              0.0.0.0                                          256 5        ActiveStore
+17      100.83.0.0/16                                  0.0.0.0                                          256 5        ActiveStore
+...
+```
+
+You should be looking for your specific subnet's IP ranges (`10.123.45.0/24` in case of `int-net1`) and anything from
+`100.*.0.0/16` range.
+
+Some other alternatives are `route print` & `Get-NetIPConfiguration`.
+
+##### Verifying routing configuration on the MacOS operating system
+
+The easiest way to verify system configuration is `netstat -nr` command:
+
+```shell
+% netstat -nr
+
+Routing tables
+
+Internet:
+Destination        Gateway            Flags               Netif Expire
+...    
+100.83/16          utun100            USc               utun100       
+100.83.19.63       100.83.19.63       UH                utun100       
+...
+10.123.45          utun100            USc               utun100       
+...
+
+Internet6:
+Destination                             Gateway                                 Flags               Netif Expire
+...
+```
+
+You should be looking for `utun*` interface in 4th column and searching the rows for
+your specific subnet's clamped IP ranges (`10.123.45` in case of `int-net1`) and anything from `100.*/16` range.
+
+##### Verifying routing configuration on the Linux operating system
+
+Depending on specifics of your Linux distribution (or even your configuration of it) you should be able to use either
+`iproute2` or `net-tools` family of network commands.
+
+NetBird client stores its custom routes in the routing table `7120` (or `0x1BD0`) when it's available (through
+`iproute2` interface).
+
+For `iproute2`  (`ip`, `ss` tools):
+
+- `ip route` to find built-in `100.*.0.0/16` route,
+- `ip route show table 7120` or `ip route show table all` to find the specific routed networks,
+
+For `net-tools` (`ifconfig`, `route`, `netstat` tools):
+
+- `route -n` to find built-in `100.*.0.0/16` route,
+- neither `route` nor `netstat` support viewing content of custom routing tables,

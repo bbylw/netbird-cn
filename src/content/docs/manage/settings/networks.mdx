@@ -1,0 +1,58 @@
+---
+title: "网络设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '配置账户范围的网络设置，例如自定义 IPv4 网络范围、自定义对等节点 DNS 域名，以及路由对等节点的 DNS 解析。'
+
+# 网络设置
+
+账户设置中的 `Networks` 选项卡包含适用于账户中每个对等节点的网络范围配置：对等节点命名的 DNS 域名、对等节点获取地址的 IP 范围，以及路由域名的 DNS 解析行为。
+
+要找到它，请登录你的 NetBird 控制台并导航到 `Settings` > `Networks`。
+
+## DNS 域名
+
+每个对等节点都会获得一个由其对等节点 DNS 标签和账户 DNS 域名组成的 DNS 名称，例如 `server-1.netbird.cloud`。`DNS Domain` 设置会将默认域名替换为你自己的域名，使对等节点解析为例如 `server-1.vpn.example.com`。
+
+当该字段为空时，账户使用服务器默认值：NetBird Cloud 上为 `netbird.cloud`，自托管部署上为 `netbird.selfhosted`（自托管服务器也可以在管理配置中设置不同的默认值）。
+
+该值必须是有效的域名，不能包含通配符，例如 `example.com` 或 `intra.example.com`。它也不能是你在同一账户中已经用作[自定义 DNS 区域](/manage/dns/custom-zones)的域名；否则更新会因冲突错误而被拒绝。
+
+<Note>
+    请使用在公共互联网上无法解析的域名，例如没有公共记录的专用子域名 `vpn.example.com`。NetBird 客户端会自行响应该域名的查询，因此将其指向真实的、可公开解析的域会覆盖你对等节点的 DNS 结果。
+</Note>
+
+## 网络范围
+
+对等节点从账户的网络范围中获取其 NetBird IPv4 地址。新账户会从 `100.64.0.0/10` 运营商级 NAT 地址块中随机分配一个 `/16` 子网，例如 `100.77.0.0/16`，因此覆盖网络不会与常见的私有 LAN 范围冲突。
+
+`Network Range` 设置允许你将其替换为 CIDR 表示法的自定义 IPv4 范围，例如 `10.100.0.0/16`。该范围必须满足以下条件：
+
+- 必须是有效的 IPv4 CIDR 前缀。不允许环回、组播和链路本地范围。
+- 前缀最长为 `/28`（16 个地址）。更大的前缀（如 `/29`）会因过小而被拒绝。
+- 必须足以容纳你当前的对等节点加上 50% 的缓冲，最少 10 个可用地址。例如，有 100 个对等节点时，范围至少需要 150 个地址，即 `/24` 或更大。
+
+<Warning>
+    更改网络范围会立即重新分配账户中**每个对等节点**的 NetBird IP。对等节点会从新范围获得新地址，已连接的客户端会收到更新的网络映射，反向代理服务会重新加载以获取新 IP。任何直接引用旧 NetBird IP 的内容（例如 NetBird 之外的防火墙规则或脚本）都需要更新。在可能的情况下，请使用 DNS 名称或组来引用对等节点，而不是使用 IP。
+</Warning>
+
+## IPv6 设置
+
+同一选项卡上的 `IPv6 Network Range` 和 `IPv6 Enabled Groups` 设置控制双栈覆盖地址。有关如何启用 IPv6 和配置 IPv6 范围，请参阅 [IPv6 覆盖网络地址](/manage/settings/ipv6)。
+
+## 启用路由对等节点 DNS 解析
+
+启用后，对路由域名资源的 DNS 查询将在路由对等节点上执行，而不是在每个客户端上执行，因此客户端无需自行解析这些名称。它需要 NetBird 客户端 v0.35 或更高版本，更改在客户端重启后生效。有关它如何影响域名资源的详细信息，请参阅[路由对等节点 DNS 解析](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution)。
+
+## 流量事件
+
+在 NetBird Cloud 上，该选项卡还包含一个实验性的 `Enable Traffic Events`（启用流量事件）部分，用于记录对等节点之间的连接事件。有关套餐要求和配置，请参阅[流量事件日志](/manage/activity/traffic-events-logging)。
+
+## 更改设置
+
+1. 前往 `Settings` > `Networks`。
+2. 调整设置。无效值（例如格式错误的 CIDR 范围或域名）会被就地标记。
+3. 点击 `Save Changes`（保存更改）。`Enable Routing Peer DNS Resolution` 开关会立即保存，无需点击按钮。
+
+你需要具有更新账户设置的权限才能更改这些值，实际中这意味着所有者或管理员。具有只读设置访问权限的角色（例如 `Network Admin` 和 `Auditor`）可以打开该选项卡，但字段对其禁用。

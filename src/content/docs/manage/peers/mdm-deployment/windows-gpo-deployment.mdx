@@ -1,0 +1,149 @@
+---
+title: "使用组策略 (GPO) 部署 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "使用组策略将 NetBird 部署到已加入域的 Windows 设备机群：通过 NetBird ADMX 模板强制实施客户端设置，并使用计算机启动脚本静默安装 MSI。"
+
+# 使用组策略 (GPO) 部署 NetBird
+
+向已加入域的 Windows 设备机群推出 NetBird 会带来两个问题：在每台机器上安装客户端而无需逐台操作，以及确保用户无法将其指向错误的服务器或放宽您的安全态势所依赖的设置。在 Active Directory 环境中，组策略一次性解决这两个问题。策略 GPO 将受管值写入注册表，NetBird 客户端将其作为最高优先级配置层强制实施，而计算机启动脚本执行静默 MSI 安装。写入策略永远不会启动连接：用户在首次连接时通过您的身份提供者进行身份验证。
+
+本指南端到端介绍一次部署。客户端如何合并和锁定 MDM 管理的设置，在[MDM 集成](/client/mdm-integration)页面上介绍；本指南重点介绍如何使用组策略下发这些设置。
+
+我们在整个过程中使用一个运行示例：Active Directory 域 `ad.example.com` 和位于 `https://api.example.com:443` 的自托管管理服务。如果您使用 NetBird 云版，请跳过管理 URL 策略，其余保持原样。
+
+## 前提条件
+
+- 一个 Active Directory 域，以及有权创建和链接 GPO 的组策略管理控制台 (GPMC) 访问权限。
+- NetBird 客户端 **v0.73.0 或更高版本**。较早版本完全忽略受管策略，因此请相应地固定您的安装程序来源。
+- 一个 [NetBird 账户](https://app.netbird.io)，并决定要强制实施哪些设置。从最小权限开始：强制实施您的态势所需的设置，其余保持不受管理。
+
+## 1. 导入 ADMX 模板
+
+NetBird 在客户端仓库中提供组策略管理模板。下载与您部署的客户端版本匹配的 [`netbird.admx`](https://github.com/netbirdio/netbird/blob/main/docs/netbird.admx) 和 [`netbird.adml`](https://github.com/netbirdio/netbird/blob/main/docs/netbird.adml) 对，并将文件复制到域中央存储：
+
+```powershell
+Copy-Item netbird.admx '\\ad.example.com\SYSVOL\ad.example.com\Policies\PolicyDefinitions\'
+Copy-Item netbird.adml '\\ad.example.com\SYSVOL\ad.example.com\Policies\PolicyDefinitions\en-US\'
+```
+
+上面的链接跟踪最新开发版本；要将模板固定到您部署的发行版，请在该发行版的 tag 下浏览相同的文件（将 URL 中的 `main` 替换为 tag，例如 `v0.75.0`）。
+
+重新打开组策略管理编辑器。策略将出现在 **计算机配置 > 策略 > 管理模板 > NetBird** 下。
+
+## 2. 创建策略 GPO
+
+创建一个名为 `NetBird Policy` 的 GPO，将其链接到包含目标计算机对象的 OU，并启用您要强制实施的设置。对于我们的示例用户工作站机群：
+
+| 策略 | 值 | 效果 |
+| --- | --- | --- |
+| 管理 URL | `https://api.example.com:443` | 设备只与您的服务器通信 |
+| 阻止入站 | 已启用 | 设备不接受来自其他对等节点的入站连接 |
+| 禁用服务器路由 | 已启用 | 设备不能充当路由对等节点 |
+| 禁用配置 | 已启用 | 用户无法切换到另一个 NetBird 账户 |
+| 禁用更新设置 | 已启用 | 客户端设置对用户变为只读 |
+
+**这五条只是本指南的示例态势，而非完整目录：**模板覆盖每个受支持的设置，从终止开关到 Rosenpass 和 WireGuard 端口。请参阅 MDM 集成页面上的[完整键参考](/client/mdm-integration#policy-keys-reference)，并强制实施您的态势所需的集合。
+
+务必使用显式端口写入管理 URL（`https://api.example.com:443`，而非 `https://api.example.com`）。
+
+每个值都落在 `HKLM\Software\Policies\NetBird` 中。如果您更喜欢组策略首选项注册表项或 `reg import` 而非 ADMX，请用那些工具写入相同的值；客户端不关心是哪个工具写入的。模板旁边还附带一个包含每个受支持键的注释示例 [`netbird-policy.reg`](https://github.com/netbirdio/netbird/blob/main/docs/netbird-policy.reg)。
+
+<Note>
+在推出时，顺序只重要一次：在强制实施**禁用更新设置之前**，先正确设置管理 URL。该策略会从 GUI 和 CLI 都 锁定配置更改，因此它生效后，您在此构建的策略通道是更正 URL 的唯一途径。更正仍会传播：受管值大约每分钟重新读取一次。
+</Note>
+
+## 3. 创建安装 GPO
+
+策略本身只配置 NetBird，不安装任何东西；仅收到策略 GPO 的机器只会在客户端到来之前保留无效的注册表值。脚本唯一剩下的工作就是 MSI 安装，因此让脚本严格只做这件事。
+
+将以下内容保存为域计算机可读共享中的 `Install-NetBird.ps1`，例如 `\\ad.example.com\SYSVOL\ad.example.com\scripts\`：
+
+```powershell
+# Silent NetBird MSI install for GPO computer startup. Logs to file, no console output.
+$ErrorActionPreference = 'Stop'
+$log = "$env:ProgramData\NetBird\netbird-deploy.log"
+New-Item -ItemType Directory -Path (Split-Path $log) -Force | Out-Null
+function Write-Log($m) { "$(Get-Date -Format s) $m" | Out-File $log -Append -Encoding UTF8 }
+
+# Idempotent: never touch an existing install.
+$installed = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+             Where-Object { $_.DisplayName -like 'NetBird*' }
+if ($installed) { Write-Log "NetBird $($installed.DisplayVersion) already installed."; exit 0 }
+
+# Download the MSI (or copy it from an internal share instead).
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$msi = "$env:TEMP\netbird.msi"
+try {
+    Invoke-WebRequest 'https://pkgs.netbird.io/windows/msi/x64' -OutFile $msi -UseBasicParsing -TimeoutSec 300
+} catch {
+    Write-Log "MSI download failed: $($_.Exception.Message)"; exit 1
+}
+
+# Refuse to execute an installer that is not validly signed by NetBird.
+$sig = Get-AuthenticodeSignature $msi
+if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=NetBird*') {
+    Write-Log "MSI signature rejected (status: $($sig.Status), signer: $($sig.SignerCertificate.Subject))"; exit 1
+}
+
+$p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart',
+     '/l*v', "`"$env:ProgramData\NetBird\netbird-install.log`"") -Wait -PassThru
+Remove-Item $msi -Force -ErrorAction SilentlyContinue
+Write-Log "Install finished with exit code $($p.ExitCode)."
+exit $p.ExitCode
+```
+
+对于没有直接互联网访问的设备，将 MSI 一次性暂存在内部共享上，并将下载块替换为 `Copy-Item '\\fileserver.ad.example.com\software\netbird.msi' $msi`。无论哪种方式都要保留签名检查。
+
+该脚本故意从不触碰现有安装，因此已经运行**早于 v0.73.0** 的 NetBird 的机器在此次推出后仍会继续忽略受管策略。如果您的机群可能包含此类安装，请先将其升级到当前版本；策略值本身可以在该升级之前、期间和之后安全地就位。
+
+创建第二个名为 `NetBird Install` 的 GPO（或复用第一个），并在 **计算机配置 > 策略 > Windows 设置 > 脚本 (启动/关闭) > 启动** 下的 **PowerShell 脚本** 选项卡中添加该脚本。将其链接到同一个 OU。
+
+从 v0.75.0 开始，Windows 安装程序不会创建机器范围的 `Run` 条目，MSI 也不公开 `AUTOSTART` 属性。桌面应用按用户管理**登录时启动 NetBird UI**。它会在真正全新安装的首次 UI 启动时启用该首选项，并在升级期间保留现有首选项。
+
+要阻止 UI 在登录时启动，请在 NetBird ADMX 策略中启用 **禁用自动启动**。应用会抑制全新安装的默认值，并在下次 UI 运行时移除现有的按用户注册。稍后移除该策略不会自动重新启用登录时启动；用户必须在 **设置 → 常规** 中手动开启。
+
+## 4. 限定 GPO 范围
+
+- 将两个 GPO 都链接到包含工作站计算机对象的 OU，而非域根目录。
+- 不同设备类别需要不同态势（需要服务器路由的开发人员工作站、需要完全锁定的信息亭）只需在不同 OU 上放置不同的策略 GPO，或者使用带 WMI 过滤器的单个 GPO。
+- 全新机器预计要多一次启动：启动脚本只有在设备已下载脚本策略后才会运行，因此新加入的机器通常在第二次启动时安装 NetBird。这是标准的组策略前台处理，不是 NetBird 的特性。
+
+## 5. 首次登录
+
+下次重启后，机器已安装 NetBird 并强制实施每个受管值，但还没有隧道：
+
+1. 用户打开 NetBird 桌面应用，在主窗口或托盘菜单中点击 **连接**。
+2. 守护进程加载其配置，受管值置于顶层，并连接到 `https://api.example.com:443`。
+3. 打开浏览器窗口进行单点登录；用户使用其身份提供者账户登录，设备成为对等节点。
+
+您强制实施的设置从首次启动起就在客户端 UI 中锁定并标记为受管，因此用户没有机会错误配置客户端。无人值守机器（服务器、信息亭）可以通过使用[安装密钥](/manage/peers/register-machines-using-setup-keys)注册来跳过交互式步骤；安装密钥是传递给 `netbird up --setup-key` 的注册凭据，而非策略值。
+
+## 验证
+
+在已部署的设备上，以提权的 PowerShell 会话执行：
+
+```powershell
+reg query HKLM\Software\Policies\NetBird   # 来自第 2 步的值
+netbird status -d                          # 守护进程状态和管理 URL
+```
+
+客户端日志（`C:\ProgramData\netbird\client.log`）在每次加载时记录策略叠加，每个强制实施的键一行：
+
+```
+MDM enrolled with 5 managed key(s): [blockInbound disableProfiles disableServerRoutes disableUpdateSettings managementURL]
+MDM override managementURL = https://api.example.com:443
+MDM override blockInbound = true
+```
+
+安装脚本自身的日志位于 `%ProgramData%\NetBird\netbird-deploy.log`，详细的 MSI 日志位于 `%ProgramData%\NetBird\netbird-install.log`。您稍后在 GPMC 中进行的策略更改会在一次组策略刷新加约一分钟内到达正在运行的客户端，无需重启或服务重启。
+
+## 何时不使用 GPO
+
+组策略只能到达已加入域的 Windows 机器。对于由 Intune 管理的 Windows 设备，请使用[使用 Intune 部署](/manage/peers/mdm-deployment/intune-netbird-integration)配合相同的 ADMX 或 OMA-URI 描述文件。对于 macOS 机群，请参阅 [Jamf Pro](/manage/peers/mdm-deployment/jamf-pro-netbird-integration) 或 [Kandji](/manage/peers/mdm-deployment/kandji-netbird-integration)。注册表值本身与工具无关，因此任何能写入 `HKLM\Software\Policies\NetBird` 的东西（SCCM、RMM、配置镜像）都能提供相同的强制实施，而无需 GPO。
+
+## 回顾
+
+对于指向 `https://api.example.com:443` 的 `ad.example.com`：中央存储中的 ADMX 对、一个强制实施管理 URL 和锁定集合的 GPO、一个安装签名 MSI 的启动脚本，两者都链接到工作站 OU。策略是纯 GPO 状态，安装是一个小脚本，用户唯一要做的就是首次连接时进行单点登录。

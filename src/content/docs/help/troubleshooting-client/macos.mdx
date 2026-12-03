@@ -1,0 +1,26 @@
+---
+title: "macOS 上的 NetBird 客户端"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "macOS 特有的 NetBird 客户端故障排查：设置调试日志级别和主机防火墙。"
+
+# macOS 上的 NetBird 客户端
+
+NetBird 客户端在 macOS 上的特有步骤。对于所有跨平台内容（客户端状态、调试包、GRPC 和 ICE 调试、登录失败以及访问资源），请从[排查客户端问题](/help/troubleshooting-client)开始。
+
+## 永久设置日志级别
+
+[临时日志级别](/help/troubleshooting-client#enabling-debug-logs-on-the-client)会在服务重启后重置。要在 macOS 上使其永久生效，请在设置级别的情况下重新安装服务：
+
+```shell
+sudo netbird service stop
+sudo netbird service uninstall
+sudo netbird service install --log-level debug # or trace
+sudo netbird service start
+```
+
+## 主机防火墙
+
+macOS 内置的应用程序防火墙或第三方终端安全软件可能会在 NetBird 流量离开机器之前将其阻止。如果临时禁用该软件后连通性正常，请为 NetBird 进程添加例外。通用方法请参阅[端口与防火墙：主机防火墙](/about-netbird/ports-and-firewalls#host-based-firewalls)。

@@ -1,0 +1,83 @@
+---
+title: "从你的身份提供者配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 从你的身份提供者配置用户和组
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/supported-identity-providers.png" alt="身份提供者同步选项卡，显示每个受支持提供者的卡片"
+         className="imagewrapper-big"/>
+</p>
+
+在企业环境中管理私有网络访问是一项关键但往往繁琐的任务。
+随着公司的发展，为新员工授予访问权限、为离职员工撤销访问权限的手动流程
+变得日益耗时且容易出错。这一挑战消耗 IT 资源，带来重大
+安全风险，并影响生产力。
+
+NetBird 的 IdP 同步通过与你的身份提供者 (IdP) 集成并自动配置用户和组，实现了对私有网络用户访问管理的自动化。此集成确保组和用户的变更
+从你的身份提供者同步到 NetBird，在新用户变更后为其授予适当的网络访问权限，
+并在变更同步后撤销离职员工的访问权限。
+
+NetBird 允许你使用同步的组来创建[访问控制策略](/manage/access-control/manage-network-access#creating-policies)，
+或更新网络配置，例如 [DNS](/manage/dns#distribution-groups)，
+从而无需手动分组。
+
+<Note>
+    此功能适用于 NetBird Cloud 的 [Team 套餐](https://netbird.io/pricing)及以上版本，以及具有[企业商业许可证](/selfhosted/enterprise)的自托管部署。开源社区版不包含此功能。
+</Note>
+
+<Note>
+    **在 NetBird Cloud 上推出之前**：IdP 同步无法添加已经属于其他 NetBird 账户的用户，例如因为他们提前使用你的账户尚不认识的电子邮件域名登录过。请先将用户用于登录的每个域名添加为[登录域名](/manage/team/sign-in-domains)。如果某个用户仍未同步，请参阅[用户已属于其他 NetBird 账户](/help/troubleshooting-user-in-another-account)。
+</Note>
+
+本视频指南通过一个与 Microsoft Entra ID 集成的示例，演示用户入职和
+离职场景：
+
+<YouTube videoId="RxYWTpf7cgY" />
+
+## 同步的工作原理
+
+根据集成方式的不同，NetBird 通过以下两种方式之一从你的身份提供者接收用户和组。
+
+**拉取，通过提供者的 API。** NetBird 持有你的 IdP 凭据，并按计划从中读取用户和组。你也可以从控制台手动触发同步。Google Workspace 和 Entra ID (API) 采用这种方式。
+
+**推送，通过 SCIM。** SCIM 即跨域身份管理系统（System for Cross-domain Identity Management），是用于在系统之间配置用户和组的标准协议。你的 IdP 使用 NetBird 颁发的令牌将变更发送到 SCIM 端点。Entra ID (SCIM)、Okta、JumpCloud 以及任何通用 SCIM 提供者都采用这种方式。NetBird 对这些集成没有手动同步按钮；你的 IdP 可能提供按需配置选项。
+
+同步时间取决于提供者的计划和变更的成功传递。例如，[Entra ID (SCIM)](/manage/team/idp-sync/microsoft-entra-id-scim-sync#start-provisioning) 通常在初始同步后大约每 40 分钟运行一次配置周期。Entra 还为单个用户或组提供[按需配置](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/provision-on-demand?pivots=app-provisioning)。如果变更延迟，请检查 NetBird 中的集成状态以及你的 IdP 的配置日志。
+
+## 支持的身份提供者
+
+在控制台中，打开 **Integrations**（集成）并选择 **Identity Provider Sync**（身份提供者同步）选项卡。NetBird 直接支持最常见的身份提供者。从下表中选择你的提供者以查看完整设置指南。
+
+| 提供者 | 方向 | 在 NetBird 中使用以下方式设置 |
+| --- | --- | --- |
+| [Google Workspace](/manage/team/idp-sync/google-workspace-sync) | 拉取 (API) | `Connect Google Workspace` |
+| [Entra ID (API)](/manage/team/idp-sync/microsoft-entra-id-sync) | 拉取 (API) | `Connect Entra ID (API)` |
+| [Entra ID (SCIM)](/manage/team/idp-sync/microsoft-entra-id-scim-sync) | 推送 (SCIM) | `Connect Entra ID (SCIM)` |
+| [Okta](/manage/team/idp-sync/okta-sync) | 推送 (SCIM) | `Connect Okta` |
+| [JumpCloud](/manage/team/idp-sync/jumpcloud-sync) | 推送 (SCIM) | `Connect Jumpcloud` |
+| [Keycloak](/manage/team/idp-sync/keycloak-sync) | 推送 (SCIM) | `Connect Generic SCIM` |
+| [IIJ ID](/manage/team/idp-sync/iij-id-sync) | 推送 (SCIM) | `Connect Generic SCIM` |
+
+Keycloak 和 IIJ ID 在 `Identity Provider Sync` 选项卡上没有专用卡片。两者都通过 `Connect Generic SCIM` 设置，其链接指南会带你完成该路径。
+
+<Note>
+    控制台一次只配置一个 IdP 同步集成。当一个集成启用时，其他所有卡片上的设置按钮都会被禁用，因此切换提供者意味着必须先禁用当前集成。
+</Note>
+
+## IdP 同步不做什么
+
+IdP 同步管理用户和组成员关系：
+
+- **角色保留在 NetBird 中。** 同步的组永远不会设置用户的 NetBird 角色。如果你在 IdP 中将某人移入 `Administrators` 组，他们不会成为 NetBird `Admin`。你可以在 NetBird 中分配角色，如[用户角色](/manage/team/user-roles)所述。
+- **访问仍然来自策略。** 同步组本身不会授予访问权限。只有当[策略](/manage/access-control/manage-network-access#creating-policies)引用某个组时，该组才有用。
+
+## 通用 SCIM
+
+如果你的提供者不在表中，只要它支持 SCIM，仍然可以工作。使用 `Connect Generic SCIM` 进行设置，Keycloak 和 IIJ ID 指南也采用相同路径。不同提供者的配置细节各不相同，如果你在某个提供者上遇到困难，请联系 support@netbird.io。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/generic-scim.png" alt="NetBird 控制台中的通用 SCIM 设置对话框"
+         className="imagewrapper-big"/>
+</p>

@@ -1,0 +1,83 @@
+---
+title: "Kimi Moonshot AI"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '使用单个 API 密钥将 Moonshot AI（Kimi）连接到 NetBird 智能体网络，然后将 Kimi CLI 或 Claude Code 指向你的无密钥智能体网络端点。'
+
+# Kimi（Moonshot AI）
+
+[Moonshot AI](https://www.moonshot.ai/) 在其云平台上提供 **Kimi** 模型。将其接到 NetBird 后面，可让你的智能体通过隧道获得无密钥访问：NetBird 在服务端持有 Moonshot API 密钥，将每个请求关联到来自你的 IdP 的真实身份，并在通往 Moonshot 的路上应用你的策略、限制和审计。
+
+一个 Moonshot API 密钥可同时服务两种 API 格式：原生的 **Anthropic Messages API** 和**兼容 OpenAI 的 API**，因此单个 Kimi 提供商即可覆盖所有客户端。客户端调用的路径决定使用哪种格式，NetBird 会将该路径原样转发给 Moonshot：
+
+- 使用 Anthropic Messages API 的客户端（Claude Code、Kimi CLI 的 `anthropic` 提供商类型）调用 `/anthropic` 路径。
+- OpenAI 格式的客户端（OpenAI SDK、cURL）调用 `/v1` 路径。
+
+## 先决条件
+
+- 一个在[国际平台](https://platform.moonshot.ai/)上拥有 API 密钥的 **Moonshot AI** 账户。中国大陆平台（[platform.moonshot.cn](https://platform.moonshot.cn/)）的账户使用不同的主机。请参阅[连接提供商](#connect-the-provider)下方的说明。
+
+## 连接提供商
+
+1. 前往**智能体网络 → 智能体 → 提供商**，单击**连接提供商**。
+2. 选择 **Kimi (Moonshot AI) API**。保持默认**上游 URL** `https://api.moonshot.ai`，即裸的国际平台主机。不要添加路径后缀：客户端通过它调用的路径（`/anthropic` 或 `/v1`）选择 API 格式，NetBird 会沿该路径透传到 Moonshot。
+3. 粘贴 **Moonshot API 密钥**。NetBird 在服务端加密存储它，在每个请求中作为 `Authorization: Bearer …` 注入，并且从不返回给主调方。
+4. _（可选）_ 限制**允许的模型**，例如 `kimi-k3`。留空则允许目录中的任何模型。
+5. 保存提供商。密钥现在保存在服务端，下一步将授权谁可以使用它。
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-connect-kimi.png" alt="在 NetBird 智能体网络中连接 Kimi（Moonshot AI）提供商" className="imagewrapper" />
+</p>
+
+<Note>
+  中国大陆的账户改用 `https://api.moonshot.cn` 主机。如果你的 API 密钥是在 `platform.moonshot.cn` 上签发的，请将其设置为**上游 URL**。
+</Note>
+
+详细信息请参阅[提供商](/agent-network/providers)。
+
+## 创建策略
+
+默认情况下什么都不允许：必须先让策略将源组连接到 Kimi 提供商，任何人才可以通过它路由。
+
+1. 前往**智能体网络 → 智能体 → 智能体策略**并添加策略。
+2. 将**源**设置为应能访问 Kimi 的用户或智能体（例如你 IdP 中的 `Engineering` 组）。
+3. 将**提供商**设置为你刚连接的 Kimi 提供商。
+4. 可选地附加按用户或按组的[令牌和预算限制](/agent-network/policies/limits)以及[护栏](/agent-network/policies/guardrails)（如模型允许列表）。
+
+详细信息请参阅[策略](/agent-network/policies)。
+
+## 与 Kimi CLI 一起使用
+
+[Kimi CLI](https://www.kimi.com/) 从 `~/.kimi/config.toml` 读取提供商配置。使用 `anthropic` 提供商类型将其指向你的智能体网络端点，且在 `base_url` 中不加 `/anthropic` 前缀；NetBird 会将 Kimi CLI 调用的路径转发给 Moonshot。`api_key` 是占位符，因为 NetBird 会在服务端注入真正的密钥。
+
+将以下内容添加到 `~/.kimi/config.toml`：
+
+```toml
+default_model = "kimi-k3"
+
+[providers.netbird]
+type = "anthropic"
+base_url = "https://<your-endpoint>"
+api_key = "-"
+
+[models.kimi-k3]
+provider = "netbird"
+model = "kimi-k3"
+max_context_size = 1000000
+```
+
+如需改用 OpenAI 格式，请设置 `type = "openai_legacy"` 和 `base_url = "https://<your-endpoint>/v1"`。
+
+## 与 Claude Code 一起使用
+
+Claude Code 使用 Anthropic Messages API，Moonshot 在 `/anthropic` 路径下提供该 API，因此你可以通过此 Kimi 提供商而非 Anthropic API 路由 Claude Code。配置请参阅 Claude Code 集成页面上的[使用 Kimi（Moonshot AI）](/agent-network/integrations/claude-code#use-kimi-moonshot-ai)。
+
+## 结果
+
+智能体指向 NetBird 端点且不带密钥，并按名称调用 Kimi 模型。NetBird 执行你的策略、限制和护栏，然后将请求转发给 Moonshot。每次调用都会记录在[使用量与日志](/agent-network/usage-and-logs)中，包含主调方身份、授权组、模型、令牌、成本和状态。
+
+<Note>
+  轮换密钥在 NetBird 中只是服务端的一次更改：生成新的 Moonshot API 密钥、更新提供商的凭证，然后撤销旧密钥。
+</Note>

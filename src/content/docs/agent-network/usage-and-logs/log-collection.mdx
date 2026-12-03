@@ -1,0 +1,31 @@
+---
+title: "日志收集与保留"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '控制是否收集智能体网络访问日志、保留多长时间，以及是否捕获提示词。'
+
+# 日志收集与保留
+
+这些账户级控制项位于 **Agent Network → Configuration → Log Collection（智能体网络 → 配置 → 日志收集）** 下，用于决定存储多少请求细节。
+
+<p>
+    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-log-collection.png" alt="智能体网络日志收集与保留配置" className="imagewrapper-big" />
+</p>
+
+## 启用日志收集
+
+为每个智能体网络请求持久化保存逐请求的[访问日志](/agent-network/usage-and-logs/access-logs)。默认开启。
+
+<Note>
+  无论此设置如何，令牌和成本用量都会被记录，因此即使关闭日志收集，[用量概览](/agent-network/usage-and-logs/usage-overview)和限制也能保持准确。
+</Note>
+
+## 保留期限
+
+选择访问日志在自动删除前保留多长时间（7–90 天，或无限期）。定期清理会移除较旧的条目。用量历史单独保留，不受影响。
+
+## 启用提示词收集
+
+在被记录的请求中捕获提示词和补全内容。只有当此项**和**策略[护栏](/agent-network/policies/guardrails)都启用时，提示词捕获才会运行。PII 脱敏可在存储前去除敏感数据。

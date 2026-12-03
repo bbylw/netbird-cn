@@ -1,0 +1,59 @@
+---
+title: "将网络活动流式传输到 Amazon Data Firehose"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将网络活动流式传输到 Amazon Data Firehose
+
+[Amazon Data Firehose](https://docs.aws.amazon.com/firehose/) 是一项完全托管的服务，用于将实时流数据投递到 Amazon Simple Storage Service（Amazon S3）、Amazon Redshift 等 AWS 服务目的地。你可以使用 Amazon Data Firehose 作为 NetBird 与支持 Data Firehose 的其他第三方提供商之间的桥梁，以摄取、转换和分析你的网络活动事件。
+
+<Note>
+    此功能在 NetBird 云版以及具有[企业许可证](/selfhosted/enterprise)的自托管部署中提供。
+</Note>
+
+## 前置条件
+
+在开始创建和配置 Amazon Data Firehose 事件流集成之前，请确保你具备以下条件：
+- 一个具有创建和管理 Data Firehose 投递流权限的 AWS 账户。
+- 创建和管理 IAM 用户、角色和策略的权限。
+
+如果你没有所需权限，请向 AWS 管理员申请授予。
+
+## 创建 Data Firehose 流
+- 导航到 [Data Firehose 控制台](https://console.aws.amazon.com/firehose/home)
+- 点击 `Create Firehose stream`（创建 Firehose 流）
+- 选择 `Direct PUT`（直接 PUT）作为来源，并选择所需的目的地
+- 为其起一个描述性名称，如 `netbird-activity-events`，并根据需要配置流
+
+## 创建 IAM 用户
+- 导航到 [IAM 控制台](https://console.aws.amazon.com/iam/home)
+- 创建 IAM 用户（详情参见 [Amazon 文档](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_users_create.html)）
+- 创建具有以下权限的自定义策略（将资源替换为你的投递流的 ARN）：
+```json
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "firehose:PutRecord",
+                "firehose:PutRecordBatch"
+            ],
+            "Resource": "arn:aws:firehose:region:accountID:deliverystream/netbird-event-streaming"
+        }
+    ]
+}
+```
+- 将该策略附加到 IAM 用户
+- 选择用户并导航到 `Security credentials`（安全凭据）选项卡
+- 点击 `Create access key`（创建访问密钥）
+- 选择 `Third-party service`（第三方服务）并点击 `Next`（下一步）
+- 为其添加描述
+- 将 `Access key`（访问密钥）和 `Secret access key`（秘密访问密钥）存放在安全的地方。在 NetBird 中配置集成时需要用到它们。
+
+## 在 NetBird 中创建集成
+- 导航到 NetBird 控制台中的[集成 &raquo; 事件流](https://app.netbird.io/integrations?tab=event-streaming) 选项卡
+- 启用并配置 `Amazon Data Firehose` 集成
+- 首先选择你的 Firehose 流所在的区域
+- 然后输入你在[步骤 1](#step-1-create-a-data-firehose-stream)中创建的 Firehose 流名称，并点击 `Next`（下一步）
+- 输入你在[步骤 2](#step-2-create-an-iam-user-2)中创建的 `Access key`（访问密钥）和 `Secret access key`（秘密访问密钥），并点击 `Connect`（连接）

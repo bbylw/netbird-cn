@@ -1,0 +1,143 @@
+---
+title: "使用控制中心可视化远程访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '控制中心提供 NetBird 网络的拓扑视图，可视化对等节点、用户、组和网络之间的访问关系。可就地编辑策略，或使用草稿模式暂存更大的更改。'
+
+<HashRedirect
+  map={{
+    "editing-policies-from-the-graph": "/manage/control-center#edit-nodes",
+  }}
+/>
+
+# 使用控制中心可视化远程访问
+
+控制中心是 NetBird 控制台中的一个拓扑视图，可视化展示你的环境中谁可以访问什么。它将**对等节点**、**用户**、**组**和**网络**映射到它们可以访问的资源，并显示允许这些连接的访问控制策略。
+
+<Note>
+    **可用性**：NetBird 云版（所有套餐）和自托管。
+</Note>
+<Note>
+    **权限：** Admin 和 Network Admin 用户角色可以在控制中心进行更改，包括实时视图和
+    草稿模式。例外是在草稿中安装占位对等节点，这会创建安装密钥，因此
+    网络管理员无法使用。了解更多[用户角色](/manage/team/user-roles)。
+</Note>
+
+## 它有何帮助
+
+- **更快的审计：** 一眼确认设备、组或网络的有效访问权限。
+- **更快的故障排除：** 沿着授予资源访问权限的策略路径追踪。
+- **更安全的更改：** 点击直达具体策略，优化源、目的或端口，无需在多个页面间查找。
+
+## 视图
+
+### 对等节点视图
+
+使用此视图了解某台特定机器可以访问什么。
+
+<p>
+    <img src="/docs-static/img/manage/control-center/control-center-peer-view.png" alt="控制中心对等节点视图"
+         className="imagewrapper-big"/>
+</p>
+
+- 点击对等节点，然后从下拉列表中搜索或选择另一个对等节点来切换焦点。
+- 图谱显示该对等节点的访问控制策略节点和可访问的资源。
+- 点击策略标签可打开标准策略编辑器。你保存的更改会立即反映在图谱中。
+
+### 用户视图
+
+使用此视图查看某个特定用户可以访问哪些资源。
+
+<p>
+    <img src="/docs-static/img/manage/control-center/control-center-user-view.png"
+         alt="控制中心用户视图" className="imagewrapper-big"/>
+</p>
+
+- 点击用户节点，然后从下拉列表中搜索或选择另一个用户来切换焦点。
+- 图谱显示用户的对等节点、访问控制策略节点和可访问的资源。
+- 点击对等节点可将焦点仅切换到该特定对等节点。
+- 点击策略标签可打开标准策略编辑器。你保存的更改会立即反映在图谱中。
+
+### 组视图
+
+使用此视图验证团队级别的访问权限。
+
+<p>
+    <img src="/docs-static/img/manage/control-center/control-center-groups-view.png"
+         alt="控制中心组视图" className="imagewrapper-big"/>
+</p>
+
+- 点击组节点，然后搜索或从下拉列表中选择以切换组。
+- 布局显示该组可以访问哪些资源以及通过哪些策略。
+- 此处拓扑为只读；在控制中心之外的组部分创建或删除组。基于组的访问是管理权限的推荐方式。
+
+常见检查：
+
+- 确认 "DevOps" 可以通过 TCP 5432 访问 RDS，或 "Support" 仅能通过 TCP 22 访问 SSH。
+
+### 网络视图
+
+使用此视图查看谁可以访问你的路由[网络](/manage/networks)中的资源。
+
+<p>
+    <img src="/docs-static/img/manage/control-center/control-center-network-view.png"
+         alt="控制中心网络视图" className="imagewrapper-big"/>
+</p>
+
+- 切换 **All Networks**（所有网络）或选择特定网络。
+- 网络节点显示其资源。连线显示策略允许的端口以及哪些组有访问权限。
+- 点击任何策略标签可在标准编辑器中编辑它。NetBird 网络和路由对等节点支持访问私有子网和 IP 资源。
+
+### 智能体网络
+
+当你的账户启用了[智能体网络](/agent-network)时，**对等节点**、**用户**和**组**视图还会显示其提供程序和智能体策略，以便你查看哪些组可以访问哪些 AI 提供程序。你可以在画布上编辑提供程序和智能体策略，并在草稿模式中构建新的。参见[控制中心中的智能体网络](/agent-network/control-center)。
+
+## 聚焦模式
+
+当图谱变得繁忙时，聚焦单个节点以仅查看与其连接的内容。右键点击节点并选择 **Focus**（聚焦），或按 `F` 然后选择节点。
+
+<p>
+    <img src="/docs-static/img/manage/control-center/control-center-focus-context-menu.png" alt="策略节点上的右键菜单，突出显示了聚焦选项"
+         className="imagewrapper-big"/>
+</p>
+
+所有不相关的内容会变暗，只保留聚焦节点及其连接高亮显示。画布顶部的 "Focusing on"（正在聚焦）药丸标签显示当前聚焦内容；关闭它可返回完整视图。
+
+<p>
+    <img src="/docs-static/img/manage/control-center/control-center-focus-active.png" alt="组节点上激活的聚焦模式，不相关节点变暗，画布顶部显示聚焦药丸标签"
+         className="imagewrapper-big"/>
+</p>
+
+## 编辑节点
+
+控制中心不仅仅是查看器。在实时视图中，你可以就地更改，例如编辑策略或更改对等节点的组分配：
+
+- **编辑策略：** 在任何视图中点击访问控制策略标签以打开标准策略编辑器。你可以更改[访问控制](/manage/access-control/manage-network-access)中所述的常用策略字段，包括源、目的、协议、端口和态势检查。控制台会要求你确认实时更改；确认后会立即生效。
+- **创建新组件：** 创建策略、组和其他组件在**草稿模式**或它们常规的控制台页面中进行，而不是在实时视图中。
+
+对于跨越多个组件的更改，**草稿模式**使你能够在画布的工作副本上暂存整套更改、查看确切的 API 请求，并将所有内容作为一个批次部署。参见[使用草稿模式规划和部署更改](/manage/control-center/draft-mode)。
+
+## 快速开始
+
+1. 在控制台侧边栏顶部打开 **控制中心**。
+2. 选择一个选项卡：**对等节点**、**用户**、**组**或**网络**。
+3. 点击节点聚焦，然后沿着策略标签追踪到目标资源。
+4. 点击策略标签进行编辑，然后保存。图谱会立即更新。
+
+## 用例
+
+- **检查团队：** 在 **组**视图中，选择一个组，验证其策略授予的资源和端口是否符合你的意图。如有需要，就地调整策略。
+- **准备更改：** 在 **网络**视图中，在收紧端口或目的之前，查看哪些组可以访问敏感子网。
+- **调查访问：** 在 **对等节点**视图中，沿着策略路径和端口标签确认某台主机为何能访问数据库，必要时缩小规则范围。
+- **MSP：** 在 MSP 门户中切换租户，针对每个客户环境重复相同的检查。
+
+## 相关文档
+
+- [使用组和访问策略管理网络访问](/manage/access-control/manage-network-access)
+- [将态势检查应用于策略](/manage/access-control/posture-checks)
+- [网络和路由对等节点](/manage/networks)
+- [MSP 门户概览](/manage/for-partners/msp-portal)
+- [控制中心中的智能体网络](/agent-network/control-center)
+- [使用 NetBird 助手提问与构建](/manage/assistant)

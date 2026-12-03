@@ -1,0 +1,60 @@
+---
+title: "组合式部署的指标"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = 'NetBird 组合式容器的指标配置。'
+
+# 组合式部署的指标
+
+组合式容器（通过 `getting-started.sh` 新安装的默认方式）在单个进程中运行管理服务、信令服务和中继服务。这三个服务共享**一个** OpenTelemetry 计量提供者，并向**单个** `/metrics` 端点发出指标。
+
+## 端点
+
+| 设置 | 默认值 |
+| --- | --- |
+| 地址 | `0.0.0.0` |
+| 端口 | `9090` |
+| 路径 | `/metrics` |
+| 配置键 | `server.metricsPort` |
+| 配置文件 | `config.yaml` |
+
+在 `config.yaml` 中设置：
+
+```yaml
+server:
+  metricsPort: 9090
+```
+
+然后重启容器：
+
+```bash
+docker compose restart netbird-server
+```
+
+一个 Prometheus 作业即可抓取所有三个服务：
+
+```yaml
+scrape_configs:
+  - job_name: 'netbird'
+    static_configs:
+      - targets: ['netbird.example.com:9090']
+```
+
+<Note>
+有关组合式容器的完整设置集，请参阅 [config.yaml.example](https://github.com/netbirdio/netbird/blob/main/combined/config.yaml.example) 参考文件。
+</Note>
+
+## 发出的指标
+
+组合式 `/metrics` 端点返回以下内容的并集：
+
+- 所有[管理服务指标](/selfhosted/observability/management) —— `management_*` 序列。
+- 所有[信令服务指标](/selfhosted/observability/signal)，每个指标都会加上 `signal_` 前缀重写，以免与端点上的其他指标冲突。例如，独立运行的信令服务暴露 `active_peers` 和 `messages_forwarded_total`；在组合式容器中它们变为 `signal_active_peers` 和 `signal_messages_forwarded_total`。
+- 所有[中继服务指标](/selfhosted/observability/relay) —— `relay_*` 序列。仅在启用内置中继服务时发出（`config.yaml` 中未设置 `relays` 覆盖）。
+
+如果您将组合式服务器指向外部信令服务（`server.signalUri`）或外部中继服务（`server.relays`），相应的本地服务将被禁用，其指标不会出现在该端点上 —— 请改为直接抓取外部服务。
+
+## 健康检查端点
+
+组合式容器默认还在 `:9000` 上暴露一个独立的健康检查服务器（`server.healthcheckAddress`）。健康检查端点不暴露指标。

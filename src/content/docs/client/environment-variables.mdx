@@ -1,0 +1,164 @@
+---
+title: "客户端环境变量"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 客户端环境变量
+
+NetBird 客户端支持通过环境变量进行高级配置。这些变量与 CLI 标志的环境变量（如 `NB_LOG_LEVEL`）是分开的，后者在 [CLI 参考](/get-started/cli#environment-variables) 中描述。用于 `netbird up` 和 `netbird login` 标志的变量（如 `NB_WIREGUARD_PORT`）属于运行这些命令的 shell，而不属于 `--service-env`。
+
+## 设置环境变量
+
+环境变量必须在 **守护进程** 上设置，而不是在 CLI 上。将 NetBird 作为系统服务运行时，使用 `--service-env` 使其持久化：
+
+```shell
+# Set during install
+sudo netbird service install --service-env NB_WG_KERNEL_DISABLED=true
+
+# Or reconfigure a running service
+sudo netbird service reconfigure --service-env NB_WG_KERNEL_DISABLED=true
+
+# Multiple variables
+sudo netbird service install --service-env NB_LOG_LEVEL=debug,NB_USE_LEGACY_ROUTING=true
+```
+
+在前台模式下运行时，在启动前于 shell 中设置：
+
+```shell
+NB_WG_KERNEL_DISABLED=true netbird up --foreground-mode
+```
+
+<Note>
+要清除所有已保存的服务参数（包括环境变量），请运行 `sudo netbird service reset-params`，然后运行 `sudo netbird service reconfigure`。
+</Note>
+
+## 网络与路由
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_USE_LEGACY_ROUTING` | Linux | 绕过基于 fwmark/ip-rule 的路由，回退到 0.26 之前较简单的路由方式。当出口节点因 rp_filter 或缺少 sysctl 设置而导致连接问题时很有用。 |
+| `NB_SKIP_SOCKET_MARK` | Linux | `NB_USE_LEGACY_ROUTING` 的向后兼容别名。 |
+| `NB_DISABLE_CUSTOM_ROUTING` | 全部 | 回退到添加出口节点支持之前的路由行为。不使用排除路由或基于 fwmark 的套接字路由；所有拨号器和监听器回退到普通的 `net.Dial`/`net.Listen`。前缀为 /7 或更大（例如默认路由 0.0.0.0/0）的路由将被拒绝。 |
+| `NB_ROUTE_PROTO_FLAG` | macOS、BSD | 为客户端添加到路由表中的路由设置自定义路由标志。可接受的值：`2`（RTF_PROTO2）或 `3`（RTF_PROTO3）；默认为 RTF_PROTO1。Linux 上不使用（Linux 使用 netlink 及其自身的协议字段）。 |
+| `NB_DISABLE_ROUTE_CACHE` | Windows | 禁用 Windows 路由表查找的 2 秒缓存。客户端在添加或删除路由时会读取操作系统路由表（通过 Win32 API）；没有缓存时，每次操作都会触发一次新的读取。仅在调试路由冲突时需要。 |
+| `NB_HA_RELAYED_SWITCH_DELAY` | 全部 | 使用中继的路由对等节点在路由转移到具有直连的等效路由对等节点之前，保持高可用网络的时长。接受一个时长（默认 `30s`）、`0` 表示立即切换，或 `never` 表示只要连接保持，就一直保留那些直连已回退为中继的路由对等节点。请在使用该网络的对等节点上设置，而不是在路由对等节点上。自 v0.82.0 起可用。参见 [中继切换延迟](/manage/networks/how-routing-peers-work#relayed-switch-delay)。 |
+| `NB_FWMARK_BASE` | Linux | 移动客户端使用的 netfilter 标记范围（默认基数 `0x1BD00`，覆盖 `0x1BD00`-`0x1BD0FF`）。当主机上的其他软件占用了 NetBird 标记使用的位时设置此项，使其规则作用于 NetBird 流量。该值是范围的基数，可用十进制或 `0x` 前缀表示，低位字节标识单个标记，因此必须保持空闲：`NB_FWMARK_BASE=0x11000` 会将标记置于 `0x11000`-`0x110FF`。值为零、大于 32 位或低位字节中有置位时会被拒绝，并在日志中给出警告，随后使用默认范围。 |
+
+容器网络插件、CNI 和其他 VPN 会为自身占用标记空间中的位。当其中某条规则匹配了 NetBird 标记也会设置的位时，该规则会作用于 NetBird 流量，表现为流量被丢弃、伪装或路由到其他地方。`NB_FWMARK_BASE` 会将整个 NetBird 范围移开以避开冲突。
+
+<Warning>
+客户端在关闭时会移除其标记范围对应的路由规则。如果你在客户端未正常关闭（被 kill、崩溃、主机重启）的情况下更改了 `NB_FWMARK_BASE`，先前范围的规则会残留，必须手动删除，否则流量会持续被送往 NetBird 路由表：
+
+```shell
+# Find the leftover rule, it names the mark of the previous range
+ip rule show
+ip -6 rule show
+
+# Remove it for both families, with the mark the rules above named
+# (0x1bd00 here is the default base, use the previous one if it was custom)
+sudo ip -4 rule del not from all fwmark 0x1bd00 lookup netbird priority 110
+sudo ip -6 rule del not from all fwmark 0x1bd00 lookup netbird priority 110
+```
+</Warning>
+
+## WireGuard 与接口
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_WG_KERNEL_DISABLED` | Linux | 跳过加载 WireGuard 内核模块，完全在用户态运行（wireguard-go）。当内核模块损坏、缺失或与其他软件冲突时使用。 |
+| `NB_WG_DEBUG` | 全部 | 设为 `true` 可将底层 WireGuard 协议消息（握手、密钥对、计时器）打印到日志。非常冗长。 |
+| `NB_DISABLE_EBPF_WG_PROXY` | Linux | 禁用基于 eBPF 的代理（它拦截 WireGuard UDP 流量），回退到经典的 UDP 端口代理。 |
+| `NB_USE_NETSTACK_MODE` | 全部 | 在用户态 TCP/IP 栈（gVisor netstack）之上运行 WireGuard，而不是使用 TUN 设备。在没有 TUN 支持的环境（例如无特权容器）中是必需的。 |
+| `NB_NETSTACK_SKIP_PROXY` | 全部 | 使用 netstack 模式时，不启动内置 SOCKS5 代理（该代理将 WireGuard 网络暴露给本地应用）。 |
+| `NB_SOCKS5_LISTENER_PORT` | 全部 | 覆盖 netstack SOCKS5 代理监听的端口（默认：`1080`）。仅在 netstack 模式激活时相关。 |
+| `NB_SOCKS5_LISTENER_ADDRESS` | 全部 | 覆盖 netstack SOCKS5 代理绑定的主机/IP（默认：`127.0.0.1`）。该代理无需身份验证，仅供本地应用使用，因此监听回环地址。仅当代理必须能被其他主机访问（例如容器网关）时才设置此项（如设为 `0.0.0.0`）——这会在该地址上暴露一个无需身份验证的代理。仅在 netstack 模式激活时相关。 |
+
+## 防火墙
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_SKIP_NFTABLES_CHECK` | Linux | 启动时不探测 nftables 支持；直接使用 iptables 后端。适用于安装了 nftables 但无法正常工作的系统（例如缺少内核模块）。 |
+| `NB_NFTABLES_TABLE` | Linux | 客户端为 ACL 规则创建的 nftables 表的名称（默认：`netbird`）。当默认名称与现有防火墙配置冲突时更改此项。 |
+| `NB_DISABLE_CONNTRACK` | 全部 | 关闭用户态包过滤器中的有状态连接跟踪器。启用 conntrack 时（默认），管理服务下发的返回流量入站规则会被忽略，因为 conntrack 会自动处理它们。禁用 conntrack 后，这些入站规则会被显式应用。 |
+| `NB_DISABLE_USERSPACE_ROUTING` | 全部 | 阻止用户态包过滤器在接口之间转发数据包。设置此项后，来自管理服务的路由规则将被忽略。 |
+| `NB_DISABLE_MSS_CLAMPING` | 全部 | 停止用户态过滤器重写 TCP SYN/SYN-ACK 的 MSS 选项以适配 WireGuard MTU。禁用后可能导致路径 MTU 黑洞。 |
+| `NB_FORCE_USERSPACE_ROUTER` | 全部 | 即使存在原生防火墙后端（nftables/iptables），也强制通过用户态路由器转发数据包。通常，原生后端的存在会使客户端将路由转发交给内核处理。此标志会覆盖该行为：原生后端仍处理 ACL 规则，但路由数据包改由用户态过滤器转发。在 macOS、Windows 和 netstack 模式下，无论此设置如何，始终使用用户态路由器。 |
+| `NB_ENABLE_LOCAL_FORWARDING` | 全部 | 允许用户态过滤器转发目的地为本地地址的数据包（而不仅仅是路由子网）。默认关闭，以防止意外的本地服务暴露。 |
+| `NB_ENABLE_NETSTACK_LOCAL_FORWARDING` | 全部 | 与 `NB_ENABLE_LOCAL_FORWARDING` 相同，但仅在 netstack 模式下适用。当两者都设置时，此项优先于通用设置。 |
+| `NB_USPFILTER_LOG_BUFFER` | 全部 | 用户态包过滤器在丢弃之前可以排队的日志消息数量（默认：`1000`）。在高吞吐量节点上增大此值，以避免丢失防火墙日志条目。 |
+
+## ICE 与连接性
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_FORCE_RELAY` | 全部 | 完全跳过直连：客户端不会启动 ICE 监听器，也不会尝试点对点连接。所有流量都经过中继服务器。适用于严格的仅出口环境。设为 `false` 可无论配置文件如何都允许直连。接受 `true`/`false`（也接受 `TRUE`、`True`）、`t`/`f`（也接受 `T`、`F`）以及 `1`/`0`；任何其他值会被记录并忽略。优先于配置文件的强制中继设置（由 `netbird up --force-relay` 保存）；MDM 的 [`forceRelay`](/client/mdm-integration#forceRelay) 键优先于此变量。 |
+| `NB_ICE_KEEP_ALIVE_INTERVAL_SEC` | 全部 | ICE 发送保活数据包以维持 NAT 绑定并检测连接活跃度的频率（以秒计，默认：`4`）。 |
+| `NB_ICE_DISCONNECTED_TIMEOUT_SEC` | 全部 | ICE 在将连接标记为断开并开始恢复之前的静默秒数（默认：`6`）。 |
+| `NB_ICE_FAILED_TIMEOUT_SEC` | 全部 | ICE 在完全放弃连接并回退到中继之前的静默秒数（默认：`6`）。 |
+| `NB_ICE_RELAY_ACCEPTANCE_MIN_WAIT_SEC` | 全部 | 在接受中继候选之前，ICE 等待直连（P2P）候选的最短秒数。值越高，直连有更多时间建立成功，但初始连接会更慢（默认：`2`）。 |
+| `NB_ICE_MONITOR_PERIOD` | 全部 | ICE 连接健康检查之间的间隔，用于验证握手的新鲜度并在需要时触发重连（Go 时长，默认：`5m`）。 |
+| `NB_LAZY_CONN` | 全部 | 本地的惰性连接覆盖。`on` 强制启用惰性连接，`off` 强制禁用，不设置则遵从管理端或 MDM 的设置。当两者都配置时覆盖 MDM。取代已移除的 `NB_ENABLE_EXPERIMENTAL_LAZY_CONN`；已弃用的 CLI 标志 `--enable-lazy-connection` 已失效。 |
+| `NB_LAZY_CONN_INACTIVITY_THRESHOLD` | 全部 | 惰性连接在空闲多长时间后被拆除（Go 时长，默认：`15m`）。仅在启用惰性连接时适用。 |
+
+## DNS
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_DNS_FORWARDER_PORT` | 全部 | 覆盖内部 DNS 转发器绑定的端口，用于处理从客户端接收到的 DNS 路由（默认：`22054`）。该转发器与本地解析器是分开的。 |
+| `NB_DNS_LAZY_WARMUP_TIMEOUT` | 全部 | 当本地解析器返回某个对等节点的 A 或 AAAA 记录时，唤醒空闲对等节点的每次查询预算（Go 时长，默认：`2s`）。该值必须为正数；无效、零或负值会使用默认值。 |
+| `NB_USE_LEGACY_DNS_RESOLUTION` | Windows | 自客户端 v0.78.0 起可用。回到仅将 NetBird 地址设置为隧道适配器的名称服务器，让 Windows 可以自由地并行查询其他适配器的解析器。默认情况下，具有主名称服务器的对等节点还会获得一条名称解析策略表规则，将所有查询只发送到 NetBird 解析器。如果某个只有本地网络能解析的区域在连接时必须保持可达，且无法声明为匹配域，请设置此项——它也会带回该规则所阻止的查询泄漏和非确定性解析。 |
+| `NB_UNCLEAN_SHUTDOWN_RESOLV_FILE` | Linux、FreeBSD | 自定义文件路径，用于在客户端修改 `/etc/resolv.conf` 之前保存其备份。当客户端在未清理的情况下崩溃时，用于下次启动时恢复原始文件（默认：`<state-dir>/resolv.conf`，即 Linux 上为 `/var/lib/netbird/resolv.conf`，FreeBSD 上为 `/var/db/netbird/resolv.conf`）。 |
+
+## 连接重试
+
+这些变量控制客户端失去与管理服务或信令服务连接时的指数退避。
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_CONN_RETRY_INTERVAL_TIME` | 全部 | 第一次重连尝试之前的初始等待时间（Go 时长，例如 `5s`）。 |
+| `NB_CONN_MAX_RETRY_INTERVAL_TIME` | 全部 | 退避间隔的上限；重试等待时间不会超过此值（Go 时长）。 |
+| `NB_CONN_MAX_RETRY_TIME_TIME` | 全部 | 客户端在放弃并报告持续性失败之前持续重试的总时长（Go 时长）。注意：双 `_TIME` 后缀是有意的，与源代码中的变量名一致。 |
+| `NB_CONN_RETRY_MULTIPLIER` | 全部 | 每次尝试后重试间隔增长的倍数（浮点数，例如 `1.7`）。 |
+
+## SSH
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_DISABLE_SSH_CONFIG` | 全部 | 阻止客户端将 NetBird 对等节点条目写入系统 SSH 配置目录（Unix 上为 `/etc/ssh/ssh_config.d/99-netbird.conf`，Windows 上为 `%PROGRAMDATA%\ssh\ssh_config.d\99-netbird.conf`）。默认情况下，客户端会添加 `Host` 块，使你可以直接 `ssh peer-name` 而无需指定 IP。 |
+| `NB_FORCE_SSH_CONFIG` | 全部 | 即使对等节点数量超过默认上限 200，也写入 SSH 配置条目。没有此设置时，客户端会跳过大型网络的 SSH 配置生成，以避免缓慢的文件写入。 |
+
+## 中继服务
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_RELAY_HC_ATTEMPT_THRESHOLD` | 全部 | 连续 WebSocket ping 失败的次数，达到后客户端认为中继服务器不可达并切换到另一台（默认：`1`）。 |
+
+## 管理
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_MANAGEMENT_GRPC_MAX_MSG_SIZE` | 全部 | 来自管理服务的单条 gRPC 消息的最大大小（以字节计）。当网络映射（对等节点、防火墙规则、路由、DNS 配置）超过默认 4 MB 的 gRPC 限制时增大此值。 |
+
+## 日志
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_LOG_FORMAT` | 全部 | 覆盖日志输出格式。可接受的值：`json`（每行一个 JSON 对象）或 `syslog`（记录到 syslog 时使用的紧凑格式）。其他任何值都会回退到默认的易读文本格式。当日志目标设置为 `syslog` 时，也会自动选择 `syslog` 值。 |
+| `NB_LOG_MAX_SIZE_MB` | 全部 | 触发 NetBird 内置轮转之前单个日志文件的最大大小（以 MB 计，默认：`15`）。仅在内置轮转生效时起作用，参见 `NB_LOG_DISABLE_ROTATION` 和 [日志轮转](/help/troubleshooting-client#log-rotation)。 |
+| `NB_LOG_DISABLE_ROTATION` | 全部 | 设为 `true` 可禁用 NetBird 的内置日志轮转。NetBird 将直接写入配置的日志文件，并将轮转交给外部工具（例如 Linux 上的系统 `logrotate`）。在 Linux 上，当 NetBird 检测到提到 `netbird` 的 `logrotate` 配置时也会自动禁用自身轮转；此变量使你可以在其他平台上或自动检测未命中配置时强制采用相同行为。另参见 [日志轮转故障排查](/help/troubleshooting-client#log-rotation)。 |
+
+## 其他
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_DISABLE_PROFILE_OWNERSHIP` | Linux、macOS、Windows、FreeBSD | 设为 `true` 可关闭 [配置文件所有权](/client/profile-ownership)。所有已识别的本地用户都可以使用所有配置文件并控制所有连接。仅适用于单用户设备或遗留场景。 |
+| `NB_DISABLE_DEFAULT_PROFILE_CLAIM` | Linux、macOS、Windows、FreeBSD | 设为 `true` 可停止 [自动认领](/client/profile-ownership#automatic-claims) 默认配置文件。此后默认配置文件在管理员运行 `netbird profile claim` 之前没有所有者。 |
+| `NB_STATE_DIR` | 全部 | 覆盖客户端存储持久状态文件（配置、state.json、WireGuard 密钥）的目录。默认为 Linux/macOS 上的 `/var/lib/netbird`、FreeBSD 上的 `/var/db/netbird`、Windows 上的 `%PROGRAMDATA%\Netbird`。 |
+| `NB_DNS_STATE_FILE` | 全部 | 覆盖客户端状态文件（`state.json`）的路径。尽管名称如此，它并非 DNS 专用：它存储所有关闭/恢复状态，包括 DNS 设置、SSH 配置、路由和自动更新进度。默认路径按配置文件划分（例如默认配置文件为 `/var/lib/netbird/state.json`）。设置此项会绕过按配置文件的状态隔离。主要由嵌入式客户端 API（`embed.Options.StatePath`）使用。 |
+| `NB_ROSENPASS_LOG_LEVEL` | 全部 | Rosenpass 后量子密钥交换子进程的日志级别。可接受的值：`debug`、`info`、`warn`、`error`（默认：`info`）。与主客户端日志级别分开。 |
+| `NB_AUTO_UPDATE_DRY_RUN` | 全部 | 设为 `true` 可运行自动更新的检查和下载步骤，而不实际替换二进制文件。适用于测试更新基础设施。 |
+| `NB_PPROF_ADDR` | 全部 | 在此地址启动 Go pprof HTTP 端点（例如 `localhost:6060`）。用于在生产环境中分析 CPU、内存和 goroutine 使用情况。 |
+| `NB_METRICS_PUSH_ENABLED` | 全部 | 设为 `true` 可启用定期向指标服务器推送客户端遥测数据（连接质量、对等节点数量）。默认禁用。 |
+| `NB_METRICS_INTERVAL` | 全部 | 启用时推送指标的频率（Go 时长，例如 `60s`）。 |
+| `NB_METRICS_SERVER_URL` | 全部 | 指标收集服务器的 URL。仅在覆盖内置默认值时需要。 |
+| `NB_METRICS_CONFIG_URL` | 全部 | 用于获取远程指标配置（收集哪些指标、采样率）的 URL。仅在覆盖内置默认值时需要。 |

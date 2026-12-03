@@ -1,0 +1,32 @@
+---
+title: "集群"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '代理集群为智能体网络端点提供服务，将你的智能体流量路由到运行在自有基础设施上的 LLM API 和网关。添加多个集群以扩展环境规模。'
+
+# 集群
+
+**集群**是一组为你的[智能体网络端点](/agent-network/how-it-works)提供服务的反向代理。
+智能体通过 WireGuard 隧道指向端点主机名；代理集群终止该流量，执行身份验证、策略、限制和护栏检查，并将每个请求转发到上游 LLM API 或网关。
+
+集群运行在**你自己的基础设施**上，因此智能体流量在你所掌控的机器上终止——让你可以控制数据路径、地理位置和 TLS。添加**多个代理和集群**来扩展环境：将负载分散到更多代理实例，将它们部署得更靠近智能体或上游，并在某个实例宕机时保持端点可用。
+
+<Note>
+    智能体网络集群与反向代理集群使用相同的机制，作用域限定在你的账户（**账户集群**）。完整的集群模型请参阅[自带代理](/manage/reverse-proxy/bring-your-own-proxy)。
+</Note>
+
+## 管理集群
+
+前往**智能体网络 → 配置 → 集群**，查看为你的账户提供服务的所有集群，包括连接的代理数量、在线状态以及每个代理报告的能力。
+
+<p>
+    <img src="/docs-static/img/agent-network/clusters/agent-network-clusters-list.png" alt="配置页面下的智能体网络集群列表" className="imagewrapper-big" />
+</p>
+
+使用**设置自托管集群**来注册新集群。输入集群域名并选择**部署方式**：使用 Docker 自行运行，或使用针对主流云提供商的**一键部署**在几次点击内启动代理。随后向导会引导你添加 DNS 记录并启动代理。
+
+<p>
+    <img src="/docs-static/img/agent-network/clusters/agent-network-setup-cluster.png" alt="包含域名和部署方式的集群设置向导" className="imagewrapper" />
+</p>

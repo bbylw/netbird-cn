@@ -1,0 +1,56 @@
+---
+title: "批准对等节点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 批准对等节点
+对等节点批准功能通过在设备加入 NetBird 网络之前要求管理员手动批准，增强了网络安全性。
+当网络管理员希望确保访问权限仅限于受信任的公司管理设备时，此功能非常有用。
+
+启用后，设备连接到管理服务，但无法访问其他资源。
+管理员随后可以评估该对等节点是否有资格加入网络。
+
+<Note>
+    此功能在 [NetBird 云版](https://app.netbird.io/)的[商业套餐](https://netbird.io/pricing)中提供，并且在具有[企业商业许可证](/selfhosted/enterprise)的自托管部署中提供。开源社区版不包含此功能。
+</Note>
+## 相关视频内容
+
+有关对等节点批准功能的详细信息，我们“NetBird 入门”视频的部分内容涵盖了此主题：
+
+<YouTube videoId="JRCZy4rLi-c" start={335} />
+
+## 启用对等节点批准
+
+要启用对等节点批准，请导航到[设置 &raquo; 身份验证](https://app.netbird.io/settings)并启用“对等节点批准”。
+
+<p>
+    <img src="/docs-static/img/manage/peers/approve-peers/peer-approval-settings.png" alt="对等节点批准设置" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    禁用对等节点批准时，所有待处理的批准请求将自动获批。
+</Note>
+
+## 批准对等节点
+
+要批准对等节点，请导航到[对等节点部分](https://app.netbird.io/peers)，然后点击对等节点表格右侧的 `批准` 按钮。
+
+<p>
+    <img src="/docs-static/img/manage/peers/approve-peers/peer-needs-approval.png" alt="需要批准的对等节点" className="imagewrapper"/>
+</p>
+
+## 通过 EDR 集成自动批准对等节点
+
+NetBird 与流行的 EDR 解决方案（如 [CrowdStrike](https://www.crowdstrike.com/)）集成，可自动批准对等节点
+并仅允许受信任的设备加入网络。
+有关如何启用此功能的更多信息，请查阅[EDR 集成](/manage/access-control/endpoint-detection-and-response)指南。
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

@@ -1,0 +1,108 @@
+---
+title: "将网络活动流式传输到通用 HTTP 端点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将网络活动流式传输到通用 HTTP 端点
+
+通用 HTTP 集成允许你将 NetBird 网络活动事件流式传输到任何自定义 HTTP/S 端点。这提供了一种灵活的方式，将 NetBird 与各种第三方系统连接，包括自定义 SIEM、Grafana Loki 等日志管理工具，或任何可以接收 POST 请求的服务。
+
+对于每个事件，NetBird 都会向你配置的端点发送 POST 请求。你可以完全控制请求体的格式和标头，从而与各种 API 无缝集成。
+
+<Note>
+    此功能在 NetBird 云版以及具有[企业许可证](/selfhosted/enterprise)的自托管部署中提供。
+</Note>
+
+## 前置条件
+
+在开始之前，请确保你有一个可公开访问且准备好接收来自 NetBird 的 POST 请求的 HTTP/S 端点。你还需要任何必要的身份验证详细信息，例如 API 密钥或基本身份验证的凭据。
+
+## 在 NetBird 中创建集成
+
+1.  在 NetBird 控制台中打开 **集成**并选择 **事件流**选项卡。
+2.  找到 **通用 HTTP**选项并点击 **连接**。
+3.  将打开一个配置面板，包含三个选项卡：**常规**、**标头**和**请求体模板**。打开现有集成时会出现第四个选项卡**危险区域**。
+
+### 常规配置
+
+此选项卡用于配置端点的必要详细信息。
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/general-config.png" alt="通用 HTTP 常规配置" className="imagewrapper-big"/>
+</p>
+
+-   **端点 URL**：输入 NetBird 应向其发送事件的完整 HTTPS 或 HTTP URL。此字段为必填项。
+-   **身份验证**：选择端点所需的身份验证方法。
+    -   **无身份验证**：发送请求时不带 `Authorization` 标头。
+    -   **Bearer 令牌**：为每个请求添加 `Authorization: Bearer <your-token>` 标头。你需要提供 API 密钥或令牌。
+    -   **基本身份验证**：添加 `Authorization: Basic <credentials>` 标头。你必须以 `username:password` 格式提供凭据。
+    -   **自定义身份验证**：允许你指定自定义 HTTP 标头用于身份验证。你需要同时提供标头名称（例如 `X-API-Key`）及其值。
+
+<Note>
+保存集成后，配置的身份验证详细信息将转换为 HTTP 标头，并显示在 **Headers**（标头）选项卡中。
+</Note>
+
+### HTTP 标头（可选）
+
+你可以在 **Headers**（标头）选项卡中为每个传出请求添加自定义 HTTP 标头。这对于传递静态令牌、设置自定义 `Content-Type` 或其他 API 要求很有用。默认情况下，`Content-Type` 为 `application/json`。
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/headers-config.png" alt="通用 HTTP 标头配置" className="imagewrapper-big"/>
+</p>
+
+### 自定义请求体模板（可选）
+
+**Body Template**（请求体模板）选项卡使你可以强力控制发送到端点的 JSON 负载结构。
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/body-template-config.png" alt="通用 HTTP 请求体模板配置" className="imagewrapper-big"/>
+</p>
+
+如果此选项被禁用，NetBird 会为每个事件发送一个默认 JSON 对象。启用后，你可以使用 Go 的 `html/template` 模板引擎定义自己的负载结构。该引擎会对插入的值进行 HTML 转义（例如 `+` 会变成 `&#43;`），因此如果你的接收方需要精确的字符串，请检查输出。
+
+这对于与期望特定格式的服务（如 Grafana Loki）集成特别有用。
+
+#### 可用的模板变量
+
+你可以在模板中使用 `StreamEvent` 对象中的以下变量：
+
+| 变量      | 类型                 | 描述                                                                          | 示例用法                     |
+|---------------|----------------------|--------------------------------------------------------------------------------------|-----------------------------------|
+| `.ID`         | `any`                | 事件的唯一 ID。                                                          | `{"event_id": "{{.ID}}"}`         |
+| `.Timestamp`  | `time.Time`          | 事件发生的时间戳。可以格式化。                          | `{{.Timestamp.UnixNano}}` / `{{.Timestamp.Format "2006-01-02T15:04:05.999Z07:00"}}`          |
+| `.Message`    | `string`             | 描述事件的人类可读消息。                            | `{"text": "{{.Message}}"}`        |
+| `.InitiatorID`| `string`             | 发起事件的对象 ID（例如用户或对等节点 ID）。    | `{"user": "{{.InitiatorID}}"}`     |
+| `.TargetID`   | `string`             | 受事件影响的对象 ID（例如对等节点或组 ID）。 | `{"resource": "{{.TargetID}}"}`    |
+| `.Meta`       | `map[string]any`     | 包含有关事件的其他元数据的映射。                                | `{"source": "{{.Meta.source}}"}`   |
+| `.Reference`  | `string`             | 指向 NetBird 活动日志中该事件的 URL，便于交叉引用。 | `{"ref": "{{.Reference}}"}`       |
+
+### 危险区域
+
+打开现有集成时会显示此选项卡。它允许你删除该集成。此操作不可逆，将立即停止向端点发送事件。
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/generic-http/danger-zone.png" alt="通用 HTTP 危险区域" className="imagewrapper-big"/>
+</p>
+
+对于新集成，点击 **Continue**（继续）从 **General**（常规）移到 **Headers**（标头）再到 **Body Template**（请求体模板），然后点击 **Connect**（连接）。编辑现有集成时，改为点击 **Save Changes**（保存更改）。
+
+## 验证集成
+
+当你连接或保存集成时，NetBird 会向端点发送一个测试事件，以确认连接和身份验证是否成功。
+
+检查接收服务的日志中是否有新的 POST 请求。你应该会找到类似如下的 JSON 负载（如果未设置自定义模板）：
+
+```json
+{
+    "ID": "test-event-1685635200",
+    "Timestamp": "2025-06-01T16:00:00Z",
+    "Message": "integration test event for generic http endpoint",
+    "InitiatorID": "netbird-test-system",
+    "target_id": "target-id",
+    "meta": {
+        "purpose": "configuration-test",
+        "source": "netbird-test"
+    },
+    "reference": "netbird:test:generichttp"
+}
+```

@@ -1,0 +1,2168 @@
+[
+  {
+    "path": "about-netbird/faq.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\about-netbird\\faq.mdx",
+    "bytes": 4014,
+    "title": "FAQ"
+  },
+  {
+    "path": "about-netbird/how-netbird-works.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\about-netbird\\how-netbird-works.mdx",
+    "bytes": 8913,
+    "title": "How NetBird Works"
+  },
+  {
+    "path": "about-netbird/netbird-vs-traditional-vpn.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\about-netbird\\netbird-vs-traditional-vpn.mdx",
+    "bytes": 4809,
+    "title": "NetBird vs. Traditional VPN"
+  },
+  {
+    "path": "about-netbird/ports-and-firewalls.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\about-netbird\\ports-and-firewalls.mdx",
+    "bytes": 25409,
+    "title": "Ports & Firewalls"
+  },
+  {
+    "path": "about-netbird/self-hosted-vs-cloud.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\about-netbird\\self-hosted-vs-cloud.mdx",
+    "bytes": 6822,
+    "title": "Self-hosted vs. Cloud-hosted NetBird"
+  },
+  {
+    "path": "about-netbird/understanding-nat-and-connectivity.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\about-netbird\\understanding-nat-and-connectivity.mdx",
+    "bytes": 16607,
+    "title": "Understanding NAT and Connectivity"
+  },
+  {
+    "path": "agent-network/clusters.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\clusters.mdx",
+    "bytes": 2260,
+    "title": "Clusters"
+  },
+  {
+    "path": "agent-network/control-center.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\control-center.mdx",
+    "bytes": 9206,
+    "title": "Agent Network in Control Center"
+  },
+  {
+    "path": "agent-network/existing-self-hosted.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\existing-self-hosted.mdx",
+    "bytes": 7370,
+    "title": "Enable Agent Network for an Existing Self-Hosted Deployment"
+  },
+  {
+    "path": "agent-network/global-limits.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\global-limits.mdx",
+    "bytes": 3634,
+    "title": "Global Limits"
+  },
+  {
+    "path": "agent-network/how-it-works.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\how-it-works.mdx",
+    "bytes": 14504,
+    "title": "How Agent Network Works"
+  },
+  {
+    "path": "agent-network/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\index.mdx",
+    "bytes": 5774,
+    "title": "What is NetBird Agent Network?"
+  },
+  {
+    "path": "agent-network/integrations/agentgateway.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\agentgateway.mdx",
+    "bytes": 7149,
+    "title": "agentgateway"
+  },
+  {
+    "path": "agent-network/integrations/bedrock.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\bedrock.mdx",
+    "bytes": 5973,
+    "title": "AWS Bedrock"
+  },
+  {
+    "path": "agent-network/integrations/claude-code.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\claude-code.mdx",
+    "bytes": 9589,
+    "title": "Keyless Access to Claude Code"
+  },
+  {
+    "path": "agent-network/integrations/codex.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\codex.mdx",
+    "bytes": 3863,
+    "title": "Keyless Access to Codex"
+  },
+  {
+    "path": "agent-network/integrations/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\index.mdx",
+    "bytes": 1785,
+    "title": "Integrations"
+  },
+  {
+    "path": "agent-network/integrations/kimi.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\kimi.mdx",
+    "bytes": 5036,
+    "title": "Kimi Moonshot AI"
+  },
+  {
+    "path": "agent-network/integrations/litellm.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\litellm.mdx",
+    "bytes": 5206,
+    "title": "LiteLLM"
+  },
+  {
+    "path": "agent-network/integrations/vertex-ai.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\vertex-ai.mdx",
+    "bytes": 5358,
+    "title": "Google Vertex AI"
+  },
+  {
+    "path": "agent-network/integrations/vllm.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\integrations\\vllm.mdx",
+    "bytes": 3795,
+    "title": "vLLM"
+  },
+  {
+    "path": "agent-network/policies/guardrails.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\policies\\guardrails.mdx",
+    "bytes": 1410,
+    "title": "Guardrails"
+  },
+  {
+    "path": "agent-network/policies/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\policies\\index.mdx",
+    "bytes": 2221,
+    "title": "Policies"
+  },
+  {
+    "path": "agent-network/policies/limits.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\policies\\limits.mdx",
+    "bytes": 3661,
+    "title": "Token & Budget Limits"
+  },
+  {
+    "path": "agent-network/providers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\providers.mdx",
+    "bytes": 7871,
+    "title": "Providers"
+  },
+  {
+    "path": "agent-network/quickstart.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\quickstart.mdx",
+    "bytes": 12186,
+    "title": "NetBird Agent Network Quickstart"
+  },
+  {
+    "path": "agent-network/usage-and-logs/access-logs.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\usage-and-logs\\access-logs.mdx",
+    "bytes": 7225,
+    "title": "Access Logs"
+  },
+  {
+    "path": "agent-network/usage-and-logs/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\usage-and-logs\\index.mdx",
+    "bytes": 1430,
+    "title": "Usage & Logs"
+  },
+  {
+    "path": "agent-network/usage-and-logs/log-collection.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\usage-and-logs\\log-collection.mdx",
+    "bytes": 1529,
+    "title": "Log Collection & Retention"
+  },
+  {
+    "path": "agent-network/usage-and-logs/usage-overview.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\agent-network\\usage-and-logs\\usage-overview.mdx",
+    "bytes": 1553,
+    "title": "Usage Overview"
+  },
+  {
+    "path": "client/block-inbound-connections.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\block-inbound-connections.mdx",
+    "bytes": 2214,
+    "title": "Block Inbound Connections"
+  },
+  {
+    "path": "client/connect-on-startup.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\connect-on-startup.mdx",
+    "bytes": 2442,
+    "title": "Connect on Startup"
+  },
+  {
+    "path": "client/desktop-app.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\desktop-app.mdx",
+    "bytes": 10053,
+    "title": "NetBird Desktop App"
+  },
+  {
+    "path": "client/disable-firewall.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\disable-firewall.mdx",
+    "bytes": 5616,
+    "title": "Disable Firewall Configuration"
+  },
+  {
+    "path": "client/environment-variables.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\environment-variables.mdx",
+    "bytes": 18181,
+    "title": "Client Environment Variables"
+  },
+  {
+    "path": "client/grpc-socket.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\grpc-socket.mdx",
+    "bytes": 14843,
+    "title": "gRPC Daemon Socket"
+  },
+  {
+    "path": "client/json-socket.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\json-socket.mdx",
+    "bytes": 8904,
+    "title": "HTTP/JSON Daemon Socket"
+  },
+  {
+    "path": "client/local-metrics.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\local-metrics.mdx",
+    "bytes": 5901,
+    "title": "Local Metrics Endpoint"
+  },
+  {
+    "path": "client/mdm-integration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\mdm-integration.mdx",
+    "bytes": 61651,
+    "title": "MDM Integration"
+  },
+  {
+    "path": "client/nblink.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\nblink.mdx",
+    "bytes": 10453,
+    "title": "nblink"
+  },
+  {
+    "path": "client/post-quantum-cryptography.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\post-quantum-cryptography.mdx",
+    "bytes": 4439,
+    "title": "Enable Quantum-Resistance"
+  },
+  {
+    "path": "client/profile-ownership.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\profile-ownership.mdx",
+    "bytes": 27337,
+    "title": "Profile ownership and daemon access"
+  },
+  {
+    "path": "client/profiles.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\client\\profiles.mdx",
+    "bytes": 12626,
+    "title": "Switching Between NetBird Accounts with Profiles"
+  },
+  {
+    "path": "get-started/cli.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\cli.mdx",
+    "bytes": 60431,
+    "title": "NetBird Client command line interface CLI"
+  },
+  {
+    "path": "get-started/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\index.mdx",
+    "bytes": 13904,
+    "title": "Getting Started"
+  },
+  {
+    "path": "get-started/install/android-tv.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\android-tv.mdx",
+    "bytes": 4922,
+    "title": "Install NetBird on an Android TV"
+  },
+  {
+    "path": "get-started/install/android.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\android.mdx",
+    "bytes": 3589,
+    "title": "Install NetBird on an Android"
+  },
+  {
+    "path": "get-started/install/docker.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\docker.mdx",
+    "bytes": 4969,
+    "title": "Docker Installation"
+  },
+  {
+    "path": "get-started/install/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\index.mdx",
+    "bytes": 3936,
+    "title": "Install NetBird"
+  },
+  {
+    "path": "get-started/install/ios.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\ios.mdx",
+    "bytes": 468,
+    "title": "iOS"
+  },
+  {
+    "path": "get-started/install/linux.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\linux.mdx",
+    "bytes": 17152,
+    "title": "Linux Installation"
+  },
+  {
+    "path": "get-started/install/macos.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\macos.mdx",
+    "bytes": 7269,
+    "title": "MacOS Installation"
+  },
+  {
+    "path": "get-started/install/mikrotik.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\mikrotik.mdx",
+    "bytes": 13456,
+    "title": "NetBird client on MikroTik router"
+  },
+  {
+    "path": "get-started/install/mobile.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\mobile.mdx",
+    "bytes": 1035,
+    "title": "Mobile Applications"
+  },
+  {
+    "path": "get-started/install/openshift.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\openshift.mdx",
+    "bytes": 9613,
+    "title": "OpenShift Installation"
+  },
+  {
+    "path": "get-started/install/openwrt.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\openwrt.mdx",
+    "bytes": 6755,
+    "title": "OpenWrt Installation"
+  },
+  {
+    "path": "get-started/install/opnsense.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\opnsense.mdx",
+    "bytes": 6206,
+    "title": "OPNsense Installation"
+  },
+  {
+    "path": "get-started/install/pfsense.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\pfsense.mdx",
+    "bytes": 8158,
+    "title": "pfSense Installation"
+  },
+  {
+    "path": "get-started/install/proxmox-ve.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\proxmox-ve.mdx",
+    "bytes": 6047,
+    "title": "Install NetBird on Proxmox VE"
+  },
+  {
+    "path": "get-started/install/raspberrypi.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\raspberrypi.mdx",
+    "bytes": 2612,
+    "title": "Install NetBird on the Raspberry Pi"
+  },
+  {
+    "path": "get-started/install/synology.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\synology.mdx",
+    "bytes": 6516,
+    "title": "Synology Installation"
+  },
+  {
+    "path": "get-started/install/truenas.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\truenas.mdx",
+    "bytes": 5907,
+    "title": "Install NetBird on TrueNAS"
+  },
+  {
+    "path": "get-started/install/tvos.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\tvos.mdx",
+    "bytes": 3725,
+    "title": "tvOS Apple TV"
+  },
+  {
+    "path": "get-started/install/unraid.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\unraid.mdx",
+    "bytes": 10144,
+    "title": "Install NetBird on Unraid"
+  },
+  {
+    "path": "get-started/install/windows.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\get-started\\install\\windows.mdx",
+    "bytes": 9228,
+    "title": "Windows Installation"
+  },
+  {
+    "path": "help/community-support.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\community-support.mdx",
+    "bytes": 1803,
+    "title": "Community Support"
+  },
+  {
+    "path": "help/netbird-support.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\netbird-support.mdx",
+    "bytes": 2519,
+    "title": "NetBird Support"
+  },
+  {
+    "path": "help/recording-a-har-file.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\recording-a-har-file.mdx",
+    "bytes": 4351,
+    "title": "Record a HAR file"
+  },
+  {
+    "path": "help/report-bug-issues.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\report-bug-issues.mdx",
+    "bytes": 1332,
+    "title": "Report bugs and issues"
+  },
+  {
+    "path": "help/support-matrix/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\index.mdx",
+    "bytes": 1819,
+    "title": "Support Matrix"
+  },
+  {
+    "path": "help/support-matrix/kubernetes-operator.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\kubernetes-operator.mdx",
+    "bytes": 2490,
+    "title": "Kubernetes Operator Support Matrix"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/android-tv.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\android-tv.mdx",
+    "bytes": 723,
+    "title": "Android TV"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/android.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\android.mdx",
+    "bytes": 723,
+    "title": "Android"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\index.mdx",
+    "bytes": 2516,
+    "title": "NetBird Client Support Matrix"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/ios.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\ios.mdx",
+    "bytes": 663,
+    "title": "iOS"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/linux.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\linux.mdx",
+    "bytes": 1688,
+    "title": "Linux"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/macos.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\macos.mdx",
+    "bytes": 1191,
+    "title": "macOS"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/tvos.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\tvos.mdx",
+    "bytes": 669,
+    "title": "tvOS"
+  },
+  {
+    "path": "help/support-matrix/netbird-client/windows.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\netbird-client\\windows.mdx",
+    "bytes": 1381,
+    "title": "Windows"
+  },
+  {
+    "path": "help/support-matrix/self-hosted.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\self-hosted.mdx",
+    "bytes": 1121,
+    "title": "Self-Hosted Support Matrix"
+  },
+  {
+    "path": "help/support-matrix/terraform-provider.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\support-matrix\\terraform-provider.mdx",
+    "bytes": 1216,
+    "title": "Terraform Provider Support Matrix"
+  },
+  {
+    "path": "help/troubleshooting-account-access.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-account-access.mdx",
+    "bytes": 9925,
+    "title": "Pending approval and account invitations"
+  },
+  {
+    "path": "help/troubleshooting-client/android.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-client\\android.mdx",
+    "bytes": 914,
+    "title": "NetBird client on Android"
+  },
+  {
+    "path": "help/troubleshooting-client/antivirus-alerts.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-client\\antivirus-alerts.mdx",
+    "bytes": 6402,
+    "title": "Antivirus and EDR alerts"
+  },
+  {
+    "path": "help/troubleshooting-client/ios.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-client\\ios.mdx",
+    "bytes": 1117,
+    "title": "NetBird client on iOS"
+  },
+  {
+    "path": "help/troubleshooting-client/linux.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-client\\linux.mdx",
+    "bytes": 1859,
+    "title": "NetBird client on Linux"
+  },
+  {
+    "path": "help/troubleshooting-client/macos.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-client\\macos.mdx",
+    "bytes": 1345,
+    "title": "NetBird client on macOS"
+  },
+  {
+    "path": "help/troubleshooting-client/windows.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-client\\windows.mdx",
+    "bytes": 6656,
+    "title": "NetBird client on Windows"
+  },
+  {
+    "path": "help/troubleshooting-client.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-client.mdx",
+    "bytes": 43298,
+    "title": "Troubleshooting client issues"
+  },
+  {
+    "path": "help/troubleshooting-connection-drops.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-connection-drops.mdx",
+    "bytes": 7021,
+    "title": "Connection drops every few minutes"
+  },
+  {
+    "path": "help/troubleshooting-performance.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-performance.mdx",
+    "bytes": 19783,
+    "title": "Troubleshooting performance"
+  },
+  {
+    "path": "help/troubleshooting-relayed-connections.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-relayed-connections.mdx",
+    "bytes": 20011,
+    "title": "Troubleshooting relayed connections"
+  },
+  {
+    "path": "help/troubleshooting-resource-connectivity.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-resource-connectivity.mdx",
+    "bytes": 14988,
+    "title": "Troubleshooting resource connectivity"
+  },
+  {
+    "path": "help/troubleshooting-user-in-another-account.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting-user-in-another-account.mdx",
+    "bytes": 10483,
+    "title": "User Already Belongs to Another NetBird Account"
+  },
+  {
+    "path": "help/troubleshooting.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\help\\troubleshooting.mdx",
+    "bytes": 10916,
+    "title": "Troubleshooting"
+  },
+  {
+    "path": "introduction.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\introduction.mdx",
+    "bytes": 4436,
+    "title": "Introduction to NetBird"
+  },
+  {
+    "path": "ipa/guides/authentication.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\guides\\authentication.mdx",
+    "bytes": 2257,
+    "title": "Authentication"
+  },
+  {
+    "path": "ipa/guides/errors.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\guides\\errors.mdx",
+    "bytes": 1586,
+    "title": "Errors"
+  },
+  {
+    "path": "ipa/guides/msp-api-access.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\guides\\msp-api-access.mdx",
+    "bytes": 4933,
+    "title": "MSP API access"
+  },
+  {
+    "path": "ipa/guides/quickstart.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\guides\\quickstart.mdx",
+    "bytes": 2374,
+    "title": "Quickstart"
+  },
+  {
+    "path": "ipa/introduction.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\introduction.mdx",
+    "bytes": 1336,
+    "title": "NetBird REST API"
+  },
+  {
+    "path": "ipa/resources/accounts.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\accounts.mdx",
+    "bytes": 40377,
+    "title": "Accounts.Mdx"
+  },
+  {
+    "path": "ipa/resources/agent-network.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\agent-network.mdx",
+    "bytes": 243974,
+    "title": "Agent Network.Mdx"
+  },
+  {
+    "path": "ipa/resources/dns-zones.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\dns-zones.mdx",
+    "bytes": 50119,
+    "title": "Dns Zones.Mdx"
+  },
+  {
+    "path": "ipa/resources/dns.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\dns.mdx",
+    "bytes": 38770,
+    "title": "Dns.Mdx"
+  },
+  {
+    "path": "ipa/resources/edr-falcon-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\edr-falcon-integrations.mdx",
+    "bytes": 46523,
+    "title": "Edr Falcon Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/edr-fleetdm-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\edr-fleetdm-integrations.mdx",
+    "bytes": 55204,
+    "title": "Edr Fleetdm Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/edr-huntress-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\edr-huntress-integrations.mdx",
+    "bytes": 48809,
+    "title": "Edr Huntress Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/edr-intune-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\edr-intune-integrations.mdx",
+    "bytes": 45081,
+    "title": "Edr Intune Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/edr-peers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\edr-peers.mdx",
+    "bytes": 10272,
+    "title": "Edr Peers.Mdx"
+  },
+  {
+    "path": "ipa/resources/edr-sentinelone-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\edr-sentinelone-integrations.mdx",
+    "bytes": 66552,
+    "title": "Edr Sentinelone Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/event-streaming-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\event-streaming-integrations.mdx",
+    "bytes": 27671,
+    "title": "Event Streaming Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/events.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\events.mdx",
+    "bytes": 21394,
+    "title": "Events.Mdx"
+  },
+  {
+    "path": "ipa/resources/geo-locations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\geo-locations.mdx",
+    "bytes": 7340,
+    "title": "Geo Locations.Mdx"
+  },
+  {
+    "path": "ipa/resources/groups.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\groups.mdx",
+    "bytes": 25094,
+    "title": "Groups.Mdx"
+  },
+  {
+    "path": "ipa/resources/identity-providers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\identity-providers.mdx",
+    "bytes": 24190,
+    "title": "Identity Providers.Mdx"
+  },
+  {
+    "path": "ipa/resources/idp-azure-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\idp-azure-integrations.mdx",
+    "bytes": 39455,
+    "title": "Idp Azure Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/idp-google-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\idp-google-integrations.mdx",
+    "bytes": 37577,
+    "title": "Idp Google Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/idp-okta-scim-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\idp-okta-scim-integrations.mdx",
+    "bytes": 33621,
+    "title": "Idp Okta Scim Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/idp-scim-integrations.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\idp-scim-integrations.mdx",
+    "bytes": 36646,
+    "title": "Idp Scim Integrations.Mdx"
+  },
+  {
+    "path": "ipa/resources/instance.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\instance.mdx",
+    "bytes": 14261,
+    "title": "Instance.Mdx"
+  },
+  {
+    "path": "ipa/resources/invoice.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\invoice.mdx",
+    "bytes": 11104,
+    "title": "Invoice.Mdx"
+  },
+  {
+    "path": "ipa/resources/jobs.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\jobs.mdx",
+    "bytes": 18965,
+    "title": "Jobs.Mdx"
+  },
+  {
+    "path": "ipa/resources/msp.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\msp.mdx",
+    "bytes": 43120,
+    "title": "Msp.Mdx"
+  },
+  {
+    "path": "ipa/resources/networks.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\networks.mdx",
+    "bytes": 78391,
+    "title": "Networks.Mdx"
+  },
+  {
+    "path": "ipa/resources/notifications.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\notifications.mdx",
+    "bytes": 40491,
+    "title": "Notifications.Mdx"
+  },
+  {
+    "path": "ipa/resources/peers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\peers.mdx",
+    "bytes": 38309,
+    "title": "Peers.Mdx"
+  },
+  {
+    "path": "ipa/resources/policies.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\policies.mdx",
+    "bytes": 56457,
+    "title": "Policies.Mdx"
+  },
+  {
+    "path": "ipa/resources/posture-checks.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\posture-checks.mdx",
+    "bytes": 66304,
+    "title": "Posture Checks.Mdx"
+  },
+  {
+    "path": "ipa/resources/routes.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\routes.mdx",
+    "bytes": 33187,
+    "title": "Routes.Mdx"
+  },
+  {
+    "path": "ipa/resources/self-hosted-proxies.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\self-hosted-proxies.mdx",
+    "bytes": 12900,
+    "title": "Self Hosted Proxies.Mdx"
+  },
+  {
+    "path": "ipa/resources/services.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\services.mdx",
+    "bytes": 113247,
+    "title": "Services.Mdx"
+  },
+  {
+    "path": "ipa/resources/setup-keys.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\setup-keys.mdx",
+    "bytes": 25248,
+    "title": "Setup Keys.Mdx"
+  },
+  {
+    "path": "ipa/resources/tokens.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\tokens.mdx",
+    "bytes": 17264,
+    "title": "Tokens.Mdx"
+  },
+  {
+    "path": "ipa/resources/usage.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\usage.mdx",
+    "bytes": 3702,
+    "title": "Usage.Mdx"
+  },
+  {
+    "path": "ipa/resources/users.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\ipa\\resources\\users.mdx",
+    "bytes": 73206,
+    "title": "Users.Mdx"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/bypass-compliance.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\bypass-compliance.mdx",
+    "bytes": 8230,
+    "title": "Bypass Compliance for Non-Compliant Peers"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/crowdstrike-edr.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\crowdstrike-edr.mdx",
+    "bytes": 6666,
+    "title": "Restrict Network Access with CrowdStrike Falcon®"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/fleetdm-edr.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\fleetdm-edr.mdx",
+    "bytes": 7286,
+    "title": "Restrict Network Access with FleetDM"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/grace-period.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\grace-period.mdx",
+    "bytes": 13380,
+    "title": "Grace Period for Devices Without a Recent Check-In"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/huntress-edr.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\huntress-edr.mdx",
+    "bytes": 6579,
+    "title": "Restrict Network Access with Huntress EDR"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\index.mdx",
+    "bytes": 3717,
+    "title": "Integrate NetBird with MDM & EDR Platforms"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/intune-mdm.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\intune-mdm.mdx",
+    "bytes": 11844,
+    "title": "Allow Only Intune-Managed Devices to Access Your Network"
+  },
+  {
+    "path": "manage/access-control/endpoint-detection-and-response/sentinelone-edr.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\endpoint-detection-and-response\\sentinelone-edr.mdx",
+    "bytes": 7731,
+    "title": "Restrict Network Access with SentinelOne Singularity™"
+  },
+  {
+    "path": "manage/access-control/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\index.mdx",
+    "bytes": 22341,
+    "title": "Understanding Groups and Access Policies"
+  },
+  {
+    "path": "manage/access-control/manage-network-access.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\manage-network-access.mdx",
+    "bytes": 11607,
+    "title": "Managing Access with NetBird: Groups and Access Policies"
+  },
+  {
+    "path": "manage/access-control/posture-checks/connecting-from-the-office.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\posture-checks\\connecting-from-the-office.mdx",
+    "bytes": 9099,
+    "title": "Connecting from the office"
+  },
+  {
+    "path": "manage/access-control/posture-checks/device-certificates.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\posture-checks\\device-certificates.mdx",
+    "bytes": 14329,
+    "title": "Requiring a device certificate"
+  },
+  {
+    "path": "manage/access-control/posture-checks/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\access-control\\posture-checks\\index.mdx",
+    "bytes": 16048,
+    "title": "Understanding NetBird Posture Checks"
+  },
+  {
+    "path": "manage/activity/event-streaming/amazon-firehose.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\event-streaming\\amazon-firehose.mdx",
+    "bytes": 3116,
+    "title": "Stream Network Activity to Amazon Data Firehose"
+  },
+  {
+    "path": "manage/activity/event-streaming/amazon-s3.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\event-streaming\\amazon-s3.mdx",
+    "bytes": 4346,
+    "title": "Stream Network Activity to Amazon S3"
+  },
+  {
+    "path": "manage/activity/event-streaming/datadog.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\event-streaming\\datadog.mdx",
+    "bytes": 2894,
+    "title": "Stream Network Activity to Datadog Cloud SIEM"
+  },
+  {
+    "path": "manage/activity/event-streaming/generic-http.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\event-streaming\\generic-http.mdx",
+    "bytes": 6910,
+    "title": "Stream Network Activity to a Generic HTTP Endpoint"
+  },
+  {
+    "path": "manage/activity/event-streaming/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\event-streaming\\index.mdx",
+    "bytes": 3743,
+    "title": "Stream Network Activity to Third-Party SIEM Platforms"
+  },
+  {
+    "path": "manage/activity/event-streaming/sentinelone-data-lake.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\event-streaming\\sentinelone-data-lake.mdx",
+    "bytes": 4492,
+    "title": "Stream Network Activity to SentinelOne Singularity Data Lake"
+  },
+  {
+    "path": "manage/activity/event-streaming/wazuh.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\event-streaming\\wazuh.mdx",
+    "bytes": 11323,
+    "title": "Stream Activity Events to Wazuh"
+  },
+  {
+    "path": "manage/activity/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\index.mdx",
+    "bytes": 6083,
+    "title": "Audit Events Logging"
+  },
+  {
+    "path": "manage/activity/traffic-events-logging.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\activity\\traffic-events-logging.mdx",
+    "bytes": 23703,
+    "title": "Traffic Events Logging"
+  },
+  {
+    "path": "manage/assistant.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\assistant.mdx",
+    "bytes": 13725,
+    "title": "Ask and Build with the NetBird Assistant"
+  },
+  {
+    "path": "manage/client-metrics.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\client-metrics.mdx",
+    "bytes": 3366,
+    "title": "Client Metrics"
+  },
+  {
+    "path": "manage/control-center/draft-mode.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\control-center\\draft-mode.mdx",
+    "bytes": 14752,
+    "title": "Plan and Deploy Changes with Draft Mode"
+  },
+  {
+    "path": "manage/control-center/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\control-center\\index.mdx",
+    "bytes": 7698,
+    "title": "Visualize Remote Access with Control Center"
+  },
+  {
+    "path": "manage/dns/custom-zones.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\custom-zones.mdx",
+    "bytes": 5795,
+    "title": "Custom Zones"
+  },
+  {
+    "path": "manage/dns/dns-aliases-for-routed-networks.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\dns-aliases-for-routed-networks.mdx",
+    "bytes": 10330,
+    "title": "DNS Aliases for Routed Networks"
+  },
+  {
+    "path": "manage/dns/dns-settings.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\dns-settings.mdx",
+    "bytes": 3722,
+    "title": "DNS Settings"
+  },
+  {
+    "path": "manage/dns/extra-dns-labels.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\extra-dns-labels.mdx",
+    "bytes": 3564,
+    "title": "Extra DNS Labels"
+  },
+  {
+    "path": "manage/dns/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\index.mdx",
+    "bytes": 9344,
+    "title": "DNS in NetBird"
+  },
+  {
+    "path": "manage/dns/internal-dns-servers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\internal-dns-servers.mdx",
+    "bytes": 18777,
+    "title": "Internal DNS Servers"
+  },
+  {
+    "path": "manage/dns/nameserver-groups.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\nameserver-groups.mdx",
+    "bytes": 479,
+    "title": "Configuring Nameservers"
+  },
+  {
+    "path": "manage/dns/private-dns-behind-routing-peers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\private-dns-behind-routing-peers.mdx",
+    "bytes": 500,
+    "title": "Private DNS Behind Routing Peers"
+  },
+  {
+    "path": "manage/dns/troubleshooting.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\dns\\troubleshooting.mdx",
+    "bytes": 38929,
+    "title": "DNS Troubleshooting"
+  },
+  {
+    "path": "manage/for-partners/acronis-integration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\for-partners\\acronis-integration.mdx",
+    "bytes": 34311,
+    "title": "Deploying NetBird with Acronis Cyber Protect Cloud"
+  },
+  {
+    "path": "manage/for-partners/distributor-portal.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\for-partners\\distributor-portal.mdx",
+    "bytes": 8291,
+    "title": "NetBird Distributor Portal for Distributors"
+  },
+  {
+    "path": "manage/for-partners/msp-portal.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\for-partners\\msp-portal.mdx",
+    "bytes": 10922,
+    "title": "NetBird MSP Portal for Managed Service Providers"
+  },
+  {
+    "path": "manage/mcp-server/connect-clients.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\mcp-server\\connect-clients.mdx",
+    "bytes": 17150,
+    "title": "Connect AI Clients to NetBird"
+  },
+  {
+    "path": "manage/mcp-server/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\mcp-server\\index.mdx",
+    "bytes": 20665,
+    "title": "NetBird MCP Server"
+  },
+  {
+    "path": "manage/network-routes/access-control.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\network-routes\\access-control.mdx",
+    "bytes": 5275,
+    "title": "Configuring Routes with Access Control"
+  },
+  {
+    "path": "manage/network-routes/advanced-configuration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\network-routes\\advanced-configuration.mdx",
+    "bytes": 5355,
+    "title": "Advanced Configuration"
+  },
+  {
+    "path": "manage/network-routes/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\network-routes\\index.mdx",
+    "bytes": 16426,
+    "title": "Routes"
+  },
+  {
+    "path": "manage/network-routes/overlapping-routes.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\network-routes\\overlapping-routes.mdx",
+    "bytes": 2260,
+    "title": "Resolving Overlapping Routes"
+  },
+  {
+    "path": "manage/network-routes/use-cases/site-to-site.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\network-routes\\use-cases\\site-to-site.mdx",
+    "bytes": 8413,
+    "title": "Site-to-Site"
+  },
+  {
+    "path": "manage/networks/how-routing-peers-work.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\networks\\how-routing-peers-work.mdx",
+    "bytes": 29339,
+    "title": "How Routing Peers Work"
+  },
+  {
+    "path": "manage/networks/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\networks\\index.mdx",
+    "bytes": 19272,
+    "title": "Networks"
+  },
+  {
+    "path": "manage/networks/masquerade.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\networks\\masquerade.mdx",
+    "bytes": 10627,
+    "title": "Masquerade"
+  },
+  {
+    "path": "manage/networks/sizing-routing-peers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\networks\\sizing-routing-peers.mdx",
+    "bytes": 20874,
+    "title": "Sizing Routing Peers"
+  },
+  {
+    "path": "manage/peers/add-machines-to-your-network.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\add-machines-to-your-network.mdx",
+    "bytes": 2393,
+    "title": "Add peers to your NetBird network"
+  },
+  {
+    "path": "manage/peers/approve-peers.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\approve-peers.mdx",
+    "bytes": 2647,
+    "title": "Approve peers"
+  },
+  {
+    "path": "manage/peers/auto-update.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\auto-update.mdx",
+    "bytes": 5581,
+    "title": "Client Automatic Updates"
+  },
+  {
+    "path": "manage/peers/bootstrap-via-config-file.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\bootstrap-via-config-file.mdx",
+    "bytes": 11652,
+    "title": "Bootstrap peers via config file"
+  },
+  {
+    "path": "manage/peers/browser-client/architecture.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\browser-client\\architecture.mdx",
+    "bytes": 7651,
+    "title": "Browser Client Technical Architecture"
+  },
+  {
+    "path": "manage/peers/browser-client.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\browser-client.mdx",
+    "bytes": 9307,
+    "title": "Browser Client - Web-based Remote Access"
+  },
+  {
+    "path": "manage/peers/lazy-connection.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\lazy-connection.mdx",
+    "bytes": 9273,
+    "title": "Lazy Connections"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/android-mdm-policy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\android-mdm-policy.mdx",
+    "bytes": 6420,
+    "title": "Enforce NetBird Settings on Android"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/intune-netbird-integration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\intune-netbird-integration.mdx",
+    "bytes": 15456,
+    "title": "Deploying NetBird with Intune"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/ios-mdm-policy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\ios-mdm-policy.mdx",
+    "bytes": 9804,
+    "title": "Enforce NetBird Settings on iOS"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/jamf-pro-netbird-integration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\jamf-pro-netbird-integration.mdx",
+    "bytes": 9268,
+    "title": "Deploying NetBird's with Jamf Pro"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/kandji-netbird-integration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\kandji-netbird-integration.mdx",
+    "bytes": 10995,
+    "title": "Deploying NetBird with Kandji MDM"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/macos-cli-pkg-deployment.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\macos-cli-pkg-deployment.mdx",
+    "bytes": 15671,
+    "title": "Building a CLI-Only .pkg for macOS MDM Deployment"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/macos-mdm-policy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\macos-mdm-policy.mdx",
+    "bytes": 10841,
+    "title": "Enforce NetBird Settings on macOS"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/windows-gpo-deployment.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\windows-gpo-deployment.mdx",
+    "bytes": 12030,
+    "title": "Deploying NetBird with Group Policy GPO"
+  },
+  {
+    "path": "manage/peers/mdm-deployment/windows-mdm-policy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\mdm-deployment\\windows-mdm-policy.mdx",
+    "bytes": 15445,
+    "title": "Enforce NetBird Settings on Windows"
+  },
+  {
+    "path": "manage/peers/register-machines-using-setup-keys.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\register-machines-using-setup-keys.mdx",
+    "bytes": 6525,
+    "title": "Automate Deployments and Onboard Machines at Scale with Setup Keys"
+  },
+  {
+    "path": "manage/peers/remote-jobs.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\remote-jobs.mdx",
+    "bytes": 7516,
+    "title": "Remote Jobs"
+  },
+  {
+    "path": "manage/peers/ssh.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\ssh.mdx",
+    "bytes": 27894,
+    "title": "SSH Access"
+  },
+  {
+    "path": "manage/peers/vnc.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\peers\\vnc.mdx",
+    "bytes": 22896,
+    "title": "VNC Access"
+  },
+  {
+    "path": "manage/public-api/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\public-api\\index.mdx",
+    "bytes": 5489,
+    "title": "Use service users and tokens to access NetBird's public API"
+  },
+  {
+    "path": "manage/reverse-proxy/access-logs.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\access-logs.mdx",
+    "bytes": 16569,
+    "title": "Reverse Proxy Access Logs"
+  },
+  {
+    "path": "manage/reverse-proxy/authentication.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\authentication.mdx",
+    "bytes": 36364,
+    "title": "Reverse Proxy Authentication and Access Restrictions"
+  },
+  {
+    "path": "manage/reverse-proxy/bring-your-own-proxy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\bring-your-own-proxy.mdx",
+    "bytes": 33779,
+    "title": "Bring Your Own Proxy"
+  },
+  {
+    "path": "manage/reverse-proxy/custom-domains.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\custom-domains.mdx",
+    "bytes": 14166,
+    "title": "Custom Domains"
+  },
+  {
+    "path": "manage/reverse-proxy/expose-from-cli.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\expose-from-cli.mdx",
+    "bytes": 17024,
+    "title": "Expose from CLI"
+  },
+  {
+    "path": "manage/reverse-proxy/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\index.mdx",
+    "bytes": 41409,
+    "title": "Reverse Proxy"
+  },
+  {
+    "path": "manage/reverse-proxy/openshift.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\openshift.mdx",
+    "bytes": 34083,
+    "title": "Reverse Proxy on OpenShift"
+  },
+  {
+    "path": "manage/reverse-proxy/service-configuration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\service-configuration.mdx",
+    "bytes": 10454,
+    "title": "Backend Service Configuration"
+  },
+  {
+    "path": "manage/reverse-proxy/troubleshooting.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\reverse-proxy\\troubleshooting.mdx",
+    "bytes": 20773,
+    "title": "Reverse Proxy Troubleshooting"
+  },
+  {
+    "path": "manage/settings/clients.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\clients.mdx",
+    "bytes": 7607,
+    "title": "Client Settings"
+  },
+  {
+    "path": "manage/settings/delete-account.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\delete-account.mdx",
+    "bytes": 2180,
+    "title": "Delete your NetBird account"
+  },
+  {
+    "path": "manage/settings/enforce-periodic-user-authentication.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\enforce-periodic-user-authentication.mdx",
+    "bytes": 4243,
+    "title": "Peer Session Expiration"
+  },
+  {
+    "path": "manage/settings/groups.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\groups.mdx",
+    "bytes": 4527,
+    "title": "Groups Settings"
+  },
+  {
+    "path": "manage/settings/ipv6.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\ipv6.mdx",
+    "bytes": 5913,
+    "title": "IPv6 Overlay Addressing"
+  },
+  {
+    "path": "manage/settings/multi-factor-authentication.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\multi-factor-authentication.mdx",
+    "bytes": 6185,
+    "title": "Multi-Factor Authentication MFA"
+  },
+  {
+    "path": "manage/settings/networks.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\networks.mdx",
+    "bytes": 4672,
+    "title": "Network Settings"
+  },
+  {
+    "path": "manage/settings/notifications.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\notifications.mdx",
+    "bytes": 7841,
+    "title": "Notifications"
+  },
+  {
+    "path": "manage/settings/permissions.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\permissions.mdx",
+    "bytes": 2982,
+    "title": "Permissions"
+  },
+  {
+    "path": "manage/settings/plans-and-billing.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\settings\\plans-and-billing.mdx",
+    "bytes": 7266,
+    "title": "Plans and billing"
+  },
+  {
+    "path": "manage/team/add-users-to-your-network.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\add-users-to-your-network.mdx",
+    "bytes": 5210,
+    "title": "Add users to your network"
+  },
+  {
+    "path": "manage/team/approve-users.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\approve-users.mdx",
+    "bytes": 3256,
+    "title": "Approve users"
+  },
+  {
+    "path": "manage/team/auto-offboard-users.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\auto-offboard-users.mdx",
+    "bytes": 3885,
+    "title": "Automatically Offboard Team Members from NetBird"
+  },
+  {
+    "path": "manage/team/entra-id-app-enablement.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\entra-id-app-enablement.mdx",
+    "bytes": 2835,
+    "title": "Enable NetBird for Microsoft Entra ID"
+  },
+  {
+    "path": "manage/team/idp-sync/embedded/google-workspace-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\embedded\\google-workspace-sync.mdx",
+    "bytes": 12077,
+    "title": "Provision Users and Groups From Google Workspace Embedded IdP"
+  },
+  {
+    "path": "manage/team/idp-sync/embedded/jumpcloud-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\embedded\\jumpcloud-sync.mdx",
+    "bytes": 5948,
+    "title": "Provision Users and Groups From JumpCloud Embedded IdP"
+  },
+  {
+    "path": "manage/team/idp-sync/embedded/keycloak-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\embedded\\keycloak-sync.mdx",
+    "bytes": 9468,
+    "title": "Provision Users and Groups From Keycloak Embedded IdP"
+  },
+  {
+    "path": "manage/team/idp-sync/embedded/microsoft-entra-id-scim-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\embedded\\microsoft-entra-id-scim-sync.mdx",
+    "bytes": 14918,
+    "title": "Provision Users and Groups From Microsoft Entra ID via SCIM Embedded IdP"
+  },
+  {
+    "path": "manage/team/idp-sync/embedded/microsoft-entra-id-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\embedded\\microsoft-entra-id-sync.mdx",
+    "bytes": 11203,
+    "title": "Provision Users and Groups From Microsoft Entra ID via API Embedded IdP"
+  },
+  {
+    "path": "manage/team/idp-sync/google-workspace-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\google-workspace-sync.mdx",
+    "bytes": 12119,
+    "title": "Provision Users and Groups From Google Workspace"
+  },
+  {
+    "path": "manage/team/idp-sync/iij-id-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\iij-id-sync.mdx",
+    "bytes": 6364,
+    "title": "Provision Users and Groups From IIJ ID"
+  },
+  {
+    "path": "manage/team/idp-sync/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\index.mdx",
+    "bytes": 6243,
+    "title": "Provision Users and Groups From Your Identity Provider"
+  },
+  {
+    "path": "manage/team/idp-sync/jumpcloud-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\jumpcloud-sync.mdx",
+    "bytes": 6072,
+    "title": "Provision Users and Groups From JumpCloud"
+  },
+  {
+    "path": "manage/team/idp-sync/keycloak-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\keycloak-sync.mdx",
+    "bytes": 9581,
+    "title": "Provision Users and Groups From Keycloak"
+  },
+  {
+    "path": "manage/team/idp-sync/microsoft-entra-id-scim-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\microsoft-entra-id-scim-sync.mdx",
+    "bytes": 12621,
+    "title": "Provision Users and Groups From Microsoft Entra ID via SCIM"
+  },
+  {
+    "path": "manage/team/idp-sync/microsoft-entra-id-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\microsoft-entra-id-sync.mdx",
+    "bytes": 11720,
+    "title": "Provision Users and Groups From Microsoft Entra ID via API"
+  },
+  {
+    "path": "manage/team/idp-sync/okta-sync.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\idp-sync\\okta-sync.mdx",
+    "bytes": 9729,
+    "title": "Provision Users and Groups from Okta"
+  },
+  {
+    "path": "manage/team/sign-in-domains.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\sign-in-domains.mdx",
+    "bytes": 5066,
+    "title": "Allow Users from Other Domains to Join Your Account"
+  },
+  {
+    "path": "manage/team/single-sign-on/auth0.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\auth0.mdx",
+    "bytes": 2822,
+    "title": "Auth0 on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/authentik.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\authentik.mdx",
+    "bytes": 3560,
+    "title": "Authentik on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/aws-cognito.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\aws-cognito.mdx",
+    "bytes": 5076,
+    "title": "AWS Cognito on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/cidaas.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\cidaas.mdx",
+    "bytes": 3885,
+    "title": "cidaas on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/duo-security.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\duo-security.mdx",
+    "bytes": 3747,
+    "title": "Duo Security on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/iij-id.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\iij-id.mdx",
+    "bytes": 4059,
+    "title": "IIJ ID on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\index.mdx",
+    "bytes": 7502,
+    "title": "Authenticate to NetBird with Single Sign On SSO"
+  },
+  {
+    "path": "manage/team/single-sign-on/jumpcloud.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\jumpcloud.mdx",
+    "bytes": 3020,
+    "title": "JumpCloud on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/keycloak.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\keycloak.mdx",
+    "bytes": 2588,
+    "title": "Keycloak on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/zitadel.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\zitadel.mdx",
+    "bytes": 3575,
+    "title": "Zitadel on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/single-sign-on/zoho.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\single-sign-on\\zoho.mdx",
+    "bytes": 3751,
+    "title": "Zoho on NetBird Cloud"
+  },
+  {
+    "path": "manage/team/user-roles.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\manage\\team\\user-roles.mdx",
+    "bytes": 8506,
+    "title": "User Roles"
+  },
+  {
+    "path": "selfhosted/automated-setup.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\automated-setup.mdx",
+    "bytes": 5388,
+    "title": "Automated setup with a Personal Access Token"
+  },
+  {
+    "path": "selfhosted/enterprise/external-relays.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\enterprise\\external-relays.mdx",
+    "bytes": 33037,
+    "title": "External Relays on a Commercial License"
+  },
+  {
+    "path": "selfhosted/enterprise/getting-started.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\enterprise\\getting-started.mdx",
+    "bytes": 32530,
+    "title": "Getting Started with NetBird Enterprise Commercial License"
+  },
+  {
+    "path": "selfhosted/enterprise/grafana-dashboard.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\enterprise\\grafana-dashboard.mdx",
+    "bytes": 5211,
+    "title": "Enterprise Grafana Dashboard"
+  },
+  {
+    "path": "selfhosted/enterprise/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\enterprise\\index.mdx",
+    "bytes": 10596,
+    "title": "NetBird Enterprise Commercial License"
+  },
+  {
+    "path": "selfhosted/enterprise/return-to-community.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\enterprise\\return-to-community.mdx",
+    "bytes": 7837,
+    "title": "Return to the Community Edition"
+  },
+  {
+    "path": "selfhosted/environment-variables.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\environment-variables.mdx",
+    "bytes": 16116,
+    "title": "Environment Variables Configuration"
+  },
+  {
+    "path": "selfhosted/external-reverse-proxy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\external-reverse-proxy.mdx",
+    "bytes": 56358,
+    "title": "External Reverse Proxy Setup for Self-Hosted NetBird"
+  },
+  {
+    "path": "selfhosted/iac/ansible.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\iac\\ansible.mdx",
+    "bytes": 10712,
+    "title": "Configure NetBird with Ansible"
+  },
+  {
+    "path": "selfhosted/identity-providers/adfs.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\adfs.mdx",
+    "bytes": 26793,
+    "title": "ADFS SSO with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/advanced/authentik.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\advanced\\authentik.mdx",
+    "bytes": 8237,
+    "title": "Authentik SSO with NetBird Self-Hosted Advanced"
+  },
+  {
+    "path": "selfhosted/identity-providers/advanced/keycloak.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\advanced\\keycloak.mdx",
+    "bytes": 10262,
+    "title": "Keycloak SSO with NetBird Self-Hosted Advanced"
+  },
+  {
+    "path": "selfhosted/identity-providers/advanced/pocketid.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\advanced\\pocketid.mdx",
+    "bytes": 5426,
+    "title": "PocketID SSO with NetBird Self-Hosted Advanced"
+  },
+  {
+    "path": "selfhosted/identity-providers/advanced/zitadel.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\advanced\\zitadel.mdx",
+    "bytes": 9292,
+    "title": "Zitadel SSO with NetBird Self-Hosted Advanced"
+  },
+  {
+    "path": "selfhosted/identity-providers/authentik.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\authentik.mdx",
+    "bytes": 7789,
+    "title": "Authentik with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/disable-local-authentication.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\disable-local-authentication.mdx",
+    "bytes": 4721,
+    "title": "Disable Local Authentication"
+  },
+  {
+    "path": "selfhosted/identity-providers/enable-local-mfa.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\enable-local-mfa.mdx",
+    "bytes": 5035,
+    "title": "Enable MFA for local users"
+  },
+  {
+    "path": "selfhosted/identity-providers/generic-oidc.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\generic-oidc.mdx",
+    "bytes": 10456,
+    "title": "Generic OIDC Provider with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\index.mdx",
+    "bytes": 12965,
+    "title": "Authentication and Identity Providers IdPs"
+  },
+  {
+    "path": "selfhosted/identity-providers/keycloak.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\keycloak.mdx",
+    "bytes": 14114,
+    "title": "Keycloak with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/local.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\local.mdx",
+    "bytes": 14879,
+    "title": "Local User Management"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/advanced/auth0.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\advanced\\auth0.mdx",
+    "bytes": 8959,
+    "title": "Auth0 SSO with NetBird Self-Hosted Legacy"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/advanced/google-workspace.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\advanced\\google-workspace.mdx",
+    "bytes": 12098,
+    "title": "Google Workspace SSO with NetBird Self-Hosted Legacy"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/advanced/jumpcloud.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\advanced\\jumpcloud.mdx",
+    "bytes": 11954,
+    "title": "JumpCloud SSO with NetBird Self-Hosted Legacy"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/advanced/microsoft-entra-id.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\advanced\\microsoft-entra-id.mdx",
+    "bytes": 9868,
+    "title": "Microsoft and Entra ID SSO with NetBird Self-Hosted Legacy"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/advanced/okta.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\advanced\\okta.mdx",
+    "bytes": 8303,
+    "title": "Okta SSO with NetBird Self-Hosted Legacy"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/auth0.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\auth0.mdx",
+    "bytes": 5151,
+    "title": "Auth0 SSO with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/duo.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\duo.mdx",
+    "bytes": 8000,
+    "title": "Duo SSO with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/google-workspace.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\google-workspace.mdx",
+    "bytes": 7858,
+    "title": "Google Workspace SSO with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/jumpcloud.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\jumpcloud.mdx",
+    "bytes": 9034,
+    "title": "JumpCloud SSO with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/microsoft-entra-id.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\microsoft-entra-id.mdx",
+    "bytes": 10515,
+    "title": "Microsoft and Entra ID SSO with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/managed/okta.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\managed\\okta.mdx",
+    "bytes": 8078,
+    "title": "Okta SSO with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/pocketid.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\pocketid.mdx",
+    "bytes": 7004,
+    "title": "PocketID with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/identity-providers/zitadel.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\identity-providers\\zitadel.mdx",
+    "bytes": 10103,
+    "title": "Zitadel with NetBird Self-Hosted"
+  },
+  {
+    "path": "selfhosted/maintenance/activity-postgres-store.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\activity-postgres-store.mdx",
+    "bytes": 3645,
+    "title": "Activity Events Postgresql store"
+  },
+  {
+    "path": "selfhosted/maintenance/admin-cli.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\admin-cli.mdx",
+    "bytes": 8310,
+    "title": "Self-hosted admin CLI"
+  },
+  {
+    "path": "selfhosted/maintenance/backup.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\backup.mdx",
+    "bytes": 10892,
+    "title": "Back Up and Restore Your Self-Hosted NetBird Installation"
+  },
+  {
+    "path": "selfhosted/maintenance/configuration-files.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\configuration-files.mdx",
+    "bytes": 40145,
+    "title": "Self-Hosted Deployment Configuration Files Reference"
+  },
+  {
+    "path": "selfhosted/maintenance/crowdsec-dashboard.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\crowdsec-dashboard.mdx",
+    "bytes": 28075,
+    "title": "Protect the dashboard with CrowdSec AppSec"
+  },
+  {
+    "path": "selfhosted/maintenance/crowdsec.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\crowdsec.mdx",
+    "bytes": 14082,
+    "title": "CrowdSec IP Reputation"
+  },
+  {
+    "path": "selfhosted/maintenance/geo-support.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\geo-support.mdx",
+    "bytes": 5555,
+    "title": "Management Geolocation"
+  },
+  {
+    "path": "selfhosted/maintenance/mcp-server.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\mcp-server.mdx",
+    "bytes": 23271,
+    "title": "MCP Server for Self-Hosted NetBird"
+  },
+  {
+    "path": "selfhosted/maintenance/peer-authentication.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\peer-authentication.mdx",
+    "bytes": 13136,
+    "title": "Peer Authentication for Signal and Relay"
+  },
+  {
+    "path": "selfhosted/maintenance/postgres-store.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\postgres-store.mdx",
+    "bytes": 7830,
+    "title": "Management PostgreSQL store"
+  },
+  {
+    "path": "selfhosted/maintenance/private-management-plane.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\private-management-plane.mdx",
+    "bytes": 24851,
+    "title": "Keep the Self-Hosted Dashboard and API Private"
+  },
+  {
+    "path": "selfhosted/maintenance/remove.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\remove.mdx",
+    "bytes": 981,
+    "title": "Remove Your Self-Hosted NetBird Installation"
+  },
+  {
+    "path": "selfhosted/maintenance/scaling/hairpin-nat-and-split-dns.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\scaling\\hairpin-nat-and-split-dns.mdx",
+    "bytes": 16627,
+    "title": "Hairpin NAT and Split DNS for Self-Hosted NetBird"
+  },
+  {
+    "path": "selfhosted/maintenance/scaling/high-availability.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\scaling\\high-availability.mdx",
+    "bytes": 67087,
+    "title": "Running a Highly Available Self-Hosted Deployment"
+  },
+  {
+    "path": "selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\scaling\\migrate-sqlite-to-postgresql.mdx",
+    "bytes": 7742,
+    "title": "Migrate from SQLite to PostgreSQL"
+  },
+  {
+    "path": "selfhosted/maintenance/scaling/multiple-proxy-instances.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\scaling\\multiple-proxy-instances.mdx",
+    "bytes": 17776,
+    "title": "Running Multiple Proxy Instances"
+  },
+  {
+    "path": "selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\scaling\\scaling-your-self-hosted-deployment.mdx",
+    "bytes": 5690,
+    "title": "Splitting Your Self-Hosted Deployment"
+  },
+  {
+    "path": "selfhosted/maintenance/scaling/set-up-external-relays.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\scaling\\set-up-external-relays.mdx",
+    "bytes": 25000,
+    "title": "Set Up External Relay Servers"
+  },
+  {
+    "path": "selfhosted/maintenance/scaling/set-up-external-signal.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\scaling\\set-up-external-signal.mdx",
+    "bytes": 5616,
+    "title": "Set Up External Signal Server"
+  },
+  {
+    "path": "selfhosted/maintenance/sqlite-store.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\sqlite-store.mdx",
+    "bytes": 5559,
+    "title": "Management SQLite store"
+  },
+  {
+    "path": "selfhosted/maintenance/upgrade.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\maintenance\\upgrade.mdx",
+    "bytes": 18633,
+    "title": "Upgrade Your Self-Hosted NetBird Installation"
+  },
+  {
+    "path": "selfhosted/marketplaces/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\marketplaces\\index.mdx",
+    "bytes": 1080,
+    "title": "VPS Marketplaces"
+  },
+  {
+    "path": "selfhosted/marketplaces/vultr.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\marketplaces\\vultr.mdx",
+    "bytes": 5818,
+    "title": "Deploy NetBird on Vultr"
+  },
+  {
+    "path": "selfhosted/migration/combined-container.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\migration\\combined-container.mdx",
+    "bytes": 12940,
+    "title": "Migration Guide: Combined Container Setup"
+  },
+  {
+    "path": "selfhosted/migration/coturn-to-stun-migration.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\migration\\coturn-to-stun-migration.mdx",
+    "bytes": 10363,
+    "title": "Migration Guide: From Coturn to Embedded STUN Server"
+  },
+  {
+    "path": "selfhosted/migration/enable-reverse-proxy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\migration\\enable-reverse-proxy.mdx",
+    "bytes": 50244,
+    "title": "Migration Guide: Enable Reverse Proxy Feature"
+  },
+  {
+    "path": "selfhosted/migration/external-to-embedded-idp.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\migration\\external-to-embedded-idp.mdx",
+    "bytes": 16814,
+    "title": "Migration Guide: External IdP to Embedded IdP"
+  },
+  {
+    "path": "selfhosted/migration/mysql-to-postgresql.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\migration\\mysql-to-postgresql.mdx",
+    "bytes": 8968,
+    "title": "Migrate from MySQL to PostgreSQL"
+  },
+  {
+    "path": "selfhosted/observability/combined.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\observability\\combined.mdx",
+    "bytes": 2373,
+    "title": "Combined deployment metrics"
+  },
+  {
+    "path": "selfhosted/observability/dashboards.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\observability\\dashboards.mdx",
+    "bytes": 4966,
+    "title": "Grafana dashboards"
+  },
+  {
+    "path": "selfhosted/observability/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\observability\\index.mdx",
+    "bytes": 5551,
+    "title": "Observability"
+  },
+  {
+    "path": "selfhosted/observability/management.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\observability\\management.mdx",
+    "bytes": 8848,
+    "title": "Management metrics"
+  },
+  {
+    "path": "selfhosted/observability/proxy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\observability\\proxy.mdx",
+    "bytes": 3694,
+    "title": "Proxy metrics"
+  },
+  {
+    "path": "selfhosted/observability/relay.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\observability\\relay.mdx",
+    "bytes": 2068,
+    "title": "Relay metrics"
+  },
+  {
+    "path": "selfhosted/observability/signal.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\observability\\signal.mdx",
+    "bytes": 2751,
+    "title": "Signal metrics"
+  },
+  {
+    "path": "selfhosted/selfhosted-guide.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\selfhosted-guide.mdx",
+    "bytes": 15660,
+    "title": "Advanced guide"
+  },
+  {
+    "path": "selfhosted/selfhosted-quickstart.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\selfhosted-quickstart.mdx",
+    "bytes": 17294,
+    "title": "Self-Hosting Quickstart Guide 5 min"
+  },
+  {
+    "path": "selfhosted/troubleshooting/certificates.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\troubleshooting\\certificates.mdx",
+    "bytes": 2731,
+    "title": "Certificate issues"
+  },
+  {
+    "path": "selfhosted/troubleshooting/connectivity.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\troubleshooting\\connectivity.mdx",
+    "bytes": 4428,
+    "title": "Connectivity issues"
+  },
+  {
+    "path": "selfhosted/troubleshooting/dashboard.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\troubleshooting\\dashboard.mdx",
+    "bytes": 2034,
+    "title": "Dashboard issues"
+  },
+  {
+    "path": "selfhosted/troubleshooting/database.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\troubleshooting\\database.mdx",
+    "bytes": 2971,
+    "title": "Database issues"
+  },
+  {
+    "path": "selfhosted/troubleshooting/identity-provider.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\troubleshooting\\identity-provider.mdx",
+    "bytes": 4543,
+    "title": "Embedded IdP issues"
+  },
+  {
+    "path": "selfhosted/troubleshooting/installation.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\troubleshooting\\installation.mdx",
+    "bytes": 4924,
+    "title": "Installation script issues"
+  },
+  {
+    "path": "selfhosted/troubleshooting.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\selfhosted\\troubleshooting.mdx",
+    "bytes": 6458,
+    "title": "Troubleshooting"
+  },
+  {
+    "path": "use-cases/cloud/aws-ecs-terraform.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\cloud\\aws-ecs-terraform.mdx",
+    "bytes": 6353,
+    "title": "Examples"
+  },
+  {
+    "path": "use-cases/cloud/distributed-multi-cloud-ai.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\cloud\\distributed-multi-cloud-ai.mdx",
+    "bytes": 28972,
+    "title": "Open Source Distributed AI Stack: ArgoCD, MicroK8s, vLLM, and NetBird"
+  },
+  {
+    "path": "use-cases/cloud/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\cloud\\index.mdx",
+    "bytes": 2563,
+    "title": "Cloud Use Cases"
+  },
+  {
+    "path": "use-cases/cloud/netbird-on-faas.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\cloud\\netbird-on-faas.mdx",
+    "bytes": 3991,
+    "title": "Running NetBird on serverless environments FaaS"
+  },
+  {
+    "path": "use-cases/deployment/mdm-rollout.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\deployment\\mdm-rollout.mdx",
+    "bytes": 20671,
+    "title": "Roll Out NetBird Across Your Organization with MDM"
+  },
+  {
+    "path": "use-cases/homelab/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\homelab\\index.mdx",
+    "bytes": 2271,
+    "title": "Homelab Use Cases"
+  },
+  {
+    "path": "use-cases/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\index.mdx",
+    "bytes": 6263,
+    "title": "Use Cases"
+  },
+  {
+    "path": "use-cases/kubernetes/api-server-proxy.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\kubernetes\\api-server-proxy.mdx",
+    "bytes": 3655,
+    "title": "API Server Proxy"
+  },
+  {
+    "path": "use-cases/kubernetes/client-sidecar.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\kubernetes\\client-sidecar.mdx",
+    "bytes": 1480,
+    "title": "Client Sidecar"
+  },
+  {
+    "path": "use-cases/kubernetes/gateway-api.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\kubernetes\\gateway-api.mdx",
+    "bytes": 7398,
+    "title": "Kubernetes Gateway API Integration <Badge status=\"experimental\" text=\"Beta\" />"
+  },
+  {
+    "path": "use-cases/kubernetes/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\kubernetes\\index.mdx",
+    "bytes": 4878,
+    "title": "Getting Started"
+  },
+  {
+    "path": "use-cases/kubernetes/route-to-a-kubernetes-service.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\kubernetes\\route-to-a-kubernetes-service.mdx",
+    "bytes": 10042,
+    "title": "Route to a Kubernetes service with high availability"
+  },
+  {
+    "path": "use-cases/kubernetes/routing-peer.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\kubernetes\\routing-peer.mdx",
+    "bytes": 3863,
+    "title": "Routing Peer"
+  },
+  {
+    "path": "use-cases/kubernetes/routing-peers-and-kubernetes.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\kubernetes\\routing-peers-and-kubernetes.mdx",
+    "bytes": 9220,
+    "title": "Deploy routing peers to a Kubernetes cluster"
+  },
+  {
+    "path": "use-cases/remote-access/access-home-devices.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\access-home-devices.mdx",
+    "bytes": 5862,
+    "title": "Access Home Devices VPN-to-Site"
+  },
+  {
+    "path": "use-cases/remote-access/active-directory.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\active-directory.mdx",
+    "bytes": 12560,
+    "title": "Active Directory & Windows File Shares"
+  },
+  {
+    "path": "use-cases/remote-access/clientless-rdp.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\clientless-rdp.mdx",
+    "bytes": 11563,
+    "title": "Clientless RDP Access for Third Parties"
+  },
+  {
+    "path": "use-cases/remote-access/cloud-to-on-premise.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\cloud-to-on-premise.mdx",
+    "bytes": 7678,
+    "title": "Cloud to On-Premise Access VPN-to-Site"
+  },
+  {
+    "path": "use-cases/remote-access/exit-nodes.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\exit-nodes.mdx",
+    "bytes": 31905,
+    "title": "Configuring Exit Nodes for Internet Traffic"
+  },
+  {
+    "path": "use-cases/remote-access/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\index.mdx",
+    "bytes": 8614,
+    "title": "Remote Access"
+  },
+  {
+    "path": "use-cases/remote-access/overlapping-ips-for-resources.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\overlapping-ips-for-resources.mdx",
+    "bytes": 10981,
+    "title": "Overlapping IPs for Resources"
+  },
+  {
+    "path": "use-cases/remote-access/reach-services-on-the-routing-peer.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\reach-services-on-the-routing-peer.mdx",
+    "bytes": 5075,
+    "title": "Reach Services on the Routing Peer"
+  },
+  {
+    "path": "use-cases/remote-access/site-to-site.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\site-to-site.mdx",
+    "bytes": 11743,
+    "title": "Site-to-Site"
+  },
+  {
+    "path": "use-cases/remote-access/site-to-vpn.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\remote-access\\site-to-vpn.mdx",
+    "bytes": 14157,
+    "title": "Site-to-VPN: Clientless Devices Reaching NetBird Peers"
+  },
+  {
+    "path": "use-cases/security/implement-zero-trust.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\security\\implement-zero-trust.mdx",
+    "bytes": 47423,
+    "title": "Implementing Zero Trust with NetBird"
+  },
+  {
+    "path": "use-cases/security/index.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\security\\index.mdx",
+    "bytes": 2850,
+    "title": "Security Use Cases"
+  },
+  {
+    "path": "use-cases/security/private-no-inbound.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\security\\private-no-inbound.mdx",
+    "bytes": 6105,
+    "title": "Private Proxy Without Public Inbound Ports"
+  },
+  {
+    "path": "use-cases/security/private-proxy-with-lego.mdx",
+    "target": "D:\\vibe\\netbird-cn\\src\\content\\docs\\use-cases\\security\\private-proxy-with-lego.mdx",
+    "bytes": 30993,
+    "title": "NetBird Reverse Proxy with LEGO DNS Challenge"
+  }
+]

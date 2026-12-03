@@ -1,0 +1,236 @@
+---
+title: "OpenShift 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '使用经过认证的 rootless UBI 镜像在 Red Hat OpenShift 上安装 NetBird 客户端，支持临时或持久的对等节点身份。'
+
+# OpenShift 安装
+
+NetBird 客户端允许对等节点加入现有的 NetBird 部署。如果尚无 NetBird 部署，则有托管版和[自托管](/selfhosted/selfhosted-quickstart)两种选项。
+
+本指南使用 Red Hat 认证的客户端镜像，它基于 Red Hat Universal Base Image (UBI) 9 构建，并在 OpenShift 默认的 `restricted-v2` 安全上下文约束下运行。无需自定义 SCC、特权模式、TUN 设备、主机网络或提升的能力。
+
+## 认证镜像
+
+```bash
+ghcr.io/netbirdio/netbird:0.79.0-rootless-ubi
+```
+
+该镜像面向 Linux AMD64 和 ARM64 发布。它通过 netstack 在用户态运行整个 WireGuard 协议栈，以非 root 用户运行，并保持状态目录对组 `0` 可写，以便 OpenShift 分配任意 UID。为了可重复的部署，请固定版本或摘要；参见 [NetBird 发布版本](https://github.com/netbirdio/netbird/releases)。
+
+配置、状态、守护进程套接字和文件日志都位于 `/var/lib/netbird` 下。
+
+## 使用 Podman 快速测试
+
+在部署到集群之前，请在本地验证镜像和安装密钥。
+
+1. 拉取镜像：
+
+```bash
+podman pull ghcr.io/netbirdio/netbird:0.79.0-rootless-ubi
+```
+
+2. 在 NetBird 控制台的 **Setup Keys（安装密钥）** 下或通过 [API](/api/resources/setup-keys) 创建安装密钥，然后启动客户端：
+
+```bash
+podman run -d --name netbird-ubi --hostname netbird-ubi \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  -e NB_SETUP_KEY=<SETUP KEY> \
+  -v netbird-ubi-state:/var/lib/netbird \
+  ghcr.io/netbirdio/netbird:0.79.0-rootless-ubi
+```
+
+3. 验证连接，如果检查失败请查看日志：
+
+```bash
+podman exec netbird-ubi netbird status --check startup
+podman exec netbird-ubi netbird status --detail
+podman logs netbird-ubi
+```
+
+如果您自托管 NetBird，还需将 `NB_MANAGEMENT_URL` 设置为您的管理服务，例如 `https://netbird.example.com`。云版 NetBird 可省略。`NB_HOSTNAME` 设置控制台中显示的对等节点名称。要从文件而非环境变量提供密钥，请使用 `NB_SETUP_KEY_FILE`。完整列表参见[环境变量](/get-started/cli#environment-variables)。
+
+## 创建安装密钥 Secret
+
+请将安装密钥存储在 Secret 中，而不是 Pod 规格中。通过常规的密钥管理流程在目标命名空间中创建它：
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: netbird-ubi
+stringData:
+  NB_SETUP_KEY: "<YOUR_SETUP_KEY>"
+  # Include only for self-hosted management:
+  # NB_MANAGEMENT_URL: "https://netbird.example.com"
+```
+
+有关如何创建安装密钥及设置其范围，请参见[安装密钥](/manage/peers/register-machines-using-setup-keys)。
+
+## 选择部署模式
+
+客户端将其对等节点身份保存在 `/var/lib/netbird` 中。该目录是否需要在重启后保留，决定了使用哪种模式。
+
+<Note>
+    在 OpenShift 上，以下两个示例中都不要设置 `runAsUser`、`runAsGroup` 和 `fsGroup`。`restricted-v2` 准入控制会自动应用命名空间允许的身份和卷组。
+</Note>
+
+### 临时对等节点
+
+创建一个同时标记为 **Reusable（可重复使用）** 和 **Ephemeral（临时）** 的安装密钥。容器每次启动都会注册为一个新的对等节点，管理服务会自动删除离线 10 分钟的对等节点，因此不会积累陈旧条目。这适用于 Deployment、自动扩缩副本和短生命周期作业，完全不需要卷。
+
+为安装密钥分配自动组，以便访问策略适用于它注册的每个对等节点，因为对等节点的名称和地址在重启之间会发生变化。
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbird-ubi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: netbird-ubi
+  template:
+    metadata:
+      labels:
+        app: netbird-ubi
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: netbird
+          image: ghcr.io/netbirdio/netbird:0.79.0-rootless-ubi
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          envFrom:
+            - secretRef:
+                name: netbird-ubi
+          readinessProbe:
+            exec:
+              command: ["netbird", "status", "--check", "startup"]
+            periodSeconds: 10
+            timeoutSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+```
+
+由于此处必须使用可重复使用的密钥，请通过自动组和有效期限制其范围，并像对待其他凭据一样轮换它。
+
+### 持久对等节点身份
+
+在 `/var/lib/netbird` 挂载 PersistentVolumeClaim，以在 Pod 替换之间保持相同的对等节点身份和 NetBird 地址。当策略、路由或 DNS 记录引用特定对等节点时，请使用此模式。
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbird-ubi-state
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbird-ubi
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: netbird-ubi
+  template:
+    metadata:
+      labels:
+        app: netbird-ubi
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: netbird
+          image: ghcr.io/netbirdio/netbird:0.79.0-rootless-ubi
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          envFrom:
+            - secretRef:
+                name: netbird-ubi
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/netbird
+          readinessProbe:
+            exec:
+              command: ["netbird", "status", "--check", "startup"]
+            periodSeconds: 10
+            timeoutSeconds: 15
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: netbird-ubi-state
+```
+
+请挂载整个 `/var/lib/netbird` 目录，而不仅仅是 `config.json`。每个状态卷保持一个身份和一个写入者：Deployment 使用单副本和 `Recreate` 策略，因此不要针对同一 PVC 进行扩缩。为每个额外的对等节点提供自己的状态卷。
+
+<Warning>
+    持久化的凭据具有严格的权限，任意 UID 支持并不会让一个 UID 的凭据对另一个 UID 可读。重用状态时请保留相同的允许 UID；将 PVC 移到其他命名空间可能需要管理员迁移所有权。请勿将凭据文件设置为全局可读。
+</Warning>
+
+## 验证部署
+
+在 Secret 所在的命名空间中应用清单，然后要求启动检查成功：
+
+```bash
+oc apply -f netbird-ubi.yaml
+oc rollout status deployment/netbird-ubi
+oc exec deployment/netbird-ubi -- netbird status --check startup
+oc exec deployment/netbird-ubi -- netbird status --detail
+oc logs deployment/netbird-ubi
+```
+
+注册完成后，该对等节点也会出现在 NetBird 控制台的 **Peers（对等节点）** 下。
+
+<Note>
+    `--check startup` 要求管理服务和信令服务连通，并且在列出中继时至少有一个可用中继。较弱的 `--check ready` 接受 Idle 和 Connecting 状态，不能证明连接性，因此上面的清单使用 `startup` 进行探测。
+</Note>
+
+## 限制
+
+rootless 镜像非常适合入站访问和路由对等节点角色。它不是一个透明的出站 VPN：netstack 不会为 Pod 安装覆盖路由，因此发起覆盖连接的应用程序必须使用同一网络命名空间中 `127.0.0.1:1080` 的 SOCKS5 代理。请将该未经认证的代理保持在回环地址上。
+
+DNS 管理和数据包捕获在此镜像中默认禁用（`NB_DISABLE_DNS=true`、`NB_ENABLE_CAPTURE=false`），因此 NetBird 名称无法通过 Pod 的常规解析器解析。
+
+<Warning>
+    在没有任何能力的容器中，ICMP 诊断可能不可用。请测试您预期的 TCP 或 UDP 服务，而不要依赖 ping 或 traceroute。
+</Warning>
+
+## 故障排查
+
+1. 如果使用自托管版本且未设置 `NB_MANAGEMENT_URL`，客户端将使用默认 URL `https://api.netbird.io:443`。
+
+2. 如果 Pod 因 `/var/lib/netbird` 的权限错误而启动失败，请确认 Pod 或容器的 `securityContext` 中未设置 `runAsUser` 或 `fsGroup`，并且 StorageClass 支持 Pod 卷权限。请勿添加特权 init 容器或放宽 SCC 来绕过该问题。
+
+3. 如果重启后对等节点在控制台中不断积累，可能是安装密钥未标记为 **Ephemeral（临时）**。临时对等节点会在闲置 10 分钟后被移除；其他对等节点则会一直保留直到被删除。

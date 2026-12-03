@@ -1,0 +1,88 @@
+---
+title: "允许其他域名的用户加入你的账户"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '你的企业电子邮件域名下的用户会自动加入你的账户。添加并验证你的企业使用的其他域名，以便其用户加入同一账户，而不是创建自己的账户。'
+
+# 允许其他域名的用户加入你的账户
+
+默认情况下，使用与你相同的企业电子邮件域名登录的用户会加入同一账户。
+例如，所有 `@company.com` 的用户都会进入你的网络，共享相同的对等节点和策略。
+
+大多数情况下，一家企业会使用多个域名：国家域名如 `company.co.uk`、子公司域名如 `company-berlin.de`，或第二个品牌。
+以 `jane@company.co.uk` 身份登录的同事不会被识别为你的用户，除非你[手动邀请他们](/manage/team/add-users-to-your-network)，因此他们
+会获得自己的账户。
+
+**登录域名**允许来自其他域名的用户加入你的账户，而无需事先手动邀请。
+你只需证明对这些域名的所有权，整个组织中的每个人都会自动加入同一账户。
+
+<Note>
+    **可用性**：登录域名仅在 NetBird Cloud 上提供。
+</Note>
+<Note>
+    **权限**：只有所有者或管理员可以管理登录域名。了解更多[用户角色](/manage/team/user-roles)。
+</Note>
+
+<Warning>
+    验证域名不会迁移已经拥有自己账户的用户。它决定的是**新**用户进入哪个账户，因此请在从其他域名 onboarding 团队之前（而非之后）添加你的域名。
+
+    如果某人已经拥有自己的账户，邀请或同步他们会失败。请参阅[用户已属于其他 NetBird 账户](/help/troubleshooting-user-in-another-account)以将其移入你的账户。如果他们不知道那个账户的来源，请让他们联系 [NetBird 支持](/help/netbird-support)。团队会核实其身份，并指引他们找到管理该账户的人。
+</Warning>
+
+## 添加域名
+
+前往 **Settings → Authentication**（设置 → 身份验证），找到 **Sign-in Domains**（登录域名），然后点击 **Add**（添加）并输入域名，例如 `company.co.uk`。
+
+<p>
+    <img src="/docs-static/img/manage/team/sign-in-domains/authentication-tab.png"
+         alt="身份验证选项卡的登录域名部分，列出账户的域名及其验证状态" className="imagewrapper-big"/>
+</p>
+
+该域名初始状态为 **Pending**（待处理），直到你证明拥有它。
+
+## 验证域名
+
+点击待处理域名上的 **Verify**（验证）。NetBird 会显示一条需要在域名根目录发布的 TXT 记录，即发布在 `company.co.uk` 本身，而不是 `www.company.co.uk`。
+
+<p>
+    <img src="/docs-static/img/manage/team/sign-in-domains/dns-verification.png"
+         alt="验证对话框，显示需要在 DNS 中发布的 TXT 记录名称和值" className="imagewrapper-big"/>
+</p>
+
+添加记录后，点击 **Start Verification**（开始验证）。NetBird 会自行持续检查，因此你可以离开该页面。一旦找到记录，域名即变为 **Verified**（已验证）。如果始终找不到记录，域名最终会变为 **Unverified**（未验证），点击 **Verify** 会重新开始检查。
+
+如果你无法修改 DNS，请改用该域名下的电子邮件地址联系 [NetBird 支持](/help/netbird-support)，团队会为你验证。
+
+<Note>
+    一个域名只能由一个账户验证。如果另一个账户已持有该域名，你的检查会一直失败——请联系 [NetBird 支持](/help/netbird-support)。
+</Note>
+
+域名验证后，首次使用该域名下地址登录的用户会加入你的账户。
+
+<p>
+    <img src="/docs-static/img/manage/team/sign-in-domains/login.png"
+         alt="NetBird 登录页面，使用已验证域名下电子邮件地址登录的用户会加入现有账户" className="imagewrapper-big"/>
+</p>
+
+## 移除域名
+
+点击域名所在行上的删除图标。你注册时使用的域名无法移除，SSO 集成仍在使用的域名也无法移除。
+
+移除域名不会移除或锁定已经通过该域名加入的用户。它只会停止匹配新的登录，这些新登录将再次获得自己的账户。
+
+## 总结
+
+- 登录域名告诉 NetBird 某个电子邮件域名属于你的账户，因此新用户会加入你的网络，而不是创建自己的网络。
+- 你的注册域名从一开始就存在且无法移除；其他域名需要你自己添加并验证。
+- 验证是在域名根目录添加一条 TXT 记录，系统会自动重新检查直到找到为止。
+- 它改变的是新用户的归属，而不是现有用户已经所在的账户。
+
+## 相关文档
+
+- [使用单点登录向 NetBird 进行身份验证](/manage/team/single-sign-on)
+- [将用户添加到你的网络](/manage/team/add-users-to-your-network)
+- [用户角色](/manage/team/user-roles)
+- [批准用户](/manage/team/approve-users)
+- [从你的 IdP 配置用户和组](/manage/team/idp-sync)

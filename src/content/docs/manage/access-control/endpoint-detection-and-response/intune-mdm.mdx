@@ -1,0 +1,173 @@
+---
+title: "仅允许 Intune 管理的设备访问你的网络"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 仅允许 Intune 管理的设备访问你的网络
+
+<YouTube videoId="W4DaE4Dj04o" />
+
+<Note>
+    简而言之：在 Intune 中标记为"不合规"的设备将自动失去访问权限，确保严格遵守你的安全策略。
+    一旦设备恢复为"合规"状态，访问权限将恢复。
+</Note>
+
+[Microsoft Intune](https://www.microsoft.com/en-us/security/business/endpoint-management/microsoft-intune) 是一个基于云的终端管理平台，使组织能够管理设备、强制执行安全策略并保护其网络。Intune 代理在终端上的存在允许持续收集和评估设备态势，然后可用于基于设备合规性、安全配置和注册状态强制执行网络访问控制。
+
+NetBird 与 Microsoft Intune 的集成通过确保只有在 Intune 中受管理且合规的设备才能访问受保护网络来提供网络安全保障。这种方法确保只有最新且合规的 Windows/macOS 终端才能通过 NetBird 访问关键网络资源，并让管理员能够基于 Intune 中定义的合规策略（如设备健康状态、OS 版本、安全基线遵循情况等）强制执行访问限制。
+
+在本指南中，你将学习如何将 NetBird 与 Microsoft Intune 集成，并配置访问控制以仅允许 Intune 管理/合规的设备接入你的网络。
+
+## 开始使用 NetBird-Intune 集成
+
+- 导航到 NetBird 控制台中的[集成 &raquo; EDR](https://app.netbird.io/integrations?tab=edr) 选项卡
+- 点击 `Connect Intune`（连接 Intune）以启动配置向导
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/getting-started.png" alt="NetBird 开始使用 Intune MDM" className="imagewrapper-big"/>
+</p>
+
+## 前置条件
+
+在开始集成过程之前，请确认你在 Microsoft Intune 中具备所需权限。
+具体而言，你需要一个至少具有以下角色之一的 Azure 用户账户：
+
+* 应用程序管理员
+* 云应用程序管理员
+* 全局管理员
+
+要检查你的权限：
+
+* 登录到 [Azure 门户](portal.azure.com)。
+* 导航到"管理 Microsoft Intune"并点击 `View`（查看）。
+* 展开 `Manage`（管理）选项卡，点击左侧菜单中的 `Roles and administrators`（角色和管理员）。
+* 查找你的用户名，并验证你是否被分配了上述任何角色。
+
+![Intune 角色](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/roles.png)
+
+如果你没有所需权限，请在继续 NetBird 集成之前联系 Azure AD 管理员为你授予适当的角色。
+
+## 为 NetBird 集成创建和配置 Microsoft Entra ID 应用程序
+
+现在你已具备所需权限，请返回 NetBird 控制台。点击 `Get Started`（开始使用）按钮以启动集成过程。
+
+将出现一个新的向导屏幕，提供创建和配置 Microsoft Entra ID 应用程序的分步说明。为简化流程，向导还提供了关键信息的快速复制按钮：
+
+* 名称
+* 账户类型
+
+![NetBird 创建应用程序](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/create-app.png)
+
+为方便起见，点击 [Azure Active Directory](https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/~/Overview)（步骤 1）。这将打开 Azure 仪表板。导航到左侧菜单中的 `App registrations`（应用注册），然后如下图所示点击 `+New registration`（新建注册）：
+
+![Intune 应用注册](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/app-registration.png)
+
+填写所需信息：
+
+![Intune 注册应用](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/register-app.png)
+
+输入所有必需信息后，点击表单底部的 `Register`（注册）按钮以完成应用程序注册过程。
+
+注册成功后，你将被重定向到类似以下的确认屏幕：
+
+![Intune 应用已注册](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/netbird-app-azure.png)
+
+复制并安全存储生成的 `Application (client) ID`（应用程序（客户端）ID）和 `Directory (tenant) ID`（目录（租户）ID），因为稍后你会需要它们。
+
+## 为 NetBird-Intune 集成配置 API 权限
+
+在 NetBird 控制台上点击 `Continue →`（继续）按钮。将出现一个新的向导屏幕，这次提供设置 API 权限的分步说明。
+
+![NetBird 添加 API 权限](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/api-permissions.png)
+
+回到 Azure，在 `App registrations`（应用注册）屏幕上，点击左侧菜单中的 `Manage`（管理）以展开它，然后点击 `API permissions`（API 权限）：
+
+![Intune API 权限](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/api-permissions-menu.png)
+
+找到位于权限列表顶部附近的 `+ Add a permission`（添加权限）按钮并点击它。
+
+![Intune API 权限屏幕](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/api-permissions-screen.png)
+
+将出现一个新的弹出窗口，要求你选择 API。点击 `Microsoft Graph`。
+
+![Intune Microsoft Graph](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/request-api-permissions.png)
+
+在下一个屏幕上，点击 `Application permissions`（应用程序权限）按钮，这将允许你选择适当的权限，使 NetBird 能够在 Microsoft Intune 环境中正常运行。
+
+![Intune 请求 API 权限](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/application-permissions-graph.png)
+
+要分配用户权限：
+
+* 找到顶部的搜索栏。在搜索栏中输入 `DeviceManagementManagedDevices.Read.All` 并按 `Enter`。
+* 在搜索结果中，点击 `DeviceManagementManagedDevices` 选项卡以展开并查看可用权限。
+* 点击复选框以选择并启用 `DeviceManagementManagedDevices.Read.All` 权限。
+
+![Intune UserReadAll](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/device-permissions.png)
+
+`DeviceManagementManagedDevices.Read.All` 权限允许 NetBird 读取组织中由 Microsoft Intune 管理的所有设备的属性。
+
+完成后，点击 `Add permissions`（添加权限）按钮。你将看到一些警告：
+
+![Intune API 权限警告](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/grant-permissions.png)
+
+找到 `Grant admin consent for [Your Organization Name]`（为[你的组织名称]授予管理员同意）按钮（你会在 `+Add a permission` 按钮旁边找到它）。点击它以授予所需权限。
+
+将出现一个确认对话框，要求你验证此操作。查看对话框中列出的权限并点击 `Yes`（是）以确认。等待过程完成，这可能需要几秒钟。
+
+完成后，权限状态应变为 `Granted for [Your Organization Name]`（已为[你的组织名称]授予）。验证所有选定的权限现在都显示绿色对勾，表明它们已成功授予：
+
+![Intune API 权限已授予](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/granted-permissions.png)
+
+## 创建客户端机密以实现安全的 NetBird-Intune 身份验证
+
+回到 NetBird 控制台，点击 `Continue →`（继续）按钮。将出现一个新的向导屏幕，显示在 Entra ID 中生成客户端机密的说明。
+
+![NetBird 生成客户端机密](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/client-secret.png)
+
+在 Azure 上，点击左侧菜单中的 `Certificates & secrets`（证书和机密）按钮以打开管理页面。如下图所示点击 `+New client secret`（新建客户端机密）。选择适合你安全需求的过期时间，然后点击 `Add`（添加）按钮。
+
+![EntraID 添加客户端机密](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/add-client-secret.png)
+
+将生成一个新的客户端机密并显示在屏幕上。立即复制并安全存储 `Value`（值）字段，因为你将在下一步中用到它。
+
+![EntraID 客户端机密值](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/certs-secrets.png)
+
+## 在 NetBird 中输入应用程序 ID 和目录 ID
+
+将上一步中的机密 `Value`（值）粘贴到 NetBird 中，然后点击 `Continue →`（继续）按钮。将出现一个新的向导屏幕，要求输入之前生成的 `Application (client) ID`（应用程序（客户端）ID）和 `Directory (tenant) ID`（目录（租户）ID）凭据。
+
+粘贴这些值并点击 `Continue →`（继续）按钮。
+
+![NetBird 应用程序 ID 和目录](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/client-id.png)
+
+## 选择要求 Intune 代理的组
+
+在此阶段，指定一个或多个要应用检查的 NetBird 组。该检查将要求对等节点安装并运行 Intune 代理。
+
+
+![Intune 组](/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/groups.png)
+
+<Note>
+    MDM 检查仅应用于所选组中的计算机，并要求 Intune 代理正在运行。
+</Note>
+<Note>
+    你也可以使用[从身份提供者（IdP）同步](/manage/team/idp-sync)的组。
+</Note>
+
+安装了 Intune 代理且合规的对等节点将被授予网络访问权限。未安装代理的对等节点将在对等节点列表中显示 `Approval required`（需要批准）标记，并且在安装代理之前无法访问网络。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
+</p>
+
+## 重要说明
+
+- 仅支持 Windows 和 macOS 设备；Linux、iOS 和 Android 不符合此集成的条件。
+- 设备必须在 **Intune 同步窗口**内成功与 Intune 同步，否则无论其上次已知状态如何，都不会被视为合规。同步窗口默认为 24 小时且不能更短。你可以在设置向导的最后一步或集成设置中进行设置。
+- 要在设备长时间离线后重新上线且设备再次与 Intune 同步期间保持对等节点连接一段时间，请设置[宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)。它与 Intune 自身的 `InGracePeriod` 合规状态无关。
+- Intune 合规状态为 `Compliant`（合规）或 `InGracePeriod`（处于宽限期）的设备会被接受；所有其他状态都会被拒绝。
+- 一旦新设备以可接受的状态与 Intune 同步，或设备再次变为合规状态，NetBird 将在下一次同步时批准其对等节点，无需重新连接。因不合规而被登出的对等节点需要其用户重新登录。
+- NetBird 每隔几分钟定期与 Intune 同步，因此合规性的变化可能需要一些时间才能反映在控制台上。
+
+## 管理例外
+
+如果你需要向未通过 Intune 合规检查的对等节点授予网络访问权限，可以为该对等节点绕过合规检查。详情参见[为不合规的对等节点绕过合规检查](/manage/access-control/endpoint-detection-and-response/bypass-compliance)。

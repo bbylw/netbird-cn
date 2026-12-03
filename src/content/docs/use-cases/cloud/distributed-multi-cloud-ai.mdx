@@ -1,0 +1,701 @@
+---
+title: "开源分布式 AI 技术栈：ArgoCD、MicroK8s、vLLM 与 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 开源分布式 AI 技术栈：ArgoCD、MicroK8s、vLLM 与 NetBird
+
+我们正在构建一个分布式 AI 基础设施项目，使用 Kubernetes 编排将跨多个不同云提供商的 GPU 集群连接起来。经过一些尝试和排错，我们让一切正常运转了。如果你想了解更多过程、原因以及我们是如何走到这一步的，请查看我们在[知识中心的文章](https://netbird.io/knowledge-hub/multi-cloud-ai-mega-mesh)。此配置使用 ArgoCD 作为 GitOps 控制平面来管理多个 MicroK8s 集群中的工作负载，并由 NetBird 在所有组件之间提供安全的零信任网络。
+
+<Note>
+    本文档仍在积极修改和测试中。请参阅页面底部的“已知问题与未来改进”。
+</Note>
+
+<p>
+    <img src="/docs-static/img/use-cases/distributed-ai-argo/ai-infra.jpg" alt="地理定位 DNS" className="imagewrapper"/>
+</p>
+
+## 架构组件
+
+- **ArgoCD 控制平面**：GitOps 工具，带 UI，用于管理并从 Git 仓库自动同步 Kubernetes 应用。
+- **MicroK8s 边缘集群**：部署在多个云提供商上的轻量级 Kubernetes 集群，每个集群都支持 GPU 以承载 AI 工作负载
+- **vLLM 推理服务**：运行在 MicroK8s 上的 AI 模型服务基础设施，部署到各集群以实现分布式推理
+- **地理位置 DNS**：地理路由，将流量导向最近的可用集群
+
+## ArgoCD 控制平面设置
+
+### 创建 GKE 集群
+
+首先，我们将创建一个 Google Kubernetes Engine（GKE）集群来托管 ArgoCD 控制平面。该集群将成为所有边缘 MicroK8s 集群的中心管理点。你不必使用 GKE，但需要调整这些步骤以适配你的提供商。
+
+```jsx
+export GCP_PROJECT=netbird-demos
+export GCP_CLUSTER_NAME=megamesh
+export GCP_REGION=europe-west4
+
+gcloud container --project "${GCP_PROJECT}" clusters create "${GCP_CLUSTER_NAME}" \
+--no-enable-basic-auth --release-channel "regular" \
+--machine-type "e2-standard-2" --image-type "COS_CONTAINERD" --disk-type "pd-standard" \
+--disk-size "100" --metadata disable-legacy-endpoints=true \
+--num-nodes "1" --logging=SYSTEM,WORKLOAD --monitoring=SYSTEM --enable-ip-alias \
+--enable-autoscaling --min-nodes "1" --max-nodes "2" \
+--network "projects/${GCP_PROJECT}/global/networks/default" \
+--subnetwork "projects/${GCP_PROJECT}/regions/${GCP_REGION}/subnetworks/default" \
+--no-enable-intra-node-visibility --default-max-pods-per-node "110" \
+--security-posture=standard --workload-vulnerability-scanning=disabled \
+--no-enable-master-authorized-networks --addons HorizontalPodAutoscaling,HttpLoadBalancing,GcePersistentDiskCsiDriver \
+--enable-autoupgrade --enable-autorepair --max-surge-upgrade 1 --max-unavailable-upgrade 0 \
+--enable-managed-prometheus --enable-shielded-nodes \
+--region "${GCP_REGION}" --node-locations "${GCP_REGION}-b,${GCP_REGION}-c"
+```
+
+### 安装 NetBird Operator
+
+NetBird 提供安全网络层，使用户能够连接我们的 GKE 控制平面，而无需向公共互联网暴露任何服务。
+
+**前置条件**
+
+- Helm 3 或更高版本
+- kubectl v1.11.3 或更高版本
+- 有权访问 Kubernetes v1.11.3 或更高版本的集群
+- Cert Manager
+
+添加 helm 仓库：
+
+```jsx
+helm repo add netbirdio https://netbirdio.github.io/helms
+```
+
+安装 [**cert-manager**](https://cert-manager.io/docs/installation/#default-static-install)，以便 k8s API 与 NetBird Operator 通信
+
+```jsx
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.17.0/cert-manager.yaml
+```
+
+添加 NetBird API 令牌。你可以按照[**此处**](/manage/public-api#creating-a-service-user)的步骤创建 PAT
+
+```jsx
+kubectl create namespace netbirdkubectl -n netbird create secret generic netbird-mgmt-api-key --from-literal=NB_API_KEY=$(cat ~/nb-pat.secret)
+```
+
+将 `~/nb-pat.secret` 替换为你的 NetBird API 密钥，并创建一个 [**`values.yaml`**](https://github.com/netbirdio/kubernetes-operator/blob/main/examples/ingress/values.yaml) 文件，更多信息请查看 `helm show values netbirdio/kubernetes-operator`
+
+```jsx
+# managementURL: "https://netbird.example.io:443"
+ingress:
+  enabled: true
+  router:
+    enabled: true
+
+netbirdAPI:
+  keyFromSecret:
+    name: "netbird-mgmt-api-key"
+    key: "NB_API_KEY"
+```
+
+使用 helm install 命令安装
+
+```jsx
+helm install --create-namespace -f values.yaml -n netbird netbird-operator netbirdio/kubernetes-operator
+```
+
+**将 Kubernetes 控制平面暴露给你的 NetBird 网络**
+
+要从 NetBird 网络访问 Kubernetes 控制平面，你可以在 Operator 的 values 中启用以下选项，将 Kubernetes 控制平面暴露为 [**NetBird 资源**](/manage/networks#resources)：
+
+```jsx
+ingres:
+  enabled: true
+  kubernetesAPI:
+    enabled: true
+```
+
+更多信息请参阅我们的 [K8s Operator](/use-cases/kubernetes#using-helm)官方文档。
+
+### 安装 ArgoCD
+
+ArgoCD 是一个声明式 GitOps 工具，用于管理和同步 Kubernetes 集群。我们将在上一步创建的 GKE 集群或你选择的提供商上安装它。ArgoCD 将监视我们的 Git 仓库，并自动将应用状态同步到我们的集群。
+
+```bash
+# argo
+kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+# Argo client
+brew install argocd
+argocd admin initial-password -n argocd
+argocd login localhost:8080
+# optional (update password)
+argocd account update-password
+```
+
+这将部署所有 ArgoCD 组件：API Server、应用控制器、repo server，设置用于可视化管理的 Web UI，创建初始管理员凭据，并配置用于命令行管理的 CLI 访问。
+
+### 配置 NetBird 与 ArgoCD 的集成
+
+现在我们需要将 NetBird 与 ArgoCD 和 statefulset 服务集成，以便：
+
+**argocd-server** 需要作为资源通过 NetBird 网络访问，使我们能够访问用户界面并管理集群。这通过 `annotate` 命令完成，这些是可以存储关于 Kubernetes 对象的任意非标识性元数据的键值对。
+
+```bash
+# Expose service
+kubectl -n argocd  annotate svc/argocd-server  netbird.io/expose="true" netbird.io/groups="argo-management-ui"
+```
+
+接下来我们将启用 sidecar。**为什么需要 Sidecar？** 应用控制器需要向远程 MicroK8s 集群发起 API 调用。sidecar 通过 NetBird mesh 提供对这些集群的透明网络访问。
+
+要在你的部署中启用 sidecar 功能，首先需要生成一个安装密钥，可通过 UI（启用**临时对等节点**选项）或按照[**本指南**](/manage/peers/register-machines-using-setup-keys)了解更多安装密钥细节。我们将向 ArgoCD 应用控制器注入 sidecar，使其能够与远程 MicroK8s 集群通信。
+
+注意：建议查看我们的 [Kubernetes Operator 文档中关于使用 sidecar 的部分](/use-cases/kubernetes#accessing-remote-services-using-sidecars)，了解更多背景和细节。
+
+接下来，你将在 Kubernetes 中创建一个 Secret，并添加一个名为 `NBSetupKey` 的新资源。然后可以在你的 Deployment 或 DaemonSet 中引用 `NBSetupKey` 名称，以指定在向应用 Pod 注入 sidecar 时应使用哪个安装密钥。以下是一个 Secret 和一个 `NBSetupKey` 资源示例：
+
+```jsx
+# secret.yaml
+apiVersion: v1
+stringData:
+  setupkey: EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE
+kind: Secret
+metadata:
+  name: app-setup-key
+```
+
+NBSetupKey:
+
+```jsx
+# nbsetup-key.yaml
+apiVersion: netbird.io/v1
+kind: NBSetupKey
+metadata:
+  name: app-setup-key
+spec:
+  # Optional, overrides management URL for this setupkey only
+  # defaults to https://api.netbird.io
+  # managementURL: https://netbird.example.com
+  secretKeyRef:
+    name: app-setup-key # Required
+    key: setupkey # Required
+
+```
+
+修改应用控制器以应用这些密钥：
+
+```jsx
+kubectl -n argocd apply -f secret.yaml
+kubectl -n argocd apply -f nbsetup-key.yaml
+# Inject side-cars
+kubectl -n argocd patch statefulset argocd-application-controller --type merge -p '{"spec":{"template":{"metadata":{"annotations":{"netbird.io/setup-key":"app-setup-key","netbird.io/extra-dns-labels": "argocd"}}}}}'
+```
+
+### 创建 NetBird 访问策略
+
+在 NetBird 控制台中，创建两个组并配置策略：
+
+**示例策略配置：**
+
+- 策略 1：argocd → microK8s GPU（Kubernetes API 端口 16443）
+- 策略 2：IT 管理员 → argo-management-ui（端口 443）
+
+其中 argocd 组应用于运行 Argo 的 GKE 集群，microK8s GPU 应用于其他提供商启用了 GPU 的 VM，argo-access 是 Operator 创建的组。
+
+<p>
+    <img src="/docs-static/img/use-cases/distributed-ai-argo/argo-access-policy.png" alt="argo NetBird 策略" className="imagewrapper"/>
+</p>
+
+## 第 2 部分：MicroK8s 边缘集群设置
+
+### 理解架构
+
+每个 MicroK8s 集群代表我们分布式 AI 基础设施中一台启用 GPU 的 VM。这些节点部署在不同云提供商（AWS、GCP、Digital Ocean 等）的各个地理区域。每个节点：
+
+- 运行轻量级 Kubernetes 发行版（MicroK8s）
+- 拥有用于 AI 推理工作负载的 GPU 硬件
+- 连接到 NetBird mesh 以进行安全通信
+- 由中央 ArgoCD 控制平面管理
+
+### 使用 User Data 配置 VM
+
+在不同云提供商创建 VM 时，使用此 user data 脚本进行自动化配置。该脚本在首次启动时运行，并配置节点加入 Mega-Mesh 基础设施所需的一切。请务必修改 `<SETUP-KEY>` 变量。
+
+```bash
+#!/bin/bash
+sudo hostnamectl set-hostname telekom-germany-cluster
+
+sudo apt update
+
+sudo DEBIAN_FRONTEND=noninteractive apt install ca-certificates curl gnupg snapd vim ubuntu-drivers-common -y
+sudo curl -L https://pkgs.netbird.io/debian/public.key | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/netbird.gpg
+sudo echo 'deb https://pkgs.netbird.io/debian stable main' | sudo tee /etc/apt/sources.list.d/netbird.list
+
+sudo apt update && apt install netbird -y
+exec 1>/root/startup.log 2>&1
+
+sudo netbird up --setup-key <SETUP-KEY> --management-url https://api.netbird.io --hostname telekom-germany-cluster --allow-server-ssh
+
+sudo ufw disable || true
+
+sudo snap install microk8s --classic --channel 1.32/stable
+sudo microk8s status --wait-ready
+
+sudo usermod -a -G microk8s ubuntu
+sudo chown -f -R ubuntu ~/.kube
+
+microk8s disable ha-cluster --force
+sudo microk8s status --wait-ready
+
+for addon in dns helm3 hostpath-storage; do
+  microk8s enable $addon
+done
+
+microk8s enable gpu --gpu-operator-version v25.10.0 --gpu-operator-set toolkit.env[3].name=RUNTIME_CONFIG_SOURCE --gpu-operator-set toolkit.env[3].value='file=/var/snap/microk8s/current/args/containerd.toml'
+
+microk8s status --wait-ready
+
+echo "End of startup.sh"
+```
+
+**此脚本的作用：**
+
+1. **主机名配置**：设置有描述性的主机名，便于识别
+2. **系统更新**：安装所需的软件包和仓库
+3. **NetBird 安装**：
+    - 添加 NetBird 软件包仓库
+    - 安装 NetBird 客户端
+    - 使用安装密钥连接到 NetBird mesh
+    - 启用通过 mesh 的 SSH 访问
+4. **防火墙配置**：禁用 UFW 以防与 MicroK8s 网络冲突
+5. **MicroK8s 安装**：从 stable 通道安装 MicroK8s
+6. **权限设置**：将 ubuntu 用户加入 microk8s 组
+7. **基本插件**：
+    - **dns**：用于服务发现的内部 DNS
+    - **helm3**：Kubernetes 应用的包管理器
+    - **hostpath-storage**：本地存储供应器
+8. **GPU 支持**：安装 NVIDIA GPU Operator 以支持 GPU 工作负载
+
+**监控 GPU 设置：**
+
+根据提供商速度不同，安装驱动可能需要长达 5 分钟。可通过以下命令检查状态：
+
+```bash
+microk8s.kubectl logs -n gpu-operator-resources -lapp=nvidia-operator-validator -c nvidia-operator-validator
+```
+
+### 手动注册集群（当前流程）
+
+VM 启动且 MicroK8s 运行后，我们需要将此集群注册到 ArgoCD。这包括创建 ServiceAccount、生成凭据并将其注册到 ArgoCD。
+
+**未来优化说明：**
+
+- 安装密钥：目前每个节点使用一次性密钥；规模化时需要自动化
+- 预置镜像：创建预装软件的自定义 VM 镜像将显著加快配置速度
+
+### 创建 Service Account 和 RBAC
+
+这将创建一个 ServiceAccount，ArgoCD 将使用它向 MicroK8s API Server 进行身份验证。
+
+```bash
+vim svc.yml
+# content
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd
+  namespace: kube-system
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argocd
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: argocd
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: argocd
+    namespace: kube-system
+
+
+# Apply with:
+microk8s.kubectl apply -f svc.yml
+```
+
+**这将创建：**
+
+- **ServiceAccount**：供 ArgoCD 使用的身份
+- **Secret**：自动生成的用于身份验证的令牌
+- **ClusterRoleBinding**：授予 ArgoCD cluster-admin 权限（完全控制）
+
+*注意：在生产环境中，应基于最小权限原则使用更受限的 RBAC 权限。*
+
+### 提取认证令牌
+
+```bash
+microk8s.kubectl -n kube-system get secret argocd -o yaml
+
+# Output sample
+apiVersion: v1
+data:
+  ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUREekNDQWZlZ0F3SUJBZ0lVYnpNOW93RXN2QS8zSXpGc3R5Sm9uMGRUeU84d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0Z6RVZNQk1HQTFVRUF3d01NVEF1TVRVeUxqRTRNeTR4TUI0WERUSTFNVEV3T0RBNU16WXhOVm9YRFRNMQpNVEV3TmpBNU16WXhOVm93RnpFVk1CTUdBMVVFQXd3TU1UQXVNVFV5TGpFNE15NHhNSUlCSWpBTkJna3Foa2lHCjl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUF6VFN2eFBkV2N6anRHWlhTMC9VUCtnMjJUK1pNdXVZZnJWY2YKeWtDa0xpRXByeTAxSWFMNU43QUV5Q01tTXNuODE1eE1yWGRyNFhBcFJ6dE1DSTkwWnRBUWJWUnZUS3lmNm9lUApjb1pkYTN3cktoSFpoMGl5U3o2S1pQZTVqbTRGYllTNFhibHA5dTBEaFQyTVdiVCtaTXJmbXh1alYweUR2WHRDCnp2NGplM0Z4NTFlcVNEYTNza1p3UTdqZVpMZFlzNUNsUmVTRi8vbFRIam95WGFvR0I1d1BMcnJ6NmdlZnJLQXoKUU9pUTBsMVJNTG8xOE4rNEhRc2ZjZzVSaXRNVVNJMUFxRjY2dS81ZkVlNXd4S3BTZ2ZFb3ZrOHFmTmY5Ymd6ZgpOYkhzTEN5YmhPWHEyQ1RkMUpOQjFKQURTK2t1RnFrcWtxYVJnejQ3MlBZa0ZqT3NSd0lEQVFBQm8xTXdVVEFkCkJnTlZIUTRFRmdRVStJb3lQQW9lUkN4bEpBOXZiRnhmVjJWTHRRc3dId1lEVlIwakJCZ3dGb0FVK0lveVBBb2UKUkN4bEpBOXZiRnhmVjJWTHRRc3dEd1lEVlIwVEFRSC9CQVV3QXdFQi96QU5CZ2txaGtpRzl3MEJBUXNGQUFPQwpBUUVBY2pwemtpL2owODA3Qk1qZ3JJc011TGdOaHZ0R01ud3lpTGErWHh1cHZVQ3ZGMUt1aUZzVTR4MTV3WCtVCkxJRWdLb3B4QkVlZlNrUkozRDlqbUxyTHVJeHhkWDl4VlpJK0VYM0ZWdzBqTzFGSkJhMmJOcHIzL1U0bXgyRGUKclRQVkdjV09BcGxVTzhveGV4VnRDbDNWTytoWVhTWVk1RVQ4cDlUQWRmeloxcGdWdXVsUVZoSEJOWE8rV1dIbwozMXYwd09BYVA3cURnVTB6NFBYZkxXdFZzK3dnMWxhaUQ5UnptWlQ4WFo3eVZ5Q0hMVXNSZ1lFSE1qWFc4UXE5CkJRdGtNdDF4Rlg3TnJRUEovM2U5ZU9DOVRaTE9MVnpncXRFNDArQ3RoaEt5UklrelZZamRPRUp4Q1RzV3pQUE0KNktFbFJOVjNoM0NRY2JMN3pZdWt4N2R3b0E9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==
+  namespace: a3ViZS1zeXN0ZW0=
+  token: ZXlKaGJHY2lPaUpTVXpJMU5pSXNJbXRwWkNJNkltTjRhRUl3UWtSaFEwTlRTbXhKU1dWQldVSTJUMXBFVlhOTVFXcHFPSEJoVDFkVlZVVmlRekZVUWtFaWZRLmV5SnBjM01pT2lKcmRXSmxjbTVsZEdWekwzTmxjblpwWTJWaFkyTnZkVzUwSWl3aWEzVmlaWEp1WlhSbGN5NXBieTl6WlhKMmFXTmxZV05qYjNWdWRDOXVZVzFsYzNCaFkyVWlPaUpyZFdKbExYTjVjM1JsYlNJc0ltdDFZbVZ5Ym1WMFpYTXVhVzh2YzJWeWRtbGpaV0ZqWTI5MWJuUXZjMlZqY21WMExtNWhiV1VpT2lKaGNtZHZZMlFpTENKcmRXSmxjbTVsZEdWekxtbHZMM05sY25acFkyVmhZMk52ZFc1MEwzTmxjblpwWTJVdFlXTmpiM1Z1ZEM1dVlXMWxJam9pWVhKbmIyTmtJaXdpYTNWaVpYSnVaWFJsY3k1cGJ5OXpaWEoyYVdObFlXTmpiM1Z1ZEM5elpYSjJhV05sTFdGalkyOTFiblF1ZFdsa0lqb2laamt3TURrMk1ESXRNekExTVMwME5URTNMVGd4T1dNdFlqVXdZekprWXpobE4yRmpJaXdpYzNWaUlqb2ljM2x6ZEdWdE9uTmxjblpwWTJWaFkyTnZkVzUwT210MVltVXRjM2x6ZEdWdE9tRnlaMjlqWkNKOS5hd0xIZE9ucWRVM1k1RlVkTHJEdUJJWEo0aThmWkFVNXBzeF9xRWRETUprd2RVOGhlcjRDRGx3dWpIWlU3WjdCZnpsSUNtS0Q2dXVJdkItelhNc1pPQkdRN0lVeDJwZGdobVhxNnIwVEhzcl9fb21RNWppT3pXajVnVzZxRXpKeTV6S0dMSlpxN3JaUjMwM3MydDg1a1BWM1Y3ODNxemxiZ0JjYkk2X3p2TG5vYi1RNVBBbzJxUHRyMDF3WjlqeFBpdlk3dXp1VHVPTVNHeTlVNnRCV244MnltY2RfSXUyQXFlNDVabVhrMDVmdFNCQTZKMkhreEJTTy1OOTNDLWtPU2JKbDh1U1N0ZGZ1ZmR5WVRVdlh4LUc4OUdTUmZIZEpLX1RnU0JYR1JiTGlRVmVhTEhMUkstdGk2UTVjSG9UeFhteDJSNGlpdHU0X0xFSVNCVzNia1E=
+kind: Secret
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"v1","kind":"Secret","metadata":{"annotations":{"kubernetes.io/service-account.name":"argocd"},"name":"argocd","namespace":"kube-system"},"type":"kubernetes.io/service-account-token"}
+    kubernetes.io/service-account.name: argocd
+    kubernetes.io/service-account.uid: f9009602-3051-4517-819c-b50c2dc8e7ac
+  creationTimestamp: "2025-11-08T10:50:01Z"
+  name: argocd
+  namespace: kube-system
+  resourceVersion: "14797"
+  uid: 059cc196-6d16-437a-8aba-6b45a8c1fd60
+type: kubernetes.io/service-account-token
+```
+
+**理解该 Secret：**
+
+- **ca.crt**：集群的 CA 证书（base64 编码）
+- **token**：ArgoCD 将用于身份验证的 JWT 承载令牌
+- **namespace**：该 Secret 所在的命名空间
+
+### 解码令牌
+
+令牌以 base64 编码数据的形式存储。我们需要对其进行解码以获得实际的 JWT 令牌。
+
+```bash
+echo '<token base64>' | base64 -d
+mvlkdsmvlkdf.lnsafkasldnvksjdnvj....kdnvkljsd.dls...knksndkls
+```
+
+此 JWT 令牌包含：
+
+- ServiceAccount 身份
+- 过期信息
+- 签名的真实性证明
+
+### 创建集群注册 Secret
+
+现在我们在 ArgoCD 中创建一个 Secret，其中包含此 MicroK8s 集群的连接信息。
+
+```bash
+# cluster.yaml
+---
+# telekom germany
+apiVersion: v1
+kind: Secret
+metadata:
+  name: telekom-germany-cluster
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+    megamesh: 'true'
+    gpu: 'true'
+type: Opaque
+stringData:
+  name: "telekom-germany-cluster"
+  server: "https://100.121.1.222:16443"
+  config: |
+    {
+      "bearerToken": "mvlkdsmvlkdf.lnsafkasldnvksjdnvj....kdnvkljsd.dls...knksndkls",
+      "tlsClientConfig": {
+        "insecure": true
+      }
+    }
+```
+
+**关键组件：**
+
+- **name**：人类可读的集群标识符
+- **server**：Kubernetes API Server 端点（即 NetBird mesh IP）
+
+- **bearerToken**：我们前面提取的 JWT 令牌
+- **insecure: true**：跳过 TLS 证书验证（由于我们使用 NetBird 的加密 mesh，这是可接受的）
+- **labels**：
+    - `megamesh: 'true'`：供 ApplicationSet 用来定位此集群
+    - `gpu: 'true'`：表示此集群具备 GPU 能力
+
+### 应用集群 Secret
+
+```bash
+kubectl apply -f cluster.yaml
+```
+
+应用后，ArgoCD 现在可以：
+
+- 在其集群列表中看到此集群
+- 向其部署应用
+- 监控已部署应用的健康状况
+
+**验证：**
+
+```jsx
+argocd cluster list
+```
+
+你应该会看到新集群列出，且连接状态为“Successful”。
+
+## 第 3 部分：SSL 证书与 API 凭据
+
+### 创建 SSL 证书
+
+要为 vLLM 推理端点提供生产级 HTTPS 访问，我们需要有效的 SSL 证书。
+
+```yaml
+sudo certbot certonly  --manual  --preferred-challenges dns  -d mega-mesh.net
+```
+
+**此操作的作用：**
+
+- 使用 Certbot（Let's Encrypt）生成证书
+- 手动模式配合 DNS 验证（你需要创建一条 TXT 记录）
+- 对 mega-mesh.net 域名有效
+
+**为什么用 DNS 验证？** 这使我们无需 HTTP 服务器访问即可获取证书，非常适合分布式基础设施。
+
+### 创建 Hugging Face 访问令牌
+
+vLLM 需要从 Hugging Face 下载模型，因此需要一个访问令牌。
+
+在此创建：[https://huggingface.co/docs/hub/en/security-tokens](https://huggingface.co/docs/hub/en/security-tokens)
+
+### 为 SSL 和令牌创建 Kubernetes Secret
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mega-mesh-tls
+  namespace: default
+type: kubernetes.io/tls
+stringData:
+  tls.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIDhjC....
+    -----END CERTIFICATE-----
+    -----BEGIN CERTIFICATE-----
+    MIIEVzCCAj....
+    +VUwFj9tmWxyR/M=
+    -----END CERTIFICATE-----
+  tls.key: |
+    -----BEGIN PRIVATE KEY-----
+    MIGHAgEA....
+    -----END PRIVATE KEY-----
+```
+
+**此 Secret 包含：**
+
+- **tls.crt**：完整证书链（你的证书 + 中间 CA 证书）
+- **tls.key**：证书的私钥
+
+将其应用到将部署 vLLM 的每个 MicroK8s 集群：
+
+```jsx
+microk8s.kubectl apply -f tls-secret.yaml
+```
+
+## 第 4 部分：配置 ArgoCD 仓库与 ApplicationSet
+
+### 注册私有 Git 仓库
+
+应用清单存储在一个私有 GitHub 仓库中。我们需要授予 ArgoCD 对该仓库的访问权限。
+
+**仓库位置：** [https://github.com/netbirdio/megamesh-argocd](https://github.com/netbirdio/megamesh-argocd)
+
+**安全提示：** 此仓库包含密钥，不应公开。
+
+**设置步骤：**
+
+1. 生成 SSH 密钥或 GitHub 个人访问令牌
+2. 遵循 ArgoCD 指南：[https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
+3. 在 ArgoCD UI 中或通过 CLI 注册仓库
+
+### 理解 ApplicationSet
+
+ApplicationSet 是 ArgoCD 的一项功能，可基于生成器自动生成多个 Application。可以把它看作一个模板，为每个匹配的集群创建 ArgoCD Application。
+
+**为什么用 ApplicationSet？**
+
+- 添加新集群时自动向其部署应用
+- 应用配置的单一事实来源
+- 扩展到大量集群时减少手工工作
+
+### 创建 ApplicationSet
+
+```yaml
+# application-set.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: megamesh-apps-per-cluster
+  namespace: argocd
+spec:
+  # generators expand configuration with matching rules
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels:
+                  megamesh: "true"
+          - git:
+              # even though the repo is named "megamesh" in Argo,
+              # ApplicationSet needs the *repo URL*:
+              repoURL: git@github.com:netbirdio/megamesh-argocd.git
+              revision: main
+              directories:
+                - path: "apps/*"
+  template:
+    metadata:
+      name: '{{name}}-{{path.basename}}'
+    spec:
+      project: default
+      source:
+        # same repo URL here
+        repoURL: git@github.com:netbirdio/megamesh-argocd.git
+        targetRevision: main
+        path: '{{path}}'
+      destination:
+        server: '{{server}}'
+        namespace: '{{path.basename}}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+```
+
+**工作原理：**
+
+1. **矩阵生成器（Matrix Generator）**：组合两个生成器来创建应用
+    - **集群生成器（Cluster Generator）**：查找所有带有 `megamesh: "true"` 标签的集群
+    - **Git 生成器（Git Generator）**：查找仓库中 `apps/` 下的所有目录
+2. **模板变量**：
+    - `{{name}}`：集群名称（例如 "telekom-germany-cluster"）
+    - `{{server}}`：集群 API 端点
+    - `{{path}}`：Git 中的目录路径（例如 "apps/vllm"）
+    - `{{path.basename}}`：仅目录名（例如 "vllm"）
+3. **创建的 Application**：
+    - 针对每个带有 `megamesh: "true"` 标签的集群
+    - 针对仓库中的每个应用目录
+    - 创建类似 `aws-germany-cluster-vllm` 的 Application
+4. **同步策略**：
+    - **automated**：自动同步 Git 中的变更
+    - **prune: true**：删除不在 Git 中的资源
+    - **selfHeal: true**：将手工更改还原为 Git 状态
+    - **CreateNamespace**：自动创建目标命名空间
+
+### 应用 ApplicationSet
+
+```yaml
+kubectl apply -f application-set.yaml
+```
+
+**接下来会发生什么：**
+
+1. ArgoCD 扫描匹配的集群
+2. 读取 Git 仓库结构
+3. 为每种组合创建 Application
+4. 开始同时向所有匹配集群部署
+5. 监控健康状况和同步状态
+
+## 第 5 部分：配置基于地理位置的 DNS
+
+地理 DNS 路由确保用户连接到最近的集群，以获得最佳延迟。
+
+<p>
+    <img src="/docs-static/img/use-cases/distributed-ai-argo/llm-geo.jpg" alt="地理定位 DNS" className="imagewrapper"/>
+</p>
+
+### GCP Cloud DNS 配置
+
+**工作原理：**
+
+1. 同一域名（mega-mesh.net）有多条 A 记录
+2. 每条记录分配一个地理区域
+3. GCP 根据用户位置路由请求
+4. 健康检查确保只有健康的端点接收流量
+
+**配置步骤：**
+
+1. 为每个集群端点创建健康检查
+2. 创建带地理路由的 DNS 策略
+3. 为每个集群添加带区域标签的 A 记录
+
+**参考：** [https://docs.cloud.google.com/dns/docs/routing-policies-overview](https://docs.cloud.google.com/dns/docs/routing-policies-overview)
+
+### 验证工具
+
+**检查 DNS 传播：** [https://www.whatsmydns.net/#A/mega-mesh.net](https://www.whatsmydns.net/#A/relay.netbird.io)
+
+**全球健康监控：** [https://www.openstatus.dev/play/checker](https://www.openstatus.dev/play/checker)
+
+### 测试已部署的服务
+
+**列出可用模型：**
+
+```yaml
+curl -H "Content-Type: application/json" https://mega-mesh.net/v1/models
+```
+
+**Generate completion:**
+
+```jsx
+curl https://mega-mesh.net/v1/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "meta-llama/Meta-Llama-3-8B-Instruct",
+    "prompt": "Why NetBird rocks?",
+    "max_tokens": 500
+  }' | jq
+```
+
+## Known Issues and Future Improvements
+
+### Security Concerns
+
+1. **Secrets in Git Repository**:
+    - **Current**: Secrets committed to the repo
+    - **Future**: Use sealed secrets, external secret operators, or cloud secret managers
+2. **Certificate Auto-Renewal**:
+    - **Current**: Manual certificate renewal required
+    - **Future**: Integrate with cert-manager for automatic renewal via cloud DNS API
+
+### Automation Needs
+
+1. **Manual Cluster Registration**:
+    - **Current**: ServiceAccount and cluster secrets created manually
+    - **Future**: Automated registration script or operator
+2. **Setup Key Management**:
+    - **Current**: Single setup key in user data script
+    - **Future**: Dynamic setup key generation per node or automated rotation
+
+## Reference Documentation
+
+### Official Documentation
+
+- **MicroK8s GPU Addon**: [https://microk8s.io/docs/addon-gpu](https://microk8s.io/docs/addon-gpu)
+- **ArgoCD with MicroK8s**: [https://medium.com/@orangecola3/gitops-with-argocd-and-microk8s-4c70a92e43b2](https://medium.com/@orangecola3/gitops-with-argocd-and-microk8s-4c70a92e43b2)
+- **External Cluster Registration**: [https://medium.com/pickme-engineering-blog/how-to-connect-an-external-kubernetes-cluster-to-argo-cd-using-bearer-token-authentication-d9ab093f081d](https://medium.com/pickme-engineering-blog/how-to-connect-an-external-kubernetes-cluster-to-argo-cd-using-bearer-token-authentication-d9ab093f081d)
+
+### NetBird Resources
+
+- **Kubernetes Operator Deployment**: [/use-cases/kubernetes#deployment](/use-cases/kubernetes#deployment)
+- **Service Mesh Sidecars**: [/use-cases/kubernetes#accessing-remote-services-using-sidecars](/use-cases/kubernetes#accessing-remote-services-using-sidecars)
+
+### ArgoCD Resources
+
+- **Private Repository Setup**: [https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/](https://argo-cd.readthedocs.io/en/stable/user-guide/private-repositories/)
+- **ApplicationSet Documentation**: [https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)

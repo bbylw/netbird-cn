@@ -1,0 +1,207 @@
+---
+title: "通过 SCIM 从 Microsoft Entra ID 配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 通过 SCIM 从 Microsoft Entra ID 配置用户和组
+
+[Microsoft Entra ID](https://www.microsoft.com/en-us/security/business/identity-access/microsoft-entra-id)，
+旧称 Azure Active Directory (Azure AD)，是一种基于云的 identity 和访问管理服务，为组织提供
+安全的身份验证、单点登录和用户管理能力。在网络安全的语境下，
+它可以有效地用于基于组织结构（例如组和单个用户账户）控制网络访问。
+
+NetBird 的 Microsoft Entra ID SCIM 集成允许你将用户和组从 Entra ID 同步到 NetBird。
+然后你可以使用这些同步的组来配置网络、创建网络访问策略，并自动化
+入职和离职流程。
+
+
+<Note>
+    如果你运行的是带有[商业许可证](https://netbird.io/pricing#on-prem)和嵌入式 IdP 的自托管部署，请改用本指南的[嵌入式 IdP 版本](/manage/team/idp-sync/embedded/microsoft-entra-id-scim-sync)。
+</Note>
+
+<Note>
+    NetBird 控制台一次仅支持一个身份提供者同步集成。如果你正在从 Microsoft Entra ID API 集成迁移到 SCIM，请规划切换，而不是并行运行两者。第二个同步集成可以通过 NetBird API 配置，但它必须从不同的 Entra 租户同步，以避免身份冲突。
+</Note>
+
+## 先决条件
+
+在开始集成过程之前，请确保你具备 Microsoft Entra ID 中的必要管理员权限。你需要一个至少具有以下角色之一的 Azure 用户账户：
+
+* Application Administrator（应用程序管理员）
+* Cloud Application Administrator（云应用程序管理员）
+* Global Administrator（全局管理员）
+
+## 在 NetBird 中启用 Microsoft Entra ID SCIM
+
+要在 NetBird 中启用 SCIM 同步，请在 NetBird 控制台中导航到 `Integrations > Identity Provider Sync`（集成 > 身份提供者同步）。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-connect.png" alt="NetBird 身份提供者同步选项卡上的连接 Entra ID (SCIM) 按钮" className="imagewrapper-big"/>
+
+<Note>
+    在开始 Entra ID SCIM 集成之前，你需要先通过 Microsoft 登录。<br/>
+    只需在登录页面使用 **Continue with Entra ID**（使用 Entra ID 继续）按钮登录即可。
+</Note>
+
+点击 `Connect Microsoft Entra ID` 按钮开始配置过程。
+此操作将触发一个弹出窗口，向你展示一个易于使用的向导，引导你完成 NetBird 与 Entra ID 之间的同步过程。
+
+## 在 Microsoft Entra ID 中配置 SCIM 配置
+
+点击 `Get Started`（开始使用）按钮启动集成过程。
+将出现一个新的向导屏幕，提供创建和配置 Microsoft Entra ID 应用程序的逐步说明。为简化流程，向导还提供快速复制按钮，用于复制你将在 Entra ID 中输入的 value，包括 SCIM Token Key。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-configure-scim.png" alt="NetBird SCIM 设置向导步骤，带有 Entra ID 中所需值的快速复制按钮" className="imagewrapper-big"/>
+
+<Note>
+    如果你在 Entra ID 中已经有一个可用的 NetBird 企业应用程序并启用了配置，则可以直接在其上配置 SCIM，而无需创建新应用程序。旧版 NetBird API 集成使用的应用注册是另一种应用类型，不能用于 SCIM。
+</Note>
+
+在 [Azure 门户](https://portal.azure.com)中，导航到 `Azure Active Directory` → `Enterprise applications`。点击 `New application`，然后点击 `Create your own application`。
+
+使用以下详细信息填写应用程序表单：
+
+* **What's the name of your app?**：`NetBird SCIM`
+* **What are you looking to do with your application?**：选择 `Integrate any other application you don't find in the gallery (Non-gallery)`
+
+点击 `Create`。
+
+### 启用配置
+
+在 NetBird 控制台中点击 Continue → 按钮。将出现一个新的向导屏幕，提供启用配置的逐步说明。
+
+创建应用程序后，点击 `Manage`，然后点击 `Provisioning`。
+
+在 `Create configuration` 部分下，点击 `connect your application`。
+
+使用以下详细信息填写 `New provisioning configuration` 表单：
+
+* **Select authentication method**：`Bearer authentication`
+* **Tenant URL**：`https://api.netbird.io/api/scim/v2?aadOptscim062020`
+* **Secret token**：粘贴你在 NetBird 集成中从 Entra ID SCIM 设置过程复制的 Token Key
+
+<Note>
+    附加在 Tenant URL 后的 `?aadOptscim062020` 标志是确保 Microsoft Entra ID 发送符合 SCIM 2.0 的请求所必需的。
+    没有此标志，Entra ID 会使用非标准的 PATCH 操作，可能导致布尔值错误和组成员关系更新格式错误等配置问题。
+    详见 [Microsoft 的 SCIM 兼容性文档](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/application-provisioning-config-problem-scim-compatibility#flags-to-alter-the-scim-behavior)。
+</Note>
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-connect-application.png" alt="Entra ID 新建配置表单，包含 Bearer 身份验证、NetBird Tenant URL 和 Secret token" className="imagewrapper-big"/>
+
+点击 `Test Connection` 验证 SCIM 连接。如果连接成功，点击 `Create` 保存配置。
+
+### 配置属性映射
+
+在 NetBird 控制台中点击 Continue → 按钮。将出现一个新的向导屏幕，提供配置属性映射的逐步说明。
+
+创建配置后，你需要为组和用户配置属性映射。
+导航到 `Attribute mapping` 部分。
+
+#### 组属性映射
+
+选择 `Groups` 选项卡配置组属性映射。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-group-attribute-mapping.png" alt="Entra ID 中的组属性映射列表，包含要删除的 externalId 行" className="imagewrapper-big"/>
+
+在属性映射列表中，找到 `externalId` 行并点击 `Delete`（删除）。
+
+NetBird 通过 `displayName` 匹配同步的组。移除 `externalId` 映射可确保 Entra 在确定 NetBird 中是否已存在某个组时使用 `displayName` 作为匹配标识符。
+
+点击 `Save`（保存）应用更新后的组属性映射配置。
+
+#### 用户属性映射
+
+选择 `Users` 选项卡配置用户属性映射。
+
+<Note>
+    Entra 的默认映射包含约 20 个用户属性。NetBird 仅使用下面列出的属性。移除未使用的映射可保持配置日志整洁，并避免对 NetBird 不接受的属性产生映射错误。
+</Note>
+
+移除除以下之外的所有属性映射：
+
+* `userName`
+* `active`
+* `displayName`
+* `emails[type eq "work"].value`
+* `name.givenName`
+* `name.familyName`
+* `externalId`
+
+点击 `Save` 应用更新后的用户属性映射配置。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-user-attribute-mapping-clean.png" alt="用户属性映射已缩减为 NetBird 使用的七个属性" className="imagewrapper-big"/>
+
+在属性映射列表中，找到 `externalId` 行并点击 `Edit`（编辑）。
+
+将 **Source attribute**（源属性）从 `mailNickname` 更改为 `objectId`。
+
+`externalId` 是 NetBird 用来将 SCIM 用户记录链接到其 Entra 用户的稳定标识符。Entra 默认的 `mailNickname` 不保证在每个用户上都已设置，不保证在目录中唯一，而且可能发生变化。`objectId` 是不可变的 Entra GUID，是正确的稳定标识符。这确保 NetBird 在电子邮件地址或显示名称发生变化时仍能识别同一用户。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-edit-externalid.png" alt="编辑 externalId 映射，源属性设置为 objectId" className="imagewrapper-big"/>
+
+点击 `Apply`（应用）保存更改，然后点击 `Save` 应用最终的用户属性映射配置。
+
+## 分配用户和组
+
+在 NetBird 控制台中点击 Continue → 按钮。将出现一个新的向导屏幕，提供分配用户和组的逐步说明。
+
+要启用用户和组到 NetBird 的 SCIM 同步，你需要将它们分配给 NetBird 企业应用程序。
+
+在 Azure 门户中，导航到你的 NetBird 企业应用程序：
+
+* 点击左侧菜单中的 `Users and groups`
+* 点击 `+ Add user/group`
+* 选择你希望同步到 NetBird 的用户和组
+* 点击 `Assign` 保存分配
+
+## 开始配置
+
+在 NetBird 控制台中点击 Continue → 按钮。将出现一个新的向导屏幕，提供启动配置的逐步说明。
+
+分配用户和组后，导航回配置页面，点击 `Overview`，然后点击 `Start provisioning` 按钮启用自动同步。首次同步将在配置启动后不久开始。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-provisioning-started.png" alt="点击开始配置后 Entra ID 中的配置概览页面" className="imagewrapper-big"/>
+
+启动后，Microsoft Entra ID 会自动将分配的用户和组同步到 NetBird。
+
+<Note>
+    初始同步后，Microsoft Entra ID 默认大约每 40 分钟运行一次配置周期。
+    如果你需要立即同步变更，可以使用[按需配置](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/provision-on-demand?pivots=app-provisioning)来配置单个用户或组，而无需等待下一个周期。
+</Note>
+
+点击 NetBird 控制台中的 `Finish Setup`（完成设置）以完成集成过程。
+
+## 验证同步
+
+启动配置后，同步将自动开始。你可以通过导航到 NetBird 控制台中的 `Users` 来验证用户和组
+是否已成功同步。
+
+<Note>
+    SCIM 配置仅管理通过 Microsoft Entra ID 创建的资源。任何直接在 NetBird 中创建的资源都不会由 SCIM 管理。
+</Note>
+
+<Note>
+    同步的组仅可用于成员关系，不会更改 NetBird 中用户的角色。
+</Note>
+
+## 配置设置
+
+你可以在 NetBird 控制台中访问一些配置设置。例如，如果你想重新生成身份验证令牌，或想基于特定前缀筛选用户和组。
+打开 **Integrations**（集成），选择 **Identity Provider Sync**，然后点击你的集成的设置图标。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-configuration-options.png" alt="NetBird 集成页面上已启用的 Entra ID SCIM 集成及其设置图标" className="imagewrapper-big"/>
+
+### 重新生成身份验证令牌
+
+如果你的身份验证令牌已过期或需要更新，请在配置窗口中点击 **Regenerate Auth Token**（重新生成身份验证令牌）以生成新令牌。
+
+### 要同步的组
+
+默认情况下，Entra 中分配给 NetBird 应用程序的所有组都会被同步。如果你只想同步以特定前缀开头的已分配组，可以在过滤器中指定它们。请注意，前缀匹配区分大小写。
+
+<img src="/docs-static/img/manage/team/idp-sync/entra-id-scim-sync/entra-group-prefix.png" alt="NetBird SCIM 集成设置中的组前缀过滤器" className="imagewrapper-big"/>
+
+点击 `Continue` 进入下一步。
+
+### 要同步的用户
+
+默认情况下，Entra 中已分配给 NetBird 应用程序的组中的所有用户都会被同步。如果你想进一步筛选，仅同步特定已分配组中的用户，可以在过滤器中指定这些组名。组名匹配区分大小写。

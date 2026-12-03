@@ -1,0 +1,52 @@
+---
+title: "客户端 Sidecar"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 客户端 Sidecar
+
+在某些情况下，我们可能希望让 Pod 充当 NetBird 网络中的对等节点，而不是通过路由对等节点来暴露它。在这些情况下，必须将一个 NetBird 客户端容器作为 sidecar 添加到 Pod 中。
+
+当 Pod 创建时，如果它们匹配某个 sidecar 配置文件的选择器，就会追加 sidecar。sidecar 配置文件定义了 sidecar 的配置，例如要使用的安装密钥以及其他参数。空选择器将匹配命名空间中的所有 Pod。必须先创建 sidecar 配置文件，然后才能创建任何 Pod。
+
+```yaml
+apiVersion: netbird.io/v1alpha1
+kind: SetupKey
+metadata:
+  name: sidecar
+  namespace: default
+spec:
+  name: sidecar
+  ephemeral: true
+---
+apiVersion: netbird.io/v1alpha1
+kind: SidecarProfile
+metadata:
+  name: test
+  namespace: default
+spec:
+  setupKeyRef:
+    name: sidecar
+  podSelector:
+    matchLabels:
+      app: ubuntu
+```
+
+当创建匹配该选择器的 Pod 时，它将获得一个 netbird sidecar 容器。
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ubuntu
+  namespace: default
+  labels:
+    app: ubuntu
+spec:
+  containers:
+  - name: ubuntu
+    image: ubuntu:latest
+    command: ["sleep", "infinity"]
+```
+
+一旦两个容器都启动，该 Pod 应在 NetBird 控制台中显示为一个对等节点。

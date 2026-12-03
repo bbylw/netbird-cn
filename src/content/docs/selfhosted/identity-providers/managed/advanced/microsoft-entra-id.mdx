@@ -1,0 +1,215 @@
+---
+title: "Microsoft 与 Entra ID SSO 与 NetBird 自托管（旧版）"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Microsoft 与 Entra ID SSO 与 NetBird 自托管（旧版）
+
+使用 Microsoft 账户通过 NetBird 进行身份验证。这同时支持个人 Microsoft 账户，以及用于工作和学校账户的 Microsoft Entra ID（前称 Azure AD）。
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置由嵌入式身份提供者驱动的[本地用户管理](/selfhosted/identity-providers/local)，你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户并存地添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置方式，直接在 NetBird 管理控制台中将 Microsoft 添加为外部身份提供者。这种方式所需配置极少，可与本地用户共存，且无需替换你的嵌入式身份提供者。请参阅 Microsoft Entra ID 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/microsoft-entra-id#management-setup-recommended)一节。
+
+以下独立设置会完全替换你的嵌入式身份提供者，仅推荐给需要对身份验证和用户管理拥有完全控制权的资深 Microsoft Entra ID 管理员。
+</Note>
+
+使用 Microsoft Entra ID 作为你的主要身份提供者，以替代 NetBird 的嵌入式身份提供者。此选项让你完全掌控身份验证和用户管理，推荐给经验丰富的 Microsoft Entra ID 管理员，因为它还需要额外的设置和持续维护。
+
+对于大多数部署，[嵌入式身份提供者](/selfhosted/identity-providers/local)是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。如果采用此方案，请返回上方的[管理设置（推荐）](#management-setup-recommended)一节。
+
+<Note>
+如果你希望对身份验证拥有完全控制权，可以考虑[PocketID](/selfhosted/identity-providers/pocketid)等自托管替代方案。
+</Note>
+
+### 前提条件
+
+- 具有相应权限的 Azure 账户
+- 用于 NetBird 的 Docker 和 Docker Compose
+
+### 第 1 步：创建并配置 Azure AD 应用
+
+1. 导航到 [Azure Active Directory](https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/~/Overview)
+2. 点击 **App Registrations** → **+ New registration**
+3. 填写：
+   - **Name**：`Netbird`
+   - **Supported account types**：`Accounts in this organizational directory only (Default Directory only - Single tenant)`
+   - **Redirect URI**：选择 `Single-page application (SPA)` 并输入 `https://<yournetbirddomain.com>/silent-auth`
+4. 点击 **Register**
+5. 注册完成后，记下概览页面上的 **Application (client) ID**（第 3 步会用到）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-new-application.png" alt="新建应用" className="imagewrapper-big"/>
+</p>
+
+### 第 2 步：配置平台设置
+
+1. 点击左侧菜单中的 **Authentication**
+2. 在**单页应用程序**下，添加另一个 URI：`https://<yournetbirddomain.com>/auth`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-spa-uri-setup.png" alt="SPA URI 设置" className="imagewrapper-big"/>
+</p>
+
+3. 向下滚动，按图示配置选项：
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-flows-setup.png" alt="流程设置" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Add a Platform** → **Mobile and desktop applications**
+5. 添加自定义重定向 URI：`http://localhost:53000`
+6. 点击 **Configure**
+
+### 第 3 步：创建应用作用域
+
+1. 点击左侧菜单中的 **Expose an API**
+2. 在**应用程序 ID URI** 下，点击 **Set**，然后点击 **Save**
+3. 点击 **+ Add a Scope**
+4. 填写：
+   - **Scope name**：`api`
+5. 点击 **Add scope**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-add-scope.png" alt="添加作用域" className="imagewrapper-big"/>
+</p>
+
+6. 在**授权的客户端应用程序**下，点击 **+ Add a client application**
+7. 输入你的 **Client ID**（即第 1 步创建应用注册时记下的 Application (client) ID）
+8. 点击 **Add application**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-add-application-scope.png" alt="添加应用作用域" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：添加 API 权限
+
+1. 点击左侧菜单中的 **API permissions**
+2. 点击 **Add a permission**
+3. 选择 **My APIs** 选项卡 → **Netbird** → 勾选 `api` 权限 → **Add permissions**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-netbird-api-permisssions.png" alt="NetBird API 权限" className="imagewrapper-big"/>
+</p>
+
+4. 再次点击 **Add a permission**
+5. 选择 **Microsoft Graph** → **Application permissions**
+6. 搜索 `User.Read` 并选择 `User.Read.All`
+7. 点击 **Add permissions**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-openid-permissions.png" alt="OpenID 权限" className="imagewrapper-big"/>
+</p>
+
+8. 点击 **Grant admin consent for Default Directory** → **Yes**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-grant-admin-conset.png" alt="授予管理员同意" className="imagewrapper-big"/>
+</p>
+
+### 第 5 步：更新令牌版本
+
+1. 点击左侧菜单中的 **Manifest**
+2. 找到 `requestedAccessTokenVersion` 并将其从 `null` 改为 `2`
+3. 点击 **Save**
+
+### 第 6 步：生成客户端密钥
+
+1. 点击左侧菜单中的 **Certificates & secrets**
+2. 点击 **New client secret**
+3. 填写：
+   - **Description**：`Netbird`
+4. 点击 **Add**
+5. 立即复制**Value**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/microsoft-entra-id/azure/azure-client-secret.png" alt="客户端密钥" className="imagewrapper-big"/>
+</p>
+
+6. 点击 **Overview** 并记下：
+   - **Application (client) ID**
+   - **Object ID**
+   - **Directory (tenant) ID**
+
+### 第 7 步：配置 NetBird
+
+你的授权机构 OIDC 配置位于：
+
+```bash
+https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0/.well-known/openid-configuration
+```
+
+<Note>
+请在浏览器中调用该端点，仔细检查它是否返回 JSON 响应。
+</Note>
+
+在 `setup.env` 文件中设置以下属性：
+
+```shell
+NETBIRD_DOMAIN="<YOUR_DOMAIN>"
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_AUTH_CLIENT_ID="<Application (client) ID>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email offline_access User.Read api://<Application (client) ID>/api"
+NETBIRD_AUTH_AUDIENCE="<Application (client) ID>"
+NETBIRD_AUTH_REDIRECT_URI="/auth"
+NETBIRD_AUTH_SILENT_REDIRECT_URI="/silent-auth"
+NETBIRD_AUTH_USER_ID_CLAIM="oid"
+NETBIRD_TOKEN_SOURCE="idToken"
+
+NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"
+
+NETBIRD_MGMT_IDP="azure"
+NETBIRD_IDP_MGMT_CLIENT_ID="<Application (client) ID>"
+NETBIRD_IDP_MGMT_CLIENT_SECRET="<CLIENT_SECRET>"
+NETBIRD_IDP_MGMT_EXTRA_OBJECT_ID="<Object ID>"
+NETBIRD_IDP_MGMT_EXTRA_GRAPH_API_ENDPOINT="https://graph.microsoft.com/v1.0"
+```
+
+### 第 8 步：继续 NetBird 设置
+
+你已在 Azure AD 中配置好所有必需资源。继续执行 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)。
+
+---
+
+## 故障排查
+
+### “AADSTS50011: The redirect URI specified in the request does not match”
+
+- 确保 Azure 中的重定向 URI 与 NetBird 提供的完全一致
+- 检查平台类型（SPA 还是移动/桌面）
+- 确认没有尾部斜杠
+
+### “AADSTS700016: Application not found”
+
+- 确认 Application (client) ID 正确
+- 对于单租户应用，检查租户 ID
+- 确保应用注册位于正确的目录中
+
+### 错误租户的用户登录
+
+- 对仅限组织内部访问使用单租户配置
+- 检查应用注册中的“Supported account types”设置
+
+### 令牌验证错误
+
+- 确保清单中的 `requestedAccessTokenVersion` 设置为 `2`
+- 确认所有作用域都已正确配置
+- 检查是否已授予管理员同意
+
+---
+
+<Note>
+NetBird 内置由嵌入式身份提供者驱动的[本地用户管理](/selfhosted/identity-providers/local)，你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户并存地添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置方式，直接在 NetBird 管理控制台中将 Microsoft 添加为外部身份提供者。这种方式所需配置极少，可与本地用户共存，且无需替换你的嵌入式身份提供者。请参阅 Microsoft Entra ID 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/microsoft-entra-id#management-setup-recommended)一节。
+</Note>
+
+## 相关资源
+
+- [Microsoft 身份平台文档](https://docs.microsoft.com/en-us/azure/active-directory/develop/)
+- [Azure 门户](https://portal.azure.com/)
+- [嵌入式身份提供者概览](/selfhosted/identity-providers/local)

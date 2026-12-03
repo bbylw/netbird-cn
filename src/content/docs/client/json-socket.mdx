@@ -1,0 +1,217 @@
+---
+title: "HTTP/JSON 守护进程套接字"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '在无法使用 gRPC 的环境中，通过 NetBird 守护进程的 HTTP/JSON 套接字构建本地集成。'
+
+# HTTP/JSON 守护进程套接字
+
+NetBird 守护进程可以通过 HTTP 暴露其本地 API，请求和响应体使用 JSON。[gRPC-Gateway](https://grpc-ecosystem.github.io/grpc-gateway/) 接收这些 HTTP/JSON 请求，并将其传递给守护进程的 gRPC API。
+
+守护进程的主要本地 API 记录在 [gRPC 守护进程套接字](/client/grpc-socket) 中。如果你的集成支持 gRPC 和生成的 Protocol Buffer 绑定，请使用该套接字。
+
+当你的集成无法使用 gRPC 时，请使用 JSON 套接字。例如，它非常适合只有 HTTP 客户端的运行时、本地监控代理，以及添加 gRPC 客户端和生成的 protobuf 绑定并不实际的应用沙箱。
+
+<Note>
+  HTTP/JSON 守护进程套接字需要 NetBird 客户端 v0.75.0 或更高版本。
+</Note>
+
+<Note>
+  HTTP/JSON 套接字控制的是 **本地 NetBird 守护进程**。它与 NetBird 管理服务是分开的，不能替代管理服务。
+</Note>
+
+## 启用 JSON 套接字
+
+JSON 套接字默认禁用。要在安装 NetBird 服务时启用它，请运行：
+
+```shell
+sudo netbird service install --enable-json-socket
+```
+
+默认地址为：
+
+```text
+unix:///var/run/netbird-http.sock
+```
+
+<Warning>
+  **安全警告：** 默认的 Unix 套接字允许本地用户读写。该 API 既暴露控制操作也暴露状态。如果你需要本地用户隔离，请将自定义套接字放在受限目录中，并确保该目录在启动时被安全地重建。
+</Warning>
+
+网关运行在守护进程内部，并在本地重新拨号守护进程，因此它读取自身 HTTP 客户端的身份并转发该身份，这正是守护进程能够以该用户而非守护进程自身身份授权请求的原因。因此，[特权操作](/client/grpc-socket#privileged-operations) 在 HTTP 上的行为与在 gRPC 上相同，拒绝会以 HTTP 403 返回并带有相同的 `PRIVILEGE_REQUIRED` 详情。客户端提供时为转发保留的元数据头会被丢弃。
+
+要在现有安装上启用它，请重新配置服务：
+
+<Warning>
+  **连接性警告：** 本页上的每条 `netbird service reconfigure` 命令都会重启 NetBird，并可能短暂中断隧道连接、路由和 DNS。
+</Warning>
+
+```shell
+sudo netbird service reconfigure --enable-json-socket
+```
+
+NetBird 会将此设置与服务配置一起保存，因此重启后仍保持启用。
+
+### 使用自定义 Unix 套接字
+
+传入带 `unix://` 协议的地址可更改套接字路径：
+
+```shell
+sudo netbird service reconfigure \
+  --enable-json-socket \
+  --json-socket unix:///var/run/netbird-integration-http.sock
+```
+
+父目录必须已经存在且可由 NetBird 服务写入。如果你使用专用目录来限制访问，请配置 systemd 或 tmpfiles 以安全地重建该目录，因为 `/run` 下的目录不会在重启后保留。
+
+`--json-socket` 配置的是一个 HTTP 端点。请使用 HTTP 客户端（如 `curl`）查询它；不要将此地址传给 `netbird --daemon-addr`。
+
+```shell
+curl --silent --show-error \
+  --unix-socket /var/run/netbird-integration-http.sock \
+  --request POST \
+  --header 'Content-Type: application/json' \
+  --data '{}' \
+  --write-out '\n' \
+  http://localhost/daemon.DaemonService/Status
+```
+
+### TCP 套接字（已弃用）
+
+<Warning>
+  TCP 套接字已弃用。未来版本会将其移除。
+</Warning>
+
+TCP 连接不携带调用者身份。守护进程无法识别调用者，因此会拒绝 TCP 套接字上的所有请求。请使用 Unix 套接字。
+
+要再次禁用网关，请运行：
+
+```shell
+sudo netbird service reconfigure --enable-json-socket=false
+```
+
+## 发起请求
+
+每个守护进程 RPC 都作为 HTTP `POST` 端点暴露，使用以下路径格式：
+
+```text
+/daemon.DaemonService/<MethodName>
+```
+
+请将请求消息以 JSON 形式发送，并带上 `Content-Type: application/json` 头。如果某个 RPC 没有必填的请求字段，请发送空 JSON 对象（`{}`）。响应使用标准的 [Protocol Buffers JSON 映射](https://protobuf.dev/programming-guides/json/)。
+
+### 通过 Unix 套接字查询状态
+
+使用默认套接字路径：
+
+```shell
+curl --silent --show-error \
+  --unix-socket /var/run/netbird-http.sock \
+  --request POST \
+  --header 'Content-Type: application/json' \
+  --data '{}' \
+  --write-out '\n' \
+  http://localhost/daemon.DaemonService/Status
+```
+
+响应是守护进程状态响应的 JSON 表示。例如，它包含守护进程状态和版本：
+
+```json
+{
+  "status": "Connected",
+  "daemonVersion": "..."
+}
+```
+
+具体字段和值取决于客户端版本和当前连接状态。
+
+### 从集成中调用 API
+
+以下 Python 示例仅使用标准库，通过 Unix 套接字调用状态端点：
+
+```python
+from http import client
+from json import dumps, load
+from socket import AF_UNIX, SOCK_STREAM, socket
+
+
+class UnixHTTPConnection(client.HTTPConnection):
+    def __init__(self, socket_path):
+        super().__init__("localhost")
+        self.socket_path = socket_path
+
+    def connect(self):
+        self.sock = socket(AF_UNIX, SOCK_STREAM)
+        self.sock.connect(self.socket_path)
+
+
+connection = UnixHTTPConnection("/var/run/netbird-http.sock")
+connection.request(
+    "POST",
+    "/daemon.DaemonService/Status",
+    body=dumps({}),
+    headers={"Content-Type": "application/json"},
+)
+response = connection.getresponse()
+
+if response.status != 200:
+    raise RuntimeError(f"NetBird returned HTTP {response.status}: {response.read().decode()}")
+
+status = load(response)
+print(status["status"])
+connection.close()
+```
+
+## 将 gRPC 方法映射到 HTTP
+
+网关暴露 `daemon.DaemonService` 中的每个方法，每个端点都使用 `POST`。将方法名添加到服务路径：
+
+```text
+daemon.DaemonService/Status
+          ↓
+/daemon.DaemonService/Status
+```
+
+例如：
+
+| gRPC 方法    | HTTP 端点                        |
+| -------------- | ------------------------------------ |
+| `Status`       | `/daemon.DaemonService/Status`       |
+| `GetConfig`    | `/daemon.DaemonService/GetConfig`    |
+| `ListNetworks` | `/daemon.DaemonService/ListNetworks` |
+| `Up`           | `/daemon.DaemonService/Up`           |
+| `Down`         | `/daemon.DaemonService/Down`         |
+
+[`DaemonService` protobuf 定义](https://github.com/netbirdio/netbird/blob/main/client/proto/daemon.proto) 是方法名以及请求和响应结构的完整 API 参考。参见 [gRPC 守护进程套接字](/client/grpc-socket#service-definition) 了解服务概览以及使用 protobuf 定义的指导。
+
+### 服务端流方法
+
+服务端流 RPC 使用相同的路径。HTTP 请求保持打开，并返回 JSON 消息，直到流结束或调用者关闭连接。请查看 protobuf 定义中的流方法及其响应类型。
+
+网关既暴露控制操作也暴露只读方法。只应将套接字访问权限授予你信任其控制本地 NetBird 客户端的进程。
+
+## 故障排查
+
+### 套接字文件不存在
+
+确认服务是使用 `--enable-json-socket` 安装或重新配置的，然后检查服务状态：
+
+```shell
+sudo netbird service status
+```
+
+如果你在没有 `--enable-json-socket` 的情况下提供了 `--json-socket`，NetBird 会拒绝该配置。仅设置自定义地址本身不会启用网关。
+
+### Curl 报告权限被拒绝
+
+验证运行集成的进程可以访问套接字及其路径中的每个父目录。自定义的受限目录可能会阻止访问，即使套接字本身允许访问。
+
+### 请求被 403 拒绝
+
+该操作属于 [特权操作](/client/grpc-socket#privileged-operations) 之一，且 HTTP 客户端不是 root 或 Windows 上的管理员。响应体在域 `daemon.netbird.io` 中携带 `PRIVILEGE_REQUIRED` 详情，以及摘要和执行该相同操作所需特权的命令。在 TCP 网关套接字上，守护进程会拒绝所有请求。
+
+### TCP 请求被拒绝
+
+TCP 套接字已弃用，守护进程会拒绝其上的所有请求。请将 `--json-socket` 改为 Unix 套接字。参见 [TCP 套接字（已弃用）](#tcp-sockets-deprecated)。

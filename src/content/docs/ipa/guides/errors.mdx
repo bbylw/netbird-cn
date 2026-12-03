@@ -1,0 +1,37 @@
+---
+title: "错误"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '在本指南中，我们将讨论在使用 API 时出现问题会发生什么。'
+
+# 错误
+
+使用 API 时，了解您可能遇到的各种 HTTP 错误类型非常重要。这些错误可以帮助您诊断 API 请求中的问题，并确定如何解决它们。 {{ className: 'lead' }}
+
+您可以通过接收 API 响应时检查状态代码来判断请求是否成功。如果返回的响应不成功，您可以根据错误类型和错误消息找出问题所在，并进行一些基本的调试。
+
+<Note>
+   API 仍处于 Beta 阶段，因此某些错误可能尚未得到妥善处理。
+</Note>
+
+---
+
+## 状态代码
+
+以下是 NetBird API 返回的不同状态代码类别列表。使用这些代码可以判断请求是否成功。
+
+<Properties>
+  <Property name="2xx">
+    2xx 状态代码表示响应成功。
+  </Property>
+  <Property name="4xx">
+    4xx 状态代码表示客户端错误——这些错误大多与缺少权限或请求中的参数无效有关。
+  </Property>
+  <Property name="5xx">
+    5xx 状态代码表示服务器错误——在这种情况下，请通过 [Slack](/slack-url)、[Discord](/discord-url) 或 [GitHub](https://github.com/netbirdio/netbird/issues) 联系我们。
+  </Property>
+</Properties>
+
+---

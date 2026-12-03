@@ -1,0 +1,53 @@
+---
+title: "vLLM"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '在 NetBird 智能体网络后提供自托管的 vLLM 模型：通过基于策略的授权，对你的 OpenAI 兼容 vLLM 端点实现仅限隧道的无密钥访问。'
+
+# vLLM
+
+[vLLM](https://docs.vllm.ai) 是一个面向自托管模型的高吞吐量推理服务器，提供**兼容 OpenAI 的 API**。你自己运行它，通常部署在与 NetBird 代理相同的网络中的 GPU 主机上，并将其连接为提供者，使智能体通过隧道无密钥地访问它，并由你的[策略](/agent-network/policies)进行授权。
+
+这使你可以从任何地方无密钥地访问私有 vLLM：端点始终不暴露在公网上，任何授权用户或智能体都可以通过 NetBird 隧道访问它，而无需共享 API 密钥。
+
+vLLM 的行为类似于[自定义 / 自托管提供者](/agent-network/providers#custom-and-self-hosted-providers)；它只是在提供者选择器中拥有自己专属的条目。
+
+## 将 vLLM 连接为提供者
+
+由于 vLLM 是自托管的，上游 URL 指向你自己的实例。将它托管在与代理相同的网络中，以便代理直接访问它。
+
+1. 前往 **智能体网络 → 智能体 → 提供者**，点击 **连接提供者**。
+2. 选择 **vLLM**，并将**上游 URL** 设置为你的 vLLM 服务器的 OpenAI 兼容基础 URL，例如 `https://vllm.internal:8000`。
+3. 如果你的 vLLM 服务器启动时带了 API 密钥（`--api-key`），请将其粘贴为 **API 密钥**；NetBird 会在服务端存储它并作为 bearer token 发送。如果服务器不需要密钥，请留空。
+4. _（可选）_ 如果你的 vLLM 端点使用自签名证书，请启用 **跳过 TLS 验证**。参见[跳过 TLS 验证](/agent-network/providers#skip-tls-verification)。除测试之外，建议在你的代理实例上挂载受信任的证书。
+5. _（可选）_ 列出服务器提供的**模型**并设置按模型定价，以便成本显示在[用量与日志](/agent-network/usage-and-logs)中。留空则接受服务器提供的任何模型名称。
+6. 保存该提供者。
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-connect-vllm.png" alt="在 NetBird 智能体网络中连接一个自托管的 vLLM 提供者" className="imagewrapper" />
+</p>
+
+## 创建策略
+
+默认情况下不允许任何请求：必须先由策略将来源组连接到 vLLM 提供者，任何人才可以通过它路由。
+
+1. 前往 **智能体网络 → 智能体 → 智能体策略**并添加一条策略。
+2. 将**来源**设置为应当能够使用 vLLM 的用户或智能体（例如来自你的 IdP 的 `Engineering` 组）。
+3. 将**提供者**设置为你刚刚连接的 vLLM 提供者。
+4. （可选）附加按用户或按组的[令牌与预算限制](/agent-network/policies/limits)和[护栏](/agent-network/policies/guardrails)（例如模型允许列表）。
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-create-policy-vllm.png" alt="创建一条授权 vLLM 的 NetBird 智能体网络策略" className="imagewrapper" />
+</p>
+
+详见[策略](/agent-network/policies)。
+
+## 结果
+
+智能体在指向 NetBird 端点时无需任何密钥，并按名称调用你的 vLLM 模型。NetBird 会强制执行你的策略、限制和护栏，然后将请求转发到你的 vLLM 服务器。每次调用都会记录在[用量与日志](/agent-network/usage-and-logs)中，包含调用者身份、授权组、模型、令牌、成本和状态。
+
+<Note>
+  vLLM 使用 OpenAI API 的格式，因此将兼容 OpenAI 的客户端指向 `https://<your-endpoint>` 并选择你的服务器所托管的模型即可。
+</Note>

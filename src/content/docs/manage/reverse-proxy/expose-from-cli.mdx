@@ -1,0 +1,416 @@
+---
+title: "从命令行暴露服务"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '使用 `netbird expose` 直接从命令行将本地 HTTP 和 L4 服务暴露到公网，支持可选的认证、自定义域名和自动会话管理。'
+
+# 从命令行暴露服务
+
+`netbird expose` 命令让对等节点无需使用控制台即可通过 NetBird 反向代理将本地服务暴露到公网。以这种方式创建的服务是**临时的**：该命令通过定期续期保持其存活，并在停止时请求移除它们。如果该请求失败，管理服务会在会话过期后移除服务。
+
+这支持 HTTP 和 L4（TCP、UDP、TLS）协议，适用于快速演示、临时访问开发服务器、Webhook 接收端、数据库隧道，或与队友共享本地工作成果。
+
+## 前置条件
+
+在使用 `netbird expose` 之前，请确保：
+
+- NetBird 客户端已连接——先运行 `netbird up`。
+- **对等节点暴露** 功能已由你的账户管理员启用（见下文的[启用对等节点暴露](#enable-peer-expose)）。
+- 如果配置了对等节点组限制，你的对等节点必须属于允许的组之一。
+
+<Note>
+    `netbird expose` 需要入站连接：如果对等节点上启用了[阻止入站连接](/client/block-inbound-connections)，该命令会失败，直到你禁用该设置。
+</Note>
+
+## 启用对等节点暴露
+
+账户管理员必须启用对等节点暴露，任何对等节点才能使用 `netbird expose` 命令。
+
+### 从控制台
+
+1. 在 NetBird 控制台中导航到 **设置** > **客户端**。
+2. 滚动到 **对等节点暴露** 部分。
+3. 打开 **启用对等节点暴露** 开关。
+4. 选择允许暴露服务的特定**对等节点组**。没有适当权限的组会收到 `PermissionDenied` 错误。
+5. 点击 **保存更改**。
+
+### 从 API
+
+在账户设置中将 `peer_expose_enabled` 设置为 `true`：
+
+```bash
+curl -X PUT "https://api.netbird.io/api/accounts/{account_id}" \
+  -H "Authorization: Token {api_token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "settings": {
+      "peer_expose_enabled": true,
+      "peer_expose_groups": ["ch8i4ug6lnn4g9hqv7m0"]
+    }
+  }'
+```
+
+将 `peer_expose_groups` 设置为对等节点组 ID 数组，以限制哪些对等节点可以暴露服务。
+
+## 基本用法
+
+暴露运行在特定端口上的本地 HTTP 服务器：
+
+```shell
+netbird expose 8080
+```
+
+成功后，命令会输出公开 URL 并保持会话存活：
+
+```
+Service exposed successfully!
+  Name:     myapp-a1b2c3
+  URL:      https://myapp-a1b2c3.proxy.example.com
+  Domain:   myapp-a1b2c3.proxy.example.com
+  Protocol: http
+  Internal: 8080
+
+Press Ctrl+C to stop exposing.
+```
+
+现在可以通过显示的 URL 访问该服务。按 `Ctrl+C` 停止暴露并移除服务。
+
+### 暴露 L4 服务
+
+要暴露 TCP、UDP 或 TLS 服务，请使用 `--protocol` 标志：
+
+```shell
+netbird expose --protocol tcp 5432
+```
+
+对于 L4 服务，输出包含代理集群上的外部端口：
+
+```
+Service exposed successfully!
+  Name:     myapp-a1b2c3
+  URL:      myapp-a1b2c3.proxy.example.com:5432
+  Protocol: tcp
+  Internal: 5432
+  External: 5432
+
+Press Ctrl+C to stop exposing.
+```
+
+默认情况下，外部端口与目标端口相同。使用 `--with-external-port` 指定不同的端口：
+
+```shell
+netbird expose --protocol tcp --with-external-port 15432 5432
+```
+
+如果代理集群不支持自定义端口（例如 NetBird 共享云集群），端口会自动分配。当你显式指定 `--with-external-port` 但集群覆盖了你的选择时，输出会指示该重新分配：
+
+```
+  External: 38721
+
+  Note: requested port 15432 was reassigned
+```
+
+如果你未指定 `--with-external-port`，显示的分配端口不会带有重新分配提示。
+
+## 命令参考
+
+```shell
+netbird expose <port> [flags]
+```
+
+### 参数
+
+| 参数 | 必填 | 描述 |
+|----------|----------|-------------|
+| `port` | 是 | 要暴露的本地端口号（1–65535） |
+
+### 标志
+
+| 标志 | 类型 | 默认值 | 描述 |
+|------|------|---------|-------------|
+| `--protocol` | string | `http` | 要使用的协议：`http`、`https`、`tcp`、`udp` 或 `tls`。 |
+| `--with-external-port` | uint16 | 目标端口 | 代理集群上面向公众的端口。仅限 L4（TCP、UDP、TLS）。默认为目标端口。 |
+| `--with-pin` | string | | 用 6 位 PIN 保护暴露的服务。仅限 HTTP。 |
+| `--with-password` | string | | 用密码保护暴露的服务。仅限 HTTP。 |
+| `--with-user-groups` | strings | | 通过 SSO 将访问限制到特定用户组。仅限 HTTP。 |
+| `--with-custom-domain` | string | | 暴露服务的自定义域名，必须在你的账户中配置。 |
+| `--with-name-prefix` | string | | 生成的服务名称的前缀（例如 `--with-name-prefix my-app`）。 |
+
+<Note>
+    认证标志（`--with-pin`、`--with-password`、`--with-user-groups`）仅支持 HTTP/HTTPS 协议。L4 协议（TCP、UDP、TLS）不支持这些标志，因为没有 HTTP 层来提供登录页面。同样，`--with-external-port` 仅支持 L4 协议。
+</Note>
+
+## 认证
+
+默认情况下，暴露的服务对任何知道 URL 的人都是公开可访问的。你可以使用一种或多种认证方法保护它们。
+
+### PIN 保护
+
+用 6 位 PIN 保护服务，用户访问前必须输入该 PIN：
+
+```shell
+netbird expose 8080 --with-pin 123456
+```
+
+### 密码保护
+
+用密码保护服务：
+
+```shell
+netbird expose 8080 --with-password mysecretpassword
+```
+
+### SSO 用户组限制
+
+将访问限制为身份提供者中特定组的用户：
+
+```shell
+netbird expose 8080 --with-user-groups engineering,devops
+```
+
+用户必须通过你配置的身份提供者（OIDC）进行认证，并属于指定组之一，才能访问服务。
+
+### 组合认证方法
+
+你可以组合多种认证方法。启用多种方法时，用户可以选择使用其中一种：
+
+```shell
+netbird expose 8080 --with-pin 123456 --with-password backup-password --with-user-groups admin
+```
+
+<Note>
+    如果未提供任何认证标志，服务将公开可访问且没有任何保护。对于敏感服务，请考虑始终至少使用一种认证方法。
+</Note>
+
+有关每种认证方法工作方式的更多细节，请参阅[反向代理认证](/manage/reverse-proxy/authentication)。
+
+## 自定义域名
+
+默认情况下，`netbird expose` 会在你的代理集群域名上生成一个随机子域名（例如 `a1b2c3d4e5f6.proxy.example.com`）。你可以通过两种方式自定义它。
+
+### 名称前缀
+
+使用 `--with-name-prefix` 为生成的子域名添加可读前缀：
+
+```shell
+netbird expose 8080 --with-name-prefix myapp
+```
+
+这会生成类似 `myapp-a1b2c3.proxy.example.com` 的域名，而不是完全随机的域名。
+
+前缀必须遵循以下规则：
+- 仅限小写字母、数字和连字符
+- 必须以字母或数字开头和结尾
+- 长度为 1 到 32 个字符
+
+### 自定义域名
+
+使用 `--with-custom-domain` 在你拥有的域名上暴露服务：
+
+```shell
+netbird expose 8080 --with-custom-domain app.example.com
+```
+
+<Warning>
+    自定义域名必须已在你的账户中配置并验证，然后才能与 expose 命令一起使用。设置说明请参阅[自定义域名](/manage/reverse-proxy/custom-domains)。
+</Warning>
+
+## 会话生命周期
+
+### 会话如何工作
+
+当你运行 `netbird expose` 时，会发生以下情况：
+
+1. CLI 将请求发送到本地 NetBird 守护进程。
+2. 守护进程连接到管理服务并创建一个临时反向代理服务。
+3. 管理服务分配服务域名，并将其配置发送到代理集群。对于 HTTP/HTTPS 服务，代理处理公共 TLS 证书。
+4. 守护进程将服务 URL 返回给 CLI，由 CLI 显示给你。
+5. 守护进程进入**续期循环**，每 **30 秒**向管理服务发送一次保活信号。
+6. 管理服务将服务及其上次续期时间存储在数据库中。每次续期都会重置 **90 秒的 TTL**。
+
+管理服务每 **30 秒**检查一次过期会话。管理服务正常运行时，清理通常发生在最后一次成功续期后的 90 至 120 秒之间。如果管理服务不可用或有大量过期服务待处理，清理可能需要更长时间。
+
+### 停止会话
+
+会话有多种结束方式：
+
+| 触发条件 | 发生的情况 | 服务是否被移除？ |
+|---------|-------------|-----------------|
+| **Ctrl+C** 或 **SIGTERM** | 守护进程尝试发送停止请求，超时时间为 10 秒。 | 请求成功时；否则在过期并清理后 |
+| **续期失败** | 续期循环报错退出，守护进程尝试发送停止请求。 | 停止请求成功时；否则在过期并清理后 |
+| **守护进程意外停止** | 守护进程被杀死（例如 `kill -9`、系统崩溃）。不发送停止请求。 | 在过期并清理后 |
+| **会话 TTL 过期** | 管理服务的清理进程删除上次续期超过 90 秒的服务。 | 在下一次清理时 |
+| **管理服务重启** | 服务和上次续期时间保留在数据库中。 | 仅在显式停止或清理前不再续期时 |
+
+### 导致过期的原因
+
+当管理服务在 90 秒内未收到续期时，会话就会过期。常见原因：
+
+- 对等节点与管理服务之间的**网络中断**。
+- **客户端进程被杀死**且未正常关闭（例如 `kill -9`、OOM kill、系统重启）。
+- 在 expose 会话处于活动期间**守护进程重启**。
+- **管理服务不可用**时间过长，导致续期中断。重启本身不会删除会话，但续期失败会结束客户端的续期循环。
+
+会话过期时，管理服务会自动删除临时服务，并记录一条 **“Peer expose expired”** 活动事件。
+
+<Note>
+    TTL 并不保证访问在 90 秒内结束。在清理移除服务之前，如果后端仍可达，代理可能会继续路由请求。请对敏感服务使用认证，并尽可能正常停止会话。
+</Note>
+
+## 速率限制
+
+每个对等节点最多可同时拥有 **10 个活动的 expose 会话**。如果你需要同时暴露更多服务，请先停止一个现有会话，或使用控制台创建永久服务。
+
+尝试超过此限制会返回错误：
+
+```
+peer has reached the maximum number of active expose sessions (10)
+```
+
+## 权限
+
+`netbird expose` 命令需要两个层级的权限：
+
+1. **账户层级** — 必须在账户设置中启用对等节点暴露功能。
+2. **组层级** — 如果配置了 `peer_expose_groups`，对等节点必须属于指定组中的至少一个。
+
+如果对等节点没有权限，命令会返回“permission denied”错误。
+
+## 与控制台服务的对比
+
+| 属性 | 控制台服务 | CLI 暴露服务 |
+|----------|-------------------|---------------------|
+| **创建方式** | 控制台或 API | `netbird expose` 命令 |
+| **生命周期** | 永久，直到手动删除 | 临时：通过成功的停止请求或过期清理移除 |
+| **TTL** | 无 | 90 秒，每 30 秒续期一次；清理每 30 秒运行一次 |
+| **服务模式** | HTTP、TCP、UDP、TLS | HTTP、HTTPS、TCP、UDP、TLS |
+| **多个目标** | 是（HTTP 的基于路径路由） | 单一目标（本地端口） |
+| **自定义域名** | 是 | 是（需预先配置） |
+| **认证** | SSO、密码、PIN、请求头认证、访问限制 | SSO（用户组）、密码、PIN（仅 HTTP） |
+| **高级设置** | Host 请求头、重定向重写、PROXY 协议、会话超时 | 不可用 |
+| **可见性** | 始终显示在控制台中 | 活动期间显示 |
+| **速率限制** | 无 | 每个对等节点最多 10 个 |
+| **来源标签** | 永久 | 临时 |
+
+## 活动跟踪
+
+所有对等节点暴露操作都会记录在活动日志中，并可在控制台的 **事件** > **审计** 下查看：
+
+| 事件 | 描述 |
+|-------|-------------|
+| **对等节点暴露服务** | 某个对等节点创建了 expose 会话。包含对等节点名称、域名以及是否启用了认证。 |
+| **对等节点取消暴露服务** | 某个对等节点停止了 expose 会话（Ctrl+C 或显式停止）。 |
+| **对等节点暴露已过期** | 某个 expose 会话因续期 TTL 过期而被移除。 |
+
+## 故障排除
+
+### “client is not running, run 'netbird up' first”
+
+NetBird 守护进程未连接。请使用以下命令启动：
+
+```shell
+netbird up
+```
+
+### “permission denied”
+
+要么账户设置中禁用了对等节点暴露，要么你的对等节点不在允许的组中。请让你的账户管理员：
+
+1. 在 **设置** > **客户端** 中启用 **对等节点暴露**。
+2. 将你对等节点所在的组添加到允许的对等节点组（或将组列表留空以允许所有对等节点）。
+
+### “peer has reached the maximum number of active expose sessions (10)”
+
+你在此对等节点上已有 10 个活动的 expose 会话。创建新会话前请先停止其中一个。不再续期的会话会在最后一次成功续期后 90 秒过期，并在下一次清理时移除，通常在再过 30 秒内。
+
+### “generate service name: invalid name prefix”
+
+`--with-name-prefix` 的值包含无效字符。前缀必须：
+
+- 仅限小写字母（`a-z`）、数字（`0-9`）和连字符（`-`）
+- 必须以字母或数字开头和结尾
+- 长度为 1 到 32 个字符
+
+### “unsupported protocol”
+
+`--protocol` 标志接受 `http`、`https`、`tcp`、`udp` 或 `tls`。任何其他值都会被拒绝。
+
+### 按 Ctrl+C 后服务 URL 返回连接错误
+
+这是停止请求成功且代理收到移除通知后的预期行为。服务的路由配置已被移除，但通配符 DNS 记录未更改，因此主机名仍可能解析到代理。仅 DNS 解析并不表示暴露的服务仍然可用。
+
+### 客户端崩溃后服务仍可访问
+
+如果续期停止且没有成功的停止请求，服务会一直保持配置状态，直到管理服务将其移除。这通常需要从最后一次成功续期起 90–120 秒。在此期间，如果后端仍可达，请求仍可能成功。管理中断或清理积压可能进一步延迟移除。
+
+## 示例
+
+### 快速演示服务器
+
+暴露本地开发服务器以进行快速演示：
+
+```shell
+# Start your dev server
+npm run dev  # Runs on port 3000
+
+# In another terminal, expose it
+netbird expose 3000 --with-name-prefix demo
+```
+
+### 受保护的预发布环境
+
+暴露带密码保护的预发布服务器：
+
+```shell
+netbird expose 8080 --with-password staging-review --with-name-prefix staging
+```
+
+### 仅限团队访问
+
+通过 SSO 暴露一个限制为工程团队访问的服务：
+
+```shell
+netbird expose 8080 --with-user-groups engineering --with-name-prefix internal-api
+```
+
+### Webhook 接收端
+
+临时暴露本地 Webhook 端点以进行测试：
+
+```shell
+netbird expose 9000 --with-name-prefix webhooks
+```
+
+### 数据库隧道
+
+通过 TCP 暴露本地 PostgreSQL 实例：
+
+```shell
+netbird expose --protocol tcp 5432
+```
+
+### 游戏服务器
+
+在特定外部端口上暴露本地 UDP 游戏服务器：
+
+```shell
+netbird expose --protocol udp --with-external-port 27015 27015
+```
+
+### TLS 透传
+
+暴露一个自行处理 TLS 终止的服务：
+
+```shell
+netbird expose --protocol tls --with-custom-domain tls.example.com 4443
+```
+
+## 相关页面
+
+- [反向代理](/manage/reverse-proxy) - 反向代理功能概览、控制台设置和概念
+- [认证](/manage/reverse-proxy/authentication) - SSO、密码、PIN 和请求头认证，以及访问限制
+- [自定义域名](/manage/reverse-proxy/custom-domains) - 配置你自己的域名
+- [访问日志](/manage/reverse-proxy/access-logs) - 监控流向你反向代理服务的流量
+- [CLI 参考](/get-started/cli#expose) - `netbird expose` 命令参考

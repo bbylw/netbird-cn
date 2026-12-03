@@ -1,0 +1,110 @@
+---
+title: "Windows 上的 NetBird 客户端"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "Windows 特有的 NetBird 客户端故障排查：调试日志级别、通过 PSExec 以前台模式运行、SSO 登录端口（TCP 53000）冲突、主机防火墙以及 Windows DNS 场景。"
+
+# Windows 上的 NetBird 客户端
+
+NetBird 客户端在 Windows 上的特有步骤。对于所有跨平台内容（客户端状态、调试包、GRPC 和 ICE 调试、登录失败以及访问资源），请从[排查客户端问题](/help/troubleshooting-client)开始。
+
+## 永久设置日志级别
+
+[临时日志级别](/help/troubleshooting-client#enabling-debug-logs-on-the-client)会在服务重启后重置。要使其永久生效，请运行一个提权的 PowerShell 或 `cmd.exe` 窗口：
+
+```powershell
+[Environment]::SetEnvironmentVariable("NB_LOG_LEVEL", "debug", "Machine")
+netbird service restart
+```
+
+## 以前台模式运行客户端
+
+在 Windows 上，客户端依赖 WireGuard 的 `wintun.dll`，并且只能以系统账户运行。要以前台模式运行它，请使用 [PSExec](https://learn.microsoft.com/en-us/sysinternals/downloads/psexec)。在提权的 PowerShell 窗口中：
+
+```shell
+netbird service stop
+.\PsExec64.exe -s cmd.exe /c "netbird up -F --log-level debug > c:\windows\temp\netbird.out.log 2>&1"
+```
+
+要传递环境变量，请将它们设置为计算机级变量，以便客户端在下一次 PSExec 运行时获取：
+
+```powershell
+[Environment]::SetEnvironmentVariable("PIONS_LOG_DEBUG", "all", "Machine")
+```
+
+## SSO 登录无法绑定 TCP 53000
+
+NetBird 的交互式 SSO 登录（`netbird up`，包括带 `--no-browser` 的情况）需要一个本地回环监听器来接收 OAuth 重定向。回调端口来自在身份提供者中注册的一小部分重定向 URL，默认是 `http://localhost:53000/`，通常还包括 `http://localhost:54000/`。
+
+因此该端口并不是一个单一的硬编码值，自托管部署可以通过 `NETBIRD_AUTH_PKCE_REDIRECT_URL_PORTS` 设置该列表。你不能让客户端指向任意端口，因为每个端口都必须是身份提供者已知的重定向 URI。所以解决办法是释放客户端需要的端口（通常是 53000），而不是重新配置客户端。
+
+当客户端无法绑定该端口时，登录会这样失败：
+
+```
+daemon up failed: sso login failed: ... listen tcp :53000: bind: <error>
+```
+
+末尾的 Winsock 错误告诉你遇到了下面两种情况中的哪一种。
+
+### 禁止绑定（WSAEACCES / 10013）
+
+绑定失败并提示*“尝试以访问权限禁止的方式访问套接字”*，即使从提权提示符中操作也是如此，而且实际上没有任何程序在监听 53000（`netstat` 显示它是空闲的）。该端口位于 Windows 保留的动态端口排除范围内，该范围由 Hyper-V 的 `winnat` 服务持有（WSL2 和 Docker Desktop 也会引入它）。这通常发生在 Windows 更新之后，或安装/启用 Hyper-V、WSL2 或 Docker 之后，这就是为什么运行了几个月的客户端会突然开始失败。
+
+检查 53000 是否落在某个排除范围内：
+
+```powershell
+netsh int ipv4 show excludedportrange protocol=tcp
+```
+
+如果是，请保留 53000，使动态端口池停止占用它，从而留给 NetBird 绑定。在提权的 `cmd.exe` 中：
+
+```shell
+net stop winnat
+netsh int ipv4 add excludedportrange protocol=tcp startport=53000 numberofports=1 store=persistent
+net start winnat
+```
+
+重启，然后重试 `netbird up`。
+
+### 地址已被占用（WSAEADDRINUSE / 10048）
+
+绑定失败并提示*“通常每个套接字地址只允许使用一次”*。此时确实有进程占用了 53000，通常是残留或卡死的 `netbird` 进程，或是上一次未完成的 SSO 尝试。
+
+找到占用端口的进程，然后通过 PID 识别它：
+
+```shell
+netstat -ano | findstr :53000
+tasklist /fi "pid eq <PID>"
+```
+
+关闭冲突的进程。如果是残留的 `netbird`，请重启服务并重试登录：
+
+```powershell
+Restart-Service netbird
+```
+
+### 两种情况都不符合时
+
+有时即使 `netstat` 显示端口空闲且它不在任何排除范围内，绑定仍被拒绝。这可能是因为杀毒软件或终端检测与响应（EDR）等终端安全软件、VPN 或包过滤驱动，或其它网络中间件保留或拦截了回环绑定，而没有在 `netstat` 或 `netsh` 中体现。如果上面的检查都显示 53000 空闲但绑定仍被拒绝，请怀疑第三方安全或网络软件：检查已安装的程序，并在策略允许的情况下短暂暂停它们后重试。
+
+<Note>
+如果完成这些检查后登录仍然失败，请捕获[调试包](/help/troubleshooting-client#debug-bundle)并通过[报告错误](/help/report-bug-issues)联系我们。
+</Note>
+
+## 主机防火墙
+
+Windows 防火墙或终端安全软件可能会在 NetBird 流量离开机器之前将其阻止。有关 Windows 防火墙的症状、修复方法和诊断命令，请参阅[端口与防火墙：主机防火墙](/about-netbird/ports-and-firewalls#host-based-firewalls)。如果对等节点一直处于中继状态，请参阅[Windows 上直连始终走中继](/about-netbird/ports-and-firewalls#direct-connections-stay-relayed-on-windows)。
+
+## Windows DNS 场景
+
+Windows 上的 DNS 有一些特定于平台的失败模式，值得单独检查：
+
+- **匹配域的名称无法解析，尽管 NRPT（名称解析策略表）规则已写入。** 一个残留的组策略 `DnsPolicyConfig` 容器可能会阻止 NetBird 的规则在离开域的机器上生效。请参阅 [DNS 故障排查：问题 9（残留的 GPO）](/manage/dns/troubleshooting#issue-9-windows-nrpt-rule-is-written-but-never-takes-effect-lingering-gpo)。
+- **Active Directory 登录、映射驱动器或 DFS 失败**，而通过 IP 访问文件共享正常。这通常是 DC 定位器（`SRV` 记录）问题。请参阅[将域控制器作为路由对等节点](/manage/dns/internal-dns-servers#domain-controllers-as-routing-peers)。
+- **NetBird 无法在域控制器上启动**，且对等节点显示为已断开。Windows DNS Server 服务可能会在 NetBird 之前占用 WireGuard 的 UDP 端口 51820，导致隧道始终无法建立。请参阅[域控制器上的 WireGuard 端口冲突](/manage/dns/internal-dns-servers#wire-guard-port-conflict-on-domain-controllers)。
+
+<Note>
+有关任何平台上完整的 DNS 诊断流程，请参阅 [DNS 故障排查](/manage/dns/troubleshooting)。
+</Note>

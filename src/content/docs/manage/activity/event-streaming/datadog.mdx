@@ -1,0 +1,44 @@
+---
+title: "将网络活动流式传输到 Datadog Cloud SIEM"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将网络活动流式传输到 Datadog Cloud SIEM
+
+Datadog 是一个面向云规模应用的监控和分析平台。Datadog Cloud SIEM 为云环境提供实时威胁检测和安全监控。通过使用 NetBird-Datadog 集成，你可以将[网络活动](/manage/activity/traffic-events-logging)流式传输到 Datadog Cloud SIEM，对你的私有网络进行实时监控和威胁检测。
+
+NetBird 使用 [Datadog 日志收集 HTTP API](https://docs.datadoghq.com/api/latest/logs/#send-logs) 与 Datadog 集成，并在活动事件发生后立即将其实时发送到 Datadog。事件会出现在 [Datadog 日志浏览器](https://docs.datadoghq.com/logs/explorer/)中，你可以立即在其中搜索、筛选和分析它们。
+
+<Note>
+    此功能在 NetBird 云版以及具有[企业许可证](/selfhosted/enterprise)的自托管部署中提供。
+</Note>
+
+## 前置条件
+
+在开始创建和配置 Datadog 事件流集成之前，请确保你具备以下条件：
+- 一个具有创建和管理 API 密钥权限的 Datadog 账户。如果你没有所需权限，
+请向 Datadog 管理员申请授予。
+
+## 创建 Datadog API 密钥
+- 导航到 [API 密钥](https://app.datadoghq.eu/organization-settings/api-keys)页面
+- 点击顶部的 `+ New Key`（新建密钥）
+- 为其起一个描述性名称，如 `NetBird Event Streaming`
+- 点击 `Create Key`（创建密钥）
+- 复制该密钥。在 NetBird 中配置集成时需要用到它。
+
+## 在 NetBird 中创建集成
+- 导航到 NetBird 控制台中的[集成 &raquo; 事件流](https://app.netbird.io/integrations?tab=event-streaming) 选项卡
+- 启用并配置 Datadog 集成
+  - 首先选择你的 Datadog 账户所在区域（详情参见 [Datadog 文档](https://docs.datadoghq.com/getting_started/site/)）
+  - 然后输入你在[步骤 1](#step-1-create-a-datdog-api-key)中创建的 API 密钥，并点击 `Connect`（连接）
+
+## 验证集成
+
+在 NetBird 中配置 Datadog 集成后，你可以通过检查 Datadog 日志浏览器中的传入事件来验证集成是否正常工作。如果集成成功，你应该会在日志浏览器中看到来自 netbird 服务的两个事件：
+- `integration test`（集成测试）
+- `integration created`（集成已创建）
+
+`integration test`（集成测试）事件用于验证所提供的凭据是否正确以及 NetBird 是否可以流式传输事件。
+`integration created`（集成已创建）事件在集成成功创建时发送。
+
+集成现已设置完成，可以将网络活动事件流式传输到 Datadog。

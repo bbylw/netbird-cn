@@ -1,0 +1,301 @@
+---
+title: "内部 DNS 服务器"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '配置 NetBird 与 Active Directory、BIND 和 Unbound 等内部 DNS 服务器协同工作。包括域控制器上 WireGuard 端口冲突的故障排查。'
+
+# 内部 DNS 服务器
+
+当您的网络拥有本地 DNS 基础设施 —— Active Directory、BIND、Unbound 或其他内部 DNS 服务器时，您可能需要配置 NetBird 使用它们。本页介绍何时需要配置域名服务器，何时不需要。
+
+<Note>
+如果您没有运行内部 DNS 服务器，只是想为私有资源设置友好名称，NetBird 可以自行托管这些记录。请参阅[自定义区域](/manage/dns/custom-zones)和[已路由网络的 DNS 别名](/manage/dns/dns-aliases-for-routed-networks)指南。
+</Note>
+
+## 何时不需要域名服务器
+
+如果您只需要通过域名访问少量内部资源，则无需配置域名服务器。创建一个使用内部域名的[网络资源](/manage/networks)（例如 `fileserver.corp.local`），以及一条允许您的对等节点访问它的[访问控制策略](/manage/access-control/manage-network-access)。路由对等节点会解析 DNS 并将流量路由到该资源。只要路由对等节点自身能够解析该域名，这就可行。
+
+域名资源匹配的是您输入的**确切名称**：`fileserver.corp.local` 只覆盖这一台主机，**不**覆盖 `corp.local` 下的其他名称。要访问某个域名下的许多主机名 —— 多台服务器，或者无法提前列出的名称 —— 请使用**通配符**资源，例如 `*.corp.local`，它匹配所有子域。通配符会将所有这些名称经由路由对等节点路由，因此当只需要少数几台主机时，最好将它们列为具体资源。
+
+## 域名资源与路由对等节点 DNS
+
+当您使用域名定义[网络资源](/manage/networks)（例如 `crm.corp.local`）时，**路由对等节点**会使用其自身的本地 DNS 配置来解析该域名。启用**[路由对等节点 DNS 解析](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution)**（默认启用）后，客户端会将针对该域名的 DNS 查询发送给路由对等节点，由后者查询域名并返回结果 —— 因此客户端无需自己的域名服务器即可解析该名称。
+
+这意味着路由对等节点必须能够解析该域名。如果不能 —— 例如某台未配置为使用 Active Directory DNS 的 Linux 路由对等节点 —— 域名资源查找就会失败。
+
+<Note>
+这涵盖资源自身域名的常规名称到 IP 查询（**A/AAAA** 记录）。以下两种情况仍需要在客户端配置域名服务器：
+
+- **路由对等节点 DNS 解析已禁用。** 该选项默认开启，但可以按账户关闭。关闭后，客户端会自行解析名称，而不是询问路由对等节点 —— 因此需要使用域名服务器（或其网络适配器的 DNS）将客户端指向您的内部 DNS。
+- **Active Directory。** 加入域的客户端始终需要域名服务器（`corp.example.com` → DC），无论此设置如何配置 —— 请参阅[Active Directory 与 Windows 文件共享](/use-cases/remote-access/active-directory)。
+</Note>
+
+要解决此问题，请将**路由对等节点的组**添加到内部域名服务器的分发组中 —— 同时添加任何直接解析这些名称的客户端组（Active Directory 客户端始终如此）：
+
+1. 前往**网络** → **DNS** → **域名服务器**
+2. 编辑您的内部 DNS 域名服务器（如果不存在则创建）
+3. 在**域名**下，确保列出了您的内部域名（例如 `corp.local`）
+4. 将**路由对等节点的组** —— 以及任何直接解析这些名称的客户端组 —— 添加到**分发组**
+5. 保存
+
+这样可以确保路由对等节点接收到域名服务器配置，并能够代表客户端解析内部域名。
+
+<Note>
+这适用于任何基于域名的资源，不仅限于 Active Directory。而且路由对等节点不必从 NetBird 获取域名服务器 —— 如果它已经通过自身的 DNS 解析该域名（加入域的文件服务器通常如此），则无需分发。只有当对等节点无法自行解析域名时，才将域名服务器添加到该对等节点的组。
+</Note>
+
+## 为内部域名配置域名服务器
+
+要通过 NetBird 解析内部域名，请创建一个指向内部 DNS 服务器的**匹配域名**域名服务器：
+
+1. 前往**网络** → **DNS** → **域名服务器** → **添加域名服务器**
+2. 选择**自定义 DNS**
+
+<img src="/docs-static/img/manage/dns/netbird-nameserver-add-button.png" alt="添加域名服务器" className="imagewrapper"/>
+
+3. 添加内部 DNS 服务器的 IP 地址（例如 `192.168.0.32`）
+4. 选择**分发组** —— 即应使用此域名服务器的对等节点组
+
+<img src="/docs-static/img/manage/dns/netbird-nameserver-custom.png" alt="自定义 DNS 提供者" className="imagewrapper"/>
+
+5. 在**域名**下，添加**匹配域名**并输入您的内部域名（例如 `corp.local`、`company.internal`）
+
+<img src="/docs-static/img/manage/dns/netbird-nameserver-add-domain.png" alt="添加匹配域名" className="imagewrapper"/>
+
+6. 保存域名服务器
+
+分发组中的对等节点将针对指定域名使用您的内部 DNS 服务器，而其他所有域名继续正常解析。
+
+<Note>
+配置 2-3 个域名服务器 IP 以实现冗余。如果第一个失败，对等节点会自动尝试下一个。
+</Note>
+
+### 路由对等节点背后的私有 DNS
+
+如果您的内部 DNS 服务器位于私有网络中（对等节点无法直接访问），则除了上述域名服务器配置外，还需要设置路由。当您的 DNS 服务器位于只有路由对等节点才能访问的办公局域网或云 VPC 中时，这种情况很常见。
+
+**创建网络资源**，使对等节点能够通过路由对等节点访问 DNS 服务器：
+
+1. 前往**网络** → **网络路由** → **网络** → **添加网络**
+2. 添加一条包含 DNS 服务器 IP 的资源（例如 `192.168.0.32/32`）
+3. 将该资源分配给一个组（例如 "Internal DNS"）
+4. 添加能够访问该私有网络的路由对等节点
+
+详情请参阅[网络](/manage/networks)。
+
+**创建访问控制策略**，允许来自您的对等节点发往 DNS 服务器的 DNS 流量：
+
+1. **来源**：您的用户组（例如 "Remote Developers"）
+2. **目标**：DNS 资源组（例如 "Internal DNS"）
+3. **协议**：UDP，**端口**：53
+
+详情请参阅[管理网络访问](/manage/access-control/manage-network-access)。
+
+### 主域名服务器与匹配域名服务器
+
+- **匹配域名**：处理针对特定域名的查询（例如 `corp.local`）。添加域名会自动匹配其所有子域。
+- **主域名服务器**：处理所有未被其他域名服务器匹配的查询。要创建主域名服务器，请将"匹配域名"部分留空。
+
+<Note>
+每个对等节点应恰好有**一个**主域名服务器。如果不配置主域名服务器，对等节点对于未匹配的查询会使用其原有的 DNS 设置。
+</Note>
+
+主域名服务器的作用不仅仅是兜底未匹配的查询。在 macOS 上，仅配置匹配域名会通过系统 API 注册一个*作用域限定*的解析器，而 `/etc/resolv.conf` 中的域名服务器保持原样。使用系统解析器的应用程序会遵循该作用域条目，但直接读取 `resolv.conf` 的工具（`dig`、`host` 以及某些语言运行时）仍会查询您的局域网或公共域名服务器，并对内部名称得到 `NXDOMAIN`。添加一个主组会将 NetBird 的解析器放入 `resolv.conf`，使两类工具查询同一台服务器。如果您的用户报告浏览器能解析内部名称但 `dig` 不能，请参阅[dig 和 host 失败，但浏览器和 curl 可用](/manage/dns/troubleshooting#issue-5-dig-and-host-fail-but-browsers-and-curl-work-mac-os)。
+
+<Note>
+从客户端 **v0.78.0** 开始，在 Windows 上，主域名服务器会使 NetBird 在对等节点连接期间成为**独占**解析器。较早的客户端只在隧道适配器上设置解析器，Windows 仍可同时查询其他适配器的解析器。Windows 原本会并行查询每个网络适配器的解析器并保留最先到达的应答，这既会将查询泄露到本地网络，也会让另一台解析器替 NetBird 具有权威性的名称作答。客户端会通过覆盖所有命名空间的名称解析策略表规则来防止这种情况。
+
+代价是，只有本地网络解析器知道的名称 —— 家庭路由器自己的区域，或无法通过 NetBird 访问的内部域名 —— 在连接期间会停止解析。将这些区域声明为匹配域名域名服务器：更具体的规则优先于兜底规则，因此已声明的区域会继续解析。`.local` 不受影响，因此多播 DNS 名称仍然可用。当另一个适配器被优先选中时，短名称也可能停止扩展 —— 请参阅[搜索域](#search-domains)下的说明。
+
+在对等节点上设置 `NB_USE_LEGACY_DNS_RESOLUTION=true` 可恢复 v0.78.0 之前的行为 —— 请参阅[客户端环境变量](/client/environment-variables)。
+</Note>
+
+### 搜索域
+
+切换**将匹配域名标记为搜索域**以启用域名后缀搜索。启用后，输入 `server` 会扩展为 `server.company.internal`。仅适用于匹配域名域名服务器。
+
+<Note>
+**不要通过清空域名的方式将匹配域名组转换为主组。** 移除匹配域名也会移除搜索域，因此像 `server` 这样的短名称会停止扩展。加入域的 Windows 机器因为 Active Directory 提供了自己的后缀而掩盖了这一退化，因此表现为"某些用户的短名称失效了"。要添加主域名服务器，请创建一个使用相同服务器的**第二个**域名服务器组，并保留现有的匹配域名组。
+</Note>
+
+<Note>
+**在 Windows 上，从客户端 v0.78.0 开始**，让 NetBird 成为独占解析器也会提前终止后缀搜索。短名称由 DNS 客户端使用**首选**网络接口（接口跃点数最低的那个）的后缀列表进行扩展，当在该接口找不到名称时，Windows 不再转而使用其他接口的后缀。因此，当首选的适配器不是 NetBird 的适配器时，短名称会失败，而其完全限定形式仍可解析。较早的客户端会继续搜索其他适配器的后缀，因此同样的短名称可以解析。
+
+NetBird 的接口通常是首选接口，但跃点数相同就足以失去首选地位。发生这种情况时，将本地网络的区域声明为匹配域名并启用搜索域，会把两个后缀放在同一个列表中，短名称对任一区域都能再次解析。否则请使用完全限定名称，或设置 `NB_USE_LEGACY_DNS_RESOLUTION=true` 恢复共享解析。
+</Note>
+
+### 分离视界 DNS
+
+使用两个域名服务器的常见配置：
+
+**主域名服务器（互联网）**：选择预定义的提供者，例如 Cloudflare（1.1.1.1、1.0.0.1）。分配给"所有对等节点"。匹配域名留空。
+
+**匹配域名（内部）**：选择自定义 DNS，填入内部 DNS 服务器的 IP（例如 10.0.0.1、10.0.0.2）。分配给"所有对等节点"。添加匹配域名 `company.internal`。启用搜索域。
+
+结果：
+- `google.com` → Cloudflare
+- `app.company.internal` → 内部 DNS（10.0.0.1）
+- `server` → 扩展为 `server.company.internal` → 内部 DNS
+
+### 将所有查询路由到内部 DNS
+
+如果您正在从一台为所有内容推送内部 DNS 服务器的 VPN 迁移（常见的 OpenVPN 配置），等效配置与分离视界示例中的两个组相同，只是两者都指向您的**内部服务器**：
+
+<Note>
+此配置要求内部 DNS 服务器也能解析公共域名，通过递归或向上游转发实现。Active Directory DNS 服务器默认会这样做。如果您的服务器对内部区域是纯权威的，将其设为主域名服务器会切断公共解析；请改用上面的分离视界配置。
+</Note>
+
+**主域名服务器（内部）**：自定义 DNS，填入内部 DNS 服务器的 IP（例如 10.0.0.1、10.0.0.2）。分配给目标组。匹配域名留空。
+
+**匹配域名（内部）**：相同的服务器。添加匹配域名 `company.internal`。启用搜索域。
+
+<img src="/docs-static/img/manage/dns/nameservers-route-all-internal.png" alt="两个域名服务器组指向相同的内部 DNS 服务器：一个没有匹配域名的主组，一个包含匹配域名 company.internal 并启用了搜索域" className="imagewrapper-big"/>
+
+结果：
+- 所有查询，无论公共还是内部，都发送到您的内部 DNS
+- `server` 仍会扩展为 `server.company.internal`
+- 直接读取 `/etc/resolv.conf` 的工具和使用系统解析器的工具查询同一台服务器
+
+当两个组包含相同的服务器时，看起来有些冗余，但它们职责不同：主域名服务器接收所有查询，而匹配域名组提供搜索域扩展。VPN"推送 DNS 服务器"对应的是**主**组，而不是匹配域名组。
+
+### DNS 故障转移与重叠域名
+
+在单个域名服务器条目中配置多个域名服务器 IP 即可实现自动故障转移。客户端会按顺序尝试服务器。
+
+如果多个域名服务器都匹配某个查询，则**最具体的匹配胜出**：
+
+```
+Query: app.us-east.company.internal
+
+Nameservers:
+1. company.internal → DNS1
+2. us-east.company.internal → DNS2
+
+Result: Uses DNS2 (more specific)
+```
+
+---
+
+## 管理域名服务器
+
+### 编辑
+
+1. 导航到**网络** → **DNS** → **域名服务器**
+2. 点击要编辑的域名服务器
+3. 修改设置并点击**保存**
+
+<Note>
+更改会在 10-30 秒内传播到对等节点。无需重启对等节点。
+</Note>
+
+### 临时禁用
+
+编辑域名服务器并将**启用域名服务器**切换为关闭。对等节点会停止使用它，但配置会被保留。
+
+### 删除
+
+<Note>
+删除主域名服务器之前，请先创建新的主域名服务器，否则对等节点会恢复为其原有的 DNS 设置。
+</Note>
+
+1. 点击该域名服务器
+2. 点击**删除**并确认
+
+---
+
+## Active Directory 与域控制器
+
+Active Directory (AD) 环境有特定的 DNS 要求，因为域控制器 (DC) 运行自己的 DNS 服务，并依赖 DNS 实现域加入、身份验证和服务发现等核心 AD 功能。
+
+<Note>
+要端到端设置对 AD 文件共享、DFS 和域登录的远程访问吗？请参阅[Active Directory 与 Windows 文件共享](/use-cases/remote-access/active-directory)指南 —— 它将路由、DNS 和 Kerberos 整合为一套配置。以下各节是其背后的 DNS 参考。
+</Note>
+
+### 通过路由对等节点访问域控制器
+
+启用[路由对等节点 DNS 解析](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution)（默认启用）后，对于普通文件共享，一个域名资源就足够了 —— 路由对等节点会完成其名称到 IP（`A`/`AAAA`）的解析。**Active Directory 需要更多：**
+
+- **它需要什么** —— 加入域的客户端需要**域名服务器**（`corp.example.com` → DC）来获取登录和 DFS 所依赖的 `SRV` / DC 定位记录。只有当 DC 本身能够通过对等节点访问时，这一切才有效。
+- **为什么域名资源不够** —— 路由对等节点只提供 `A`/`AAAA`，不提供 `SRV` / DC 定位记录。而且一旦它成为客户端针对该域名的解析器，客户端就不会再向其他任何地方查询 —— 它不会单独向 DC 查询所缺的记录。因此，单纯的域名资源会悄悄漏掉 AD 登录和 DFS 恰好需要的那些记录。
+
+Windows 和 Linux 客户端都是如此。
+
+### 将域控制器用作路由对等节点
+
+我们不建议将域控制器用作路由对等节点。如果必须这样做，您需要为 DC 所在的组**禁用 DNS 管理**。如果 NetBird 在域控制器上管理 DNS，可能会干扰 DC 所依赖的 AD DNS 服务。
+
+配置方法：
+
+1. 为您的域控制器创建一个专用组（例如 "Domain Controllers"）
+2. 前往**网络** → **DNS** → **DNS 设置**
+3. 将域控制器组添加到**为这些组禁用 DNS 管理**
+4. 保存更改
+
+这样既可以让 DC 继续充当路由对等节点，又能防止 NetBird 修改 DC 的 DNS 配置。DC 继续使用其自身的 DNS 提供 Active Directory 服务。
+
+有关 DNS 管理模式的更多详情，请参阅[DNS 设置](/manage/dns/dns-settings)。
+
+### 域控制器上的 WireGuard 端口冲突
+
+当 NetBird 安装在 Windows 域控制器上时，Windows DNS Server 服务可能已经在使用 UDP 端口 51820 —— WireGuard 的默认端口。这会导致 NetBird 启动失败。
+
+**症状：**
+- NetBird 启动失败并报错：`Error: daemon up failed: call service up method: rpc error: code = DeadlineExceeded desc = context deadline exceeded`
+- 该对等节点在 NetBird 管理门户中显示为**已断开连接**
+- WireGuard 隧道无法建立连接
+
+**原因：**
+
+Windows DNS Server 服务使用一个动态套接字池，可能在 WireGuard 占用 UDP 端口 51820 之前先绑定该端口。由于两个服务都需要独占使用该端口，WireGuard 启动失败。
+
+**诊断：**
+
+1. 在域控制器上打开提升权限的命令提示符或 PowerShell，查看哪个进程在使用端口 51820：
+
+```cmd
+netstat -ano | findstr 51820
+```
+
+2. 根据输出中的 PID 确定占用该端口的进程：
+
+```cmd
+tasklist /FI "PID eq <PID>"
+```
+
+如果进程是 `dns.exe` 或 `svchost.exe`（承载 DNS Server 服务），即可确认端口冲突。
+
+3. 可选：捕获 NetBird 调试包以供进一步排查：
+
+```cmd
+netbird debug for 1m -U
+```
+
+**修复：**
+
+从 DNS Server 的套接字池中排除端口 51820，使其无法占用该端口：
+
+```cmd
+dnscmd /config /SocketPoolExcludedPortRanges 51820-51820
+```
+
+然后重启 DNS Server 服务：
+
+```cmd
+net stop dns && net start dns
+```
+
+再重启 NetBird 服务：
+
+```cmd
+netbird service restart
+```
+
+<Warning>
+重启 DNS Server 服务会暂时中断所有使用该域控制器的客户端的 DNS 解析。请在维护窗口内执行此更改，或确保其他 DC 能够处理 DNS 查询。
+</Warning>
+
+<Note>
+此端口排除在重启后依然有效。如果之后更改了 NetBird 配置中的 WireGuard 监听端口，请相应更新排除范围。
+</Note>

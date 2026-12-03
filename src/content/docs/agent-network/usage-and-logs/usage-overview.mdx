@@ -1,0 +1,41 @@
+---
+title: "用量概览"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '随时间聚合的智能体网络令牌与成本用量，可按日期、用户、组、提供者和模型筛选。'
+
+# 用量概览
+
+用量标签页以按天图表（带令牌／成本切换开关）和明细表格的形式显示账户随时间变化的消耗情况。
+
+<p>
+    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-usage-overview.png" alt="智能体网络用量概览图表与表格" className="imagewrapper-big" />
+</p>
+
+## 筛选条件
+
+可按以下条件筛选视图：
+
+- **日期**：默认为最近 14 天。
+- **用户**
+- **组**
+- **提供者**
+- **模型**
+
+筛选条件同时作用于图表和表格。
+
+## 谁可以看到什么
+
+`Owner`、`Admin`、`Auditor`、`Agent Network Admin` 和 `Usage Viewer` 可以看到整个账户的用量。其他所有用户只能看到自己的用量。参见[用户角色](/manage/team/user-roles#agent-network-permissions)。
+
+## 令牌与成本
+
+在输入／输出令牌总量和估算的美元支出之间切换。成本由每个[提供者](/agent-network/providers)上配置的按模型定价推导得出。
+
+在图表或明细表格中悬停某一天，还会显示当天的提示词缓存令牌桶（缓存读取和写入）以及缓存在该天成本中所占的份额。
+
+## 始终收集
+
+用量在每个请求上独立记录，与访问日志收集无关，因此即使禁用日志，该视图也保持完整。

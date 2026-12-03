@@ -1,0 +1,478 @@
+---
+title: "NetBird 企业商业许可证入门"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '使用 getting-started-enterprise.sh 和 migrate-to-enterprise.sh 脚本，借助内置的嵌入式身份提供者部署或迁移自托管 NetBird 企业商业架构——无需外部 OIDC 提供者。'
+
+# NetBird 企业商业许可证入门
+
+有两个脚本用于部署企业版自托管 NetBird：
+
+- **全新安装**，使用 `getting-started-enterprise.sh`。
+- **迁移**现有的社区版组合式服务器部署，使用 `migrate-to-enterprise.sh`。
+
+这些脚本会生成 Compose 文件、配置、密钥和 Postgres 设置——以及可选的流量服务——因此无需手动编写 YAML。
+
+两者都运行**嵌入式身份提供者**，因此无需外部 OIDC 提供者。在全新安装时，你首次登录时从 Dashboard 创建所有者账户；之后可以连接外部提供者。
+
+NetBird 会随你的[企业商业许可证](https://netbird.io/pricing#on-prem)一并提供 `getting-started-enterprise.sh` 和许可证密钥。如果你希望升级社区版，可以使用下面的 `migrate-to-enterprise.sh`。
+
+## 1. 全新安装
+
+`getting-started-enterprise.sh` 会部署一个使用嵌入式 IdP 的单节点自托管 NetBird 架构。管理服务、信令服务、中继服务和 STUN 与 Traefik、Dashboard 和 Postgres 一起运行在单个 `netbird-server` 容器中。
+
+### 1.1 先决条件
+
+- 一台安装了 [Docker 和 Docker Compose](https://docs.docker.com/engine/install/) 的 Linux 主机。
+- 至少 5 GB 可用磁盘空间（企业镜像和 Postgres 合计约 2.2 GB，加上容器和卷的开销）。
+- 主机上提供 `bash`、`curl`、`jq` 和 `openssl`。
+- 一个真实的、可 DNS 解析的 FQDN，其 A 记录指向该主机。不支持裸 IP 地址。
+- 开放的入站端口：`80/tcp`（HTTP→HTTPS 重定向）、`443/tcp`（Dashboard、API、gRPC、中继和 Let's Encrypt 验证）以及 `3478/udp`（STUN）。
+- 如果主机的出站流量受主机名白名单限制，请添加[附录：出站连接](#appendix-outbound-connections)中的主机。
+- 一个已授权你希望启用的产品的企业许可证密钥。
+
+### 1.2 运行脚本
+
+创建一个空目录并在其中运行脚本：
+
+```bash
+mkdir -p netbird-enterprise
+cd netbird-enterprise
+curl -fsSL https://pkgs.netbird.io/getting-started-enterprise.sh | bash
+```
+
+脚本会提示输入：
+
+- 是否启用流量功能——这是流量事件日志记录和流式传输所必需的。
+- 是否启用 [NetBird Proxy](/manage/reverse-proxy)，以及可选地启用 [CrowdSec](/selfhosted/maintenance/crowdsec)。如果启用 CrowdSec，它会接着询问是否使用 [CrowdSec AppSec](/selfhosted/maintenance/crowdsec-dashboard) 保护 Dashboard。默认值为否。
+- NetBird 的公开域名。
+- 单个许可证密钥（用于所有启用的产品和功能）。
+
+然后它会生成部署文件、拉取所需镜像、启动 Postgres、等待其就绪，再启动其余服务。
+
+<Note>
+启用流量功能会向架构中添加 NATS、流量接收器和流量丰富器。流量功能是流量事件日志记录和流式传输所必需的。
+</Note>
+
+<Note>
+NetBird Proxy 需要一条指向该主机的服务域名通配符 DNS 记录（例如 `*.netbird.example.com`）。
+</Note>
+
+<Note>
+CrowdSec AppSec 仅检查 Dashboard、`/api` 和 `/oauth2`。通过代理暴露的服务保留其按服务的 IP 信誉设置。中继和 gRPC 不受 CrowdSec 覆盖。没有观察模式。如果 CrowdSec 不可达，这三个路径会被阻止，并且大约一分钟内来自你公共 IP 的两次不同规则匹配会封禁该 IP 4 小时。恢复需通过 SSH。请参阅[从 Dashboard 锁定中恢复](/selfhosted/maintenance/crowdsec-dashboard#recovering-from-a-dashboard-lockout)。
+</Note>
+
+### 1.3 生成的文件
+
+脚本将生成的文件写入当前目录：
+
+| 文件 | 用途 | 权限 |
+| --- | --- | --- |
+| `.env` | 运行时配置、许可证密钥和生成的密钥。`NETBIRD_CROWDSEC_APPSEC_ENABLED` 记录 AppSec 的选择。启用 AppSec 时，此文件还包含 `CROWDSEC_DASHBOARD_BOUNCER_KEY` | `600` |
+| `crowdsec/acquis.d/appsec.yaml` | 端口 `7422` 上的 AppSec 监听器，仅在启用 AppSec 时写入 | — |
+| `docker-compose.yml` | NetBird 服务器和可选流量服务的 Compose 架构 | `644` |
+| `config.yaml` | NetBird 服务器配置（YAML） | `600` |
+| `traefik/` | Traefik 动态配置，包括代理的 `proxy.yaml` | `755` |
+
+脚本会保留现有的 `crowdsec/acquis.d/appsec.yaml`。新文件继承 shell 的 `umask`；脚本不会更改其权限。
+
+反向代理和自动 HTTPS 通过 `docker-compose.yml` 中的 Traefik 标签和命令标志配置。
+
+如果目录中已存在生成的文件，脚本会中止。这可以避免意外覆盖密钥或替换现有部署。
+
+### 1.4 首次登录
+
+在浏览器中打开 `https://<your-domain>`。Dashboard 检测到需要设置，并引导完成首次登录流程以创建所有者账户。无需外部 OIDC 提供者，也不会在任何地方打印或存储静态凭据。
+
+### 1.5 验证安装
+
+架构启动后：
+
+- 运行 `docker compose ps` 并确认预期的服务正在运行。
+- 检查 `docker compose logs -f netbird-server traefik`。
+- 打开 Dashboard 并完成所有者设置。
+- 添加一个测试对等节点并确认其连接。
+
+### 1.6 架构组件
+
+组合式架构：
+
+| 服务 | 镜像 | 说明 |
+| --- | --- | --- |
+| `traefik` | `traefik:v3.7.18` | TLS 终止、反向代理、HTTP→HTTPS 重定向 |
+| `dashboard` | `ghcr.io/netbirdio/dashboard-cloud:latest` | UI |
+| `postgres` | `postgres:17` | 管理、嵌入式 IdP、流量事件的数据存储 |
+| `netbird-server` | `ghcr.io/netbirdio/netbird-server-cloud:latest` | 管理服务 + 信令服务 + 中继服务 + UDP/3478 上的嵌入式 STUN |
+
+启用流量功能会添加：
+
+| 服务 | 镜像 | 说明 |
+| --- | --- | --- |
+| `nats` | `nats:2` | 用于流量事件的 JetStream |
+| `receiver` | `ghcr.io/netbirdio/flow-receiver-cloud:latest` | 流量接入 |
+| `enricher` | `ghcr.io/netbirdio/flow-enricher-cloud:latest` | 流量丰富 |
+
+启用 NetBird Proxy 会添加：
+
+| 服务 | 镜像 | 说明 |
+| --- | --- | --- |
+| `proxy` | `ghcr.io/netbirdio/reverse-proxy:latest` | NetBird Proxy |
+| `crowdsec` | `crowdsecurity/crowdsec:v1.8.1` | IP 信誉封禁（启用时） |
+
+启用 AppSec 时，CrowdSec 会添加虚拟补丁和通用规则集合，注册一个单独的 Dashboard bouncer，并等待端口 `7422` 接受连接。它保留 CrowdSec 命名卷，仅绑定挂载 `./crowdsec/acquis.d`。
+
+### 1.7 在现有安装上启用功能
+
+在安装目录中带标志运行脚本：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/getting-started-enterprise.sh | bash -s -- --enable-traffic-events
+curl -fsSL https://pkgs.netbird.io/getting-started-enterprise.sh | bash -s -- --enable-proxy
+```
+
+脚本会显示对 `docker-compose.yml` 的更改，并在应用前询问。如果某一步失败，它会恢复之前的文件。执行 `--enable-traffic-events` 后，在 Dashboard 设置中打开流量事件。
+
+当代理尚未启用时，`--enable-proxy` 会询问 CrowdSec。如果启用 CrowdSec，它还会询问 AppSec。后续运行会保留存储在 `.env` 中的 CrowdSec 和 AppSec 选择。
+
+如果代理已在运行，脚本不会添加 CrowdSec 或 AppSec。仅当架构中已有 `crowdsec` 服务且 NetBird Proxy 配置为使用它时，才按照[使用 CrowdSec AppSec 保护 Dashboard](/selfhosted/maintenance/crowdsec-dashboard)操作。目前没有记录在案的、为代理已在运行的企业安装原地添加 CrowdSec 的路径。在符合条件的企业架构上，将 AppSec 中间件链接到 Dashboard 以及 `/api` 和 `/oauth2` 上的 `nb-security@docker` 之前。gRPC 和中继路由仅保留在 `nb-security@docker` 上。
+
+## 2. 连接身份提供者
+
+我们建议尽可能使用 SCIM 配置。在以下设置指南中，你可以**跳过 JWT 组设置**，改用我们的组同步集成。
+
+### Entra ID
+
+1. [启用 Entra SSO](/selfhosted/identity-providers/managed/microsoft-entra-id)
+2. [通过 SCIM 同步用户和组](/manage/team/idp-sync/embedded/microsoft-entra-id-scim-sync)（推荐）
+3. [通过 API 同步用户和组](/manage/team/idp-sync/embedded/microsoft-entra-id-sync)
+
+### Google Workspace
+
+1. [启用 Google SSO](/selfhosted/identity-providers/managed/google-workspace)
+2. [同步用户和组](/manage/team/idp-sync/embedded/google-workspace-sync)
+
+### JumpCloud
+
+1. [启用 JumpCloud SSO](/selfhosted/identity-providers/managed/jumpcloud)
+2. [同步用户和组](/manage/team/idp-sync/embedded/jumpcloud-sync)
+
+### Keycloak
+
+1. [启用 Keycloak SSO](/selfhosted/identity-providers/keycloak)
+2. [同步用户和组](/manage/team/idp-sync/embedded/keycloak-sync)
+
+### Duo
+
+- [启用 Duo SSO](/selfhosted/identity-providers/managed/duo)
+
+### Okta
+
+- [启用 Okta SSO](/selfhosted/identity-providers/managed/okta)
+
+### Auth0
+
+- [启用 Auth0 SSO](/selfhosted/identity-providers/managed/auth0)
+
+## 3. 迁移现有的社区版组合式部署
+
+使用 `migrate-to-enterprise.sh` 将现有的社区版组合式服务器部署转换为企业镜像。该脚本还会将 SQLite 数据迁移到 Postgres 并启用流量功能，因此对于受支持的迁移路径，无需手动编辑 Compose 或 `config.yaml`。
+
+如果你的社区版部署在 `netbird-server` 服务上设置了 `NB_AUTH_SECRET` 或 `NB_STORE_ENCRYPTION_KEY`，请保留它们：从 v0.83.0 起，脚本在启用流量功能时从该服务读取这两项，且迁移后该服务会保留它们。请参阅[将密钥排除在配置文件之外](/selfhosted/maintenance/configuration-files#keeping-secrets-out-of-the-config-file)。
+
+对于使用 `getting-started-enterprise.sh` 创建的安装，请改用[1.7 在现有安装上启用功能](#1-7-enable-features-on-an-existing-installation)。
+
+该脚本针对的是现有的组合式服务器部署，即具有 `docker-compose.yml`、绑定挂载的 `config.yaml` 和持久化的 `/var/lib/netbird` 数据卷。
+
+### 3.1 先决条件
+
+- 现有的社区版组合式服务器部署运行正常，Dashboard 可加载，且管理员可以登录。
+- 该部署使用 Docker Compose。
+- 主机上提供 `bash`、`openssl`、Docker 和 Docker Compose。
+- 至少 5 GB 可用磁盘空间——拉取企业镜像（约 2.2 GB）时社区镜像仍然存在（额外约 1.5 GB），外加 SQLite 备份和 Postgres 数据。
+- 使用 [Mike Farah 的实现](https://github.com/mikefarah/yq)安装 `yq`；不支持 Python 包装器。
+- 一个已授权你希望启用的产品的企业许可证密钥。
+- 有权访问包含 `docker-compose.yml` 的部署目录。
+
+### 3.2 迁移脚本可以做什么
+
+脚本会询问要应用哪些步骤：
+
+| 步骤 | 作用 |
+| --- | --- |
+| 镜像替换 | 将社区版服务器和 Dashboard 镜像替换为的企业镜像，并添加企业许可证密钥。 |
+| Postgres 迁移 | 添加 Postgres，生成 `config.yaml.enterprise`，备份 SQLite 数据卷，并运行 `migrate-store --verify`。 |
+| 流量功能 | 添加 NATS、流量接收器和流量丰富器。需要 Postgres 和流量功能许可证。 |
+
+对于 SQLite 部署，Postgres 迁移由脚本通过内置的 `migrate-store` 命令处理。它将旧的 SQLite 存储（`store.db`、`integrations.db`、`events.db`，以及存在时的 `idp.db`）复制到 Postgres，并在复制后校验行数。
+
+### 3.3 运行迁移脚本
+
+从包含现有 `docker-compose.yml` 的目录运行脚本：
+
+```bash
+cd /path/to/existing/netbird/deployment
+curl -fsSL https://pkgs.netbird.io/migrate-to-enterprise.sh | bash
+```
+
+脚本会检测组合式服务器的服务名、Dashboard 服务名、`config.yaml` 的主机路径、挂载在 `/var/lib/netbird` 的数据卷以及 Compose 网络。然后它会提示输入许可证密钥、是否迁移到 Postgres，以及是否启用流量功能。
+
+### 3.4 迁移脚本创建的文件
+
+脚本不会直接修改现有的 `docker-compose.yml` 或原始的 `config.yaml`。它会在它们旁边写入迁移产物：
+
+| 文件或目录 | 用途 |
+| --- | --- |
+| `docker-compose.override.yml` | 包含企业镜像以及可选 Postgres 或流量服务的 Compose 覆盖文件。 |
+| `config.yaml.enterprise` | 当运行迁移到 Postgres 或启用流量功能时生成：`config.yaml` 的副本，包含这些更改，企业服务器此后将基于此文件运行。 |
+| `.env` 新增内容 | 覆盖文件使用的许可证密钥和生成的密钥。 |
+| `backups/sqlite-pre-enterprise-*` | Postgres 迁移之前创建的 SQLite 数据备份。 |
+
+Docker Compose 会自动将 `docker-compose.override.yml` 与现有的 `docker-compose.yml` 合并。
+
+### 3.5 迁移后验证
+
+脚本完成后：
+
+- 运行 `docker compose ps` 并确认预期的服务正在运行。
+- 检查 `docker compose logs -f netbird-server`。
+- 打开现有的 NetBird Dashboard URL 并使用现有管理员用户登录。
+- 确认用户、对等节点、策略、路由、安装密钥和账户设置都存在。
+- 如果选择了 Postgres 迁移，确认历史活动和嵌入式 IdP 数据都存在。
+- 如果启用了流量功能，确认对等节点产生流量后 Dashboard 中出现流量数据。
+
+### 3.6 返回社区版
+
+要切换回社区版，请参阅[返回社区版](/selfhosted/enterprise/return-to-community)。你可以保留迁移后创建的数据。如果你迁移到了 Postgres，也可以改为恢复迁移前的 SQLite 备份（`backups/sqlite-pre-enterprise-*`），这会删除迁移后创建的一切。
+
+## 4. 故障排查
+
+每个条目都遵循相同的结构：**现象 → 原因 → 解决方案 → 验证。**
+
+### 启动失败：`server.store.encryptionKey is required`
+
+- **现象：** 服务器立即退出，日志中显示此消息。
+- **原因：** 服务器的配置文件（如果迁移创建了该文件则为 `config.yaml.enterprise`，否则为 `config.yaml`）和 `NB_STORE_ENCRYPTION_KEY` 环境变量都未提供 `server.store.encryptionKey`。在之前运行过的部署中，当密钥被从配置文件移到 `NB_STORE_ENCRYPTION_KEY`，而该变量未传递到服务器时会发生这种情况，原因可能是 `docker-compose.yml` 没有将它传给 `netbird-server`、它在 `.env` 中的条目为空、容器被重启而非重新创建，或者服务器镜像早于 v0.83.0（该版本会忽略此变量）。
+- **解决方案：** 如果部署曾经运行过，请将其现有密钥（从 `.env`、`docker-compose.yml`、你的密钥存储或它们的备份中）放回 `netbird-server` 服务的 `NB_STORE_ENCRYPTION_KEY` 或配置文件中的 `server.store.encryptionKey`，然后运行 `docker compose up -d netbird-server`。新密钥无法读取数据库中已有的数据。仅对于全新安装，使用 `openssl rand -base64 32` 生成密钥并将其设置在 `server.store.encryptionKey` 下。
+- **验证：** 运行 `docker compose up -d netbird-server` 后，服务器现在应该能到达 `Management server created` 和 `Starting CloudServer` 日志行。
+
+<Warning>
+**不要在现有部署上轮换密钥。** 如果你已经用某个密钥启动过一次，那个确切的值必须保持不变——否则加密的记录将无法读取。
+</Warning>
+
+### 流量警告：`traffic flow disabled: server.store.engine is "sqlite" but flow requires postgres`
+
+- **现象：** 服务器启动，但出现上述警告，且没有写入流量事件。
+- **原因：** `server.trafficFlow.enabled: true` 却在 SQLite 上运行。
+- **解决方案：** 运行 `migrate-to-enterprise.sh`，选择 Postgres 迁移步骤，并在提示时启用流量功能。当服务器使用 Postgres 支撑的存储并启用流量功能运行时，警告消失。
+- **验证：** `psql -c '\dt' netbird` 显示 `network_traffic_events`（及相关）表；事件出现在 Dashboard 的流量视图中。
+
+### 授权功能不可用：`license is not valid`
+
+- **现象：** 企业功能仍然不可用，或服务器日志显示 `license is not valid`。
+- **原因：** `NB_LICENSE_KEY` 缺失、过期或不正确。
+- **解决方案：** 确认环境变量已导出且与 NetBird 签发的密钥一致。
+- **验证：** 服务器日志显示许可证验证成功且企业功能已解锁。
+
+### 嵌入式 IdP 发现返回 404
+
+- **现象：** `curl https://<your-domain>/oauth2/.well-known/openid-configuration` 返回 404。
+- **原因：** 反向代理将 `/oauth2/*` 路由到了其他上游或剥离了前缀，或者 `server.auth.issuer` 与公开 URL 不匹配。
+- **解决方案：**
+  1. 确认 `server.auth.issuer` 为 `https://<your-domain>/oauth2`。
+  2. 确认你的反向代理将 `/oauth2/*` 转发到 NetBird 服务器上游。
+  3. 重启服务器。
+- **验证：** 返回发现文档 JSON，其中 `issuer: https://<your-domain>/oauth2`。
+
+### 在 Postgres 连接上循环重启
+
+- **现象：** `failed to connect to postgres: dial tcp ... connect: connection refused`，每隔几秒重复一次。
+- **原因：** 在生成的架构上这不是启动顺序问题——服务器已经等待健康的 Postgres。这通常意味着 Postgres 不健康或不可达：容器崩溃循环、DSN 错误、`POSTGRES_PASSWORD` 与现有 `netbird_postgres` 卷不再匹配，或网络路径被阻止。
+- **解决方案：** 运行 `docker compose ps`；如果 `postgres` 不是 `healthy`，请检查 `docker compose logs postgres`，然后确认 DSN 使用主机 `postgres` 以及匹配的用户、数据库和密码。
+- **验证：** `docker compose ps` 显示 `postgres` 为 `healthy`；服务器在启动时连接一次，没有连接被拒绝的循环。
+
+### Traefik 无法签发 TLS 证书
+
+- **现象：** 到 Dashboard 的 HTTPS 不可达或显示 TLS 错误；`docker compose logs traefik` 显示 ACME 验证失败。
+- **原因：** FQDN 未解析到该主机，或者 **TCP/443** 无法从 Let's Encrypt 的验证服务器访问。生成的架构仅使用 TLS-ALPN-01 验证（`--certificatesresolvers.letsencrypt.acme.tlschallenge=true`），它始终通过 443 端口运行。端口 80 用于 HTTP→HTTPS 重定向，从不用于证书验证，因此打开它无助于签发。
+- **解决方案：** 确认 `NETBIRD_DOMAIN` 的 DNS A 记录指向该主机，并且防火墙 / 云安全组允许入站 TCP/443。
+- **验证：** `docker compose logs traefik` 显示 `Validations succeeded; requesting certificates`，随后是 `Server responded with a certificate`；`curl -sI https://<your-domain>/` 返回带受信任证书的有效响应。
+
+### Traefik 在 Cloudflare 代理后无法签发 TLS 证书
+
+- **现象：** 域名由 Cloudflare 代理（橙云已开启），且 `docker compose logs traefik` 显示 `Cannot negotiate ALPN protocol "acme-tls/1" for tls-alpn-01 challenge`。
+- **原因：** Cloudflare 自身响应 TLS 连接，不协商 TLS-ALPN-01 验证所需的 `acme-tls/1` 协议，因此 Let's Encrypt 无法通过该方式验证域名。
+- **解决方案：** 将 Traefik 切换到 DNS-01 验证，它用 DNS 记录而非连接来证明域名所有权。对于 Cloudflare DNS，在 `docker-compose.yml` 的 `traefik` 服务中：
+  1. 将 `--certificatesresolvers.letsencrypt.acme.tlschallenge=true` 替换为以下两个标志：
+     ```yaml
+     - "--certificatesresolvers.letsencrypt.acme.dnschallenge=true"
+     - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
+     ```
+  2. 创建一个 Cloudflare API 令牌，其唯一权限为 **DNS: Edit**（在 **DNS & Zones** 下），并限制在保存你 NetBird 域名的区域（对于 `netbird.example.com`，即 `example.com` 区域）。在 **Client IP Address Filtering** 下，添加一条 `Is in` 规则，填入你服务器的公共 IP 地址，这样即使令牌副本被泄露也无法从其他地址使用。将令牌单独保存在 `docker-compose.yml` 旁边的 `cf_dns_token` 文件中，所有者为 root，权限 `600`。将其作为 Compose secret 提供给 Traefik，这样令牌就不会出现在容器环境变量或 `docker inspect` 中：向 `traefik` 服务添加 `environment` 和 `secrets` 键，并添加顶层的 `secrets` 块：
+     ```yaml
+     services:
+       traefik:
+         environment:
+           CF_DNS_API_TOKEN_FILE: /run/secrets/cf_dns_token
+         secrets: [cf_dns_token]
+
+     secrets:
+       cf_dns_token:
+         file: ./cf_dns_token
+     ```
+  3. 运行 `docker compose up -d traefik`。
+- **验证：** `docker compose logs traefik` 显示 `dns01: trying to solve the challenge`，然后是 `Validations succeeded; requesting certificates` 和 `Server responded with a certificate`。有关在 Cloudflare 后运行的其余内容（gRPC、STUN、客户端 IP），请参阅[在 Cloudflare 代理之后](/selfhosted/external-reverse-proxy#behind-cloudflares-proxy)。
+
+### 首次登录的所有者设置页面未显示
+
+- **现象：** Dashboard 加载，但显示的是常规登录界面而非所有者设置流程。
+- **原因：** 所有者账户已存在，因此 API 报告 `setupRequired: false`。要么是该部署中较早完成了设置，要么是之前的运行留下了状态。
+- **解决方案：** 如果有现有所有者凭据，请使用它登录。要从头开始：
+  ```bash
+  docker compose down --volumes   # 移除容器以及 postgres/嵌入式 IdP 数据
+  rm -rf .env docker-compose.yml config.yaml traefik
+  curl -fsSL https://pkgs.netbird.io/getting-started-enterprise.sh | bash
+  ```
+- **验证：** `curl -s https://<your-domain>/api/instance | jq .` 返回 `setupRequired: true`；Dashboard 现在会在首次访问时显示所有者设置流程。
+
+## 附录：使用自定义 TLS 证书
+
+默认情况下，Traefik 从 Let's Encrypt 获取证书并自动续期。除非你需要自己的证书，否则请保持该路径，因为下面的所有操作都会让续期成为你的责任。使用内部 PKI、企业 CA 或预先签发的通配符证书的运维人员，可以通过 Traefik 的**文件提供者（file provider）**提供自己的证书，你需要在下面启用它。
+
+<Note>
+不要动 `config.yaml`。`netbird-server` 在 Traefik 后面监听纯 HTTP，因此其空的 `server.tls` 块对客户端看到的内容没有影响。
+</Note>
+
+### 将证书和密钥放到主机上
+
+采用 PEM 编码，证书文件中包含完整链：
+
+```bash
+sudo mkdir -p /etc/netbird/certs
+sudo cp /path/to/fullchain.pem /etc/netbird/certs/cert.pem
+sudo cp /path/to/privkey.pem   /etc/netbird/certs/key.pem
+sudo chmod 600 /etc/netbird/certs/key.pem
+```
+
+### 创建动态配置文件
+
+在 `docker-compose.yml` 旁边创建一个 `traefik` 目录，并在其中放入 `dynamic.yaml`：
+
+```bash
+mkdir -p traefik
+```
+
+`traefik/dynamic.yaml`：
+
+```yaml
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/cert.pem
+        keyFile: /certs/key.pem
+```
+
+`/certs` 是容器内部的路径；下一步会将 `/etc/netbird/certs` 挂载到那里。设置 `defaultCertificate` 会在每次连接时提供此证书，包括来自不发送 SNI（Server Name Indication）的客户端的连接。
+
+如果你的 Traefik 已有文件提供者，请将此 `tls` 块添加到其现有动态配置中，并跳过下面的**启用文件提供者**编辑，因为 `providers.file.directory` 和 `providers.file.filename` 是互斥的。
+
+### 更新 `docker-compose.yml`
+
+由当前脚本创建的安装已经具有文件提供者和 `./traefik` 挂载，因此只需添加证书挂载并移除 ACME。
+
+**启用文件提供者。** 将此添加到 `traefik` 服务的 `command:` 列表：
+
+```yaml
+      - "--providers.file.directory=/etc/traefik/dynamic"
+```
+
+**挂载配置目录和证书。** 将这些添加到其 `volumes:` 列表：
+
+```yaml
+      - ./traefik:/etc/traefik/dynamic:ro
+      - /etc/netbird/certs:/certs:ro
+```
+
+挂载目录，而非文件。绑定挂载的单个文件会固定到某个 inode，因此任何替换文件而非原地编辑的操作都会让容器继续读取旧文件，且不会有任何提示。
+
+**移除 ACME。** 从同一 `command:` 列表中删除这三行：
+
+```yaml
+      - "--certificatesresolvers.letsencrypt.acme.email=${NETBIRD_LETSENCRYPT_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+```
+
+然后删除每个引用该解析器的路由器标签。全新安装有四个。请列出它们而不要依赖该数量，这样你也能发现已迁移部署上的 `docker-compose.override.yml`：
+
+```bash
+grep -n 'tls.certresolver' docker-compose*.yml
+```
+
+每个匹配项看起来像这样，它们都要删除：
+
+```yaml
+      - traefik.http.routers.netbird-dashboard.tls.certresolver=letsencrypt
+```
+
+保留相应的 `traefik.http.routers.*.tls=true` 标签。
+
+<Warning>
+仅删除标签是不够的。只要 `certificatesresolvers` 行仍然存在，Traefik 就会继续优先提供安装程序已存储在 `acme.json` 中的证书，而不是你提供的证书，因此架构看起来像是忽略了你的证书。两者都要删除。
+</Warning>
+
+### 应用并验证
+
+```bash
+docker compose up -d
+echo | openssl s_client -connect <your-domain>:443 -servername <your-domain> 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -enddate
+```
+
+### 运维说明
+
+- 证书必须覆盖 `.env` 中的 `NETBIRD_DOMAIN`。像 `*.example.com` 这样的通配符适用于 `netbird.example.com`。
+- **如果证书由私有 CA 签发，每个对等节点都必须信任签发该证书的 CA。** 在每个对等节点的系统信任库中安装 CA 捆绑包。不信任该 CA 的对等节点会完全无法连接，并记录 `x509: certificate signed by unknown authority`。
+
+  NetBird Proxy 容器也是一个对等节点。没有该 CA 时，它仍会注册为在线，但无法连接到信令服务，因此对其服务的请求会失败。
+
+  为代理提供一个包含主机公共根证书和你的 CA 的 CA 捆绑包。将其添加到 `docker-compose.override.yml`，而不是 `docker-compose.yml`：运行 `getting-started-enterprise.sh --enable-proxy` 或 `--enable-traffic-events` 会重新生成 `docker-compose.yml`，因此在那里的手动编辑不会保留。在 Debian 和 Ubuntu 主机上：
+
+  ```bash
+  cat /etc/ssl/certs/ca-certificates.crt /path/to/your-ca.pem | sudo tee /etc/netbird/certs/proxy-ca-bundle.pem > /dev/null
+  ```
+
+  ```yaml
+  services:
+    proxy:
+      environment:
+        - SSL_CERT_FILE=/etc/ssl/netbird/ca-bundle.pem
+      volumes:
+        - /etc/netbird/certs/proxy-ca-bundle.pem:/etc/ssl/netbird/ca-bundle.pem:ro
+  ```
+
+  然后运行 `docker compose up -d proxy`。
+- **续期。** 在相同路径替换两个文件，然后执行 `touch traefik/dynamic.yaml`。Traefik 监视的是动态配置，而不是它引用的证书，因此仅替换证书不会生效。touch 操作会重新加载它们，无需重启容器。
+- 你可以保留 `netbird_traefik_letsencrypt` 卷。在没有配置解析器的情况下，存储的证书不会生效。
+- `--enable-proxy` 和 `--enable-traffic-events` 会保留此设置。
+- 去掉 `80:80` 映射不影响证书：此部署通过 443 端口的 TLS-ALPN-01 验证，从不使用端口 80 进行 ACME 验证。你只会失去 HTTP→HTTPS 重定向。
+
+## 附录：出站连接
+
+允许从 NetBird 主机到以下主机的 HTTPS（`443/tcp`，或你身份提供者自己的端口），以及从 NetBird 主机到其解析器的 DNS（`53/udp` 和 `53/tcp`）。该列表涵盖了此脚本安装的所有内容。它不包括 `--enable-proxy` 添加的 NetBird Proxy 和 CrowdSec。保持标记为 Always open 的行开放，除非其 Needed 列另有说明。其他行仅在你下载脚本或拉取镜像时（安装时，以及升级拉取新镜像时）需要，或者是可选的。
+
+| 主机名 | 用途 | 需要时机 |
+|---|---|---|
+| `pkgs.netbird.io` | 下载安装脚本。每次启动时，服务器还会检查此主机上的 GeoLite2（IP 地理定位）数据库更新。 | 始终。在两种情况下可以在安装后关闭它：地理定位已关闭（`NB_DISABLE_GEOLOCATION=true`），或者服务器已在此主机开放的情况下启动过一次（该次启动会下载数据库）且你随后设置了 `disableGeoliteUpdate: true`（请参阅[地理定位数据库](/selfhosted/maintenance/geo-support)） |
+| `acme-v02.api.letsencrypt.org` | 签发和续期 Traefik 的 Let's Encrypt 证书 | 始终，除非你使用[自定义 TLS 证书](#appendix-using-a-custom-tls-certificate) |
+| `license.netbird.io` | `netbird-server`、`receiver` 和 `enricher` 服务的许可证验证 | 始终 |
+| 你身份提供者的 issuer、`token_endpoint` 和 `jwks_uri` 的主机名和端口，如其 OpenID 配置所列（URL 未指定端口时为 443）。使用 Keycloak 时，三者都在 issuer 的主机上 | 当你添加提供者时以及服务器每次启动时，服务器会读取提供者的 OpenID 配置；服务器在登录期间调用令牌和密钥 URL | 如果连接了提供者，则始终需要 |
+| `github.com`、`release-assets.githubusercontent.com` | 下载安装脚本：`pkgs.netbird.io` 会重定向到 GitHub 上脚本的发布版本 | 下载脚本时 |
+| `ghcr.io`、`pkg-containers.githubusercontent.com` | 从 GitHub 的注册表拉取 NetBird 镜像（`netbird-server-cloud`、`dashboard-cloud`、`flow-receiver-cloud`、`flow-enricher-cloud`） | 拉取镜像时 |
+| `registry-1.docker.io`、`auth.docker.io`、`production.cloudfront.docker.com` | 从 Docker Hub 拉取 Traefik、Postgres 和 NATS 镜像。如果这三项都允许但仍拉取失败，请检查 Docker 的[白名单页面](https://docs.docker.com/desktop/setup/allow-list/) | 拉取镜像时 |
+| `api.github.com` | 服务器的版本检查，用于获取最新 Dashboard 版本 | 可选 |
+| `metrics.netbird.io` | 匿名使用指标 | 可选。要关闭它们，请在 `config.yaml` 中 `server:` 下设置 `disableAnonymousMetrics: true`，如果你的安装目录中有 `config.yaml.enterprise` 则改在该文件中设置，然后运行 `docker compose restart netbird-server` |
+| `update.traefik.io` | Traefik 自身对新 Traefik 版本的检查 | 可选 |
+
+如果 `netbird-server`、`receiver` 或 `enricher` 服务在 `license.netbird.io` 不可达时重启，该服务会以许可证无效的状态启动：授权功能的 API 端点返回 `403` 并附带 `failed to validate user permissions: license invalid`，丰富器会跳过流量事件。一旦 `license.netbird.io` 再次可达，每个服务会在下一次重试时验证许可证。重试间隔从 1 分钟开始，逐渐放慢到每 30 分钟一次，因此长时间中断后，请重启服务（例如 `docker compose restart netbird-server`）以立即验证。

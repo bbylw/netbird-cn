@@ -1,0 +1,130 @@
+---
+title: "自托管 NetBird 高级版 PocketID SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 PocketID SSO（高级）
+
+[PocketID](https://pocket-id.org/) 是一个为自托管环境设计的简化身份管理解决方案，为身份验证提供轻量级且易于部署的选项。
+
+<Note>
+PocketID 安全有效，但在功能上做了一些取舍。值得注意的是，它不允许限定 API 令牌的访问范围。请仔细记录 NetBird 用于管理的令牌。
+</Note>
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 PocketID 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 PocketID 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/pocketid#management-setup-recommended)部分。
+
+下面的独立设置会完全替换你的嵌入式 IdP，仅推荐给需要对身份验证和用户管理拥有完全控制权、经验丰富的 PocketID 管理员。
+</Note>
+
+使用 PocketID 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项让你完全控制身份验证和用户管理，推荐给经验丰富的 PocketID 管理员，因为它还需要额外设置和持续维护。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请返回上面的[管理设置（推荐）](#management-setup-recommended)部分。
+
+### 先决条件
+
+- 运行启用了 SSL 的 PocketID 实例
+- 为 NetBird 准备 Docker 和 Docker Compose
+
+### 第 1 步：创建并配置 PocketID 应用程序
+
+1. 导航到 PocketID 控制台
+2. 点击 **Administration**（管理）下拉菜单，然后选择 **OIDC Clients**
+3. 填写表单：
+   - **Name**：`NetBird`
+   - **Client Launch URL**：`https://<domain>`
+   - **Callback URLs**：
+     - `http://localhost:53000`
+     - `https://<domain>/auth`
+     - `https://<domain>/silent-auth`
+   - **Logout Callback URL**：`https://<domain>/`
+   - **Public Client**：开启
+   - **PKCE**：开启
+4. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/pocketid-create-oidc-client.png" alt="创建 OIDC 客户端" className="imagewrapper-big"/>
+</p>
+
+5. 复制 **Client ID** 以供后用
+
+### 第 2 步：创建 API 令牌
+
+1. 点击 **Administration** 下拉菜单，然后选择 **API Keys**
+2. 点击 **Add API Key**（添加 API 密钥）
+3. 填写：
+   - **Name**：`NetBird Management Token`
+   - **Expires At**：选择将来的某个日期
+   - **Description**：`NetBird Management Token`
+4. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/pocketid-create-api-token.png" alt="创建 API 令牌" className="imagewrapper-big"/>
+</p>
+
+5. 复制 **API Key** 以供后用
+
+### 第 3 步：配置 NetBird
+
+你的授权方 OIDC 配置将位于：
+
+```bash
+https://<YOUR_POCKETID_HOST_AND_PORT>/.well-known/openid-configuration
+```
+
+<Note>
+请在浏览器中调用该端点，仔细确认它返回 JSON 响应。
+</Note>
+
+在 `setup.env` 文件中设置属性：
+
+```shell
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://<YOUR_POCKETID_HOST_AND_PORT>/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_AUTH_CLIENT_ID="<CLIENT_ID>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email groups"
+NETBIRD_AUTH_AUDIENCE="<CLIENT_ID>"
+NETBIRD_AUTH_REDIRECT_URI="/auth"
+NETBIRD_AUTH_SILENT_REDIRECT_URI="/silent-auth"
+NETBIRD_TOKEN_SOURCE="idToken"
+
+NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"
+NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID="<CLIENT_ID>"
+NETBIRD_AUTH_DEVICE_AUTH_AUDIENCE="<CLIENT_ID>"
+NETBIRD_AUTH_DEVICE_AUTH_SCOPE="openid profile email groups"
+NETBIRD_AUTH_DEVICE_AUTH_USE_ID_TOKEN=true
+
+NETBIRD_MGMT_IDP="pocketid"
+NETBIRD_IDP_MGMT_CLIENT_ID="netbird"
+NETBIRD_IDP_MGMT_EXTRA_MANAGEMENT_ENDPOINT="https://<YOUR_POCKETID_HOST_AND_PORT>"
+NETBIRD_IDP_MGMT_EXTRA_API_TOKEN="<API_TOKEN>"
+```
+
+### 第 4 步：继续 NetBird 设置
+
+你已在 PocketID 中配置所有必需资源。请继续按照 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)操作。
+
+---
+
+## 故障排查
+
+### API 令牌不工作
+
+- 验证令牌尚未过期
+- 确保令牌由管理员用户创建
+
+### 设备授权不可用
+
+- PocketID 的设备身份验证支持有限
+- 如果问题持续，请设置 `NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="none"`
+
+---
+
+## 相关资源
+
+- [PocketID 文档](https://pocket-id.org/docs)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

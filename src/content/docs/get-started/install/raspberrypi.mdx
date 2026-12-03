@@ -1,0 +1,58 @@
+---
+title: "在树莓派上安装 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在树莓派上安装 NetBird
+
+<YouTube videoId="P0aAdYnex80" />
+
+首先为您的操作系统下载 [Raspberry Pi Imager](https://www.raspberrypi.com/software/)，并插入一张容量至少 8GB 的 microSD 卡，不过建议用 32GB 以留出余量。
+
+打开 Raspberry Pi Imager，在 Ubuntu 下的"Other general-purpose"操作系统部分选择 Ubuntu Server 24.04 LTS（64 位）。选择 microSD 卡作为存储目标，然后点击齿轮图标配置高级选项。在这里，将主机名设置为易记的名称（如 `netbird-pi`），启用使用密码认证的 SSH，并配置用户名和密码。如果不使用以太网，也请在此处添加 WiFi 凭据，以及区域设置和时区。
+
+将镜像写入卡中，插入树莓派并开机。首次启动过程可能需要几分钟。
+
+## 安装后设置与 NetBird 安装
+
+### 初始连接
+
+树莓派启动后（首次运行通常需要 2-3 分钟），使用您配置的主机名或路由器分配的 IP 地址通过 SSH 连接：
+
+```bash
+ssh username@netbirdpi.local
+# Or use the IP address if mDNS isn't working
+ssh username@192.168.1.xxx
+
+```
+
+### 系统更新
+
+首先，确保系统是最新的：
+
+```bash
+sudo apt update && sudo apt upgrade -y
+
+```
+
+### 一键安装 NetBird
+
+NetBird 提供简单的一行安装脚本，可检测系统架构、添加 NetBird 仓库、安装最新稳定版本，并配置服务开机启动：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+
+```
+
+### 连接到您的 NetBird 网络
+
+运行以下命令进行认证并加入您的网络：
+
+```bash
+sudo netbird up
+
+```
+
+这会显示一个认证 URL。在浏览器中打开它，使用 NetBird 账户登录并批准该设备。或者，您也可以使用**安装密钥**进行认证。在[这里](/manage/peers/register-machines-using-setup-keys)了解有关生成安装密钥的更多信息。
+
+设备连接后，应会出现在 NetBird 控制台的 **Peers（对等节点）** 页面。在这里可以快速为树莓派分配一个组。在 **Groups（组）** 列中点击铅笔进行编辑，将对等节点添加到新组中，组名可以是"RaspberryPi"之类。

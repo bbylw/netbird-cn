@@ -1,0 +1,106 @@
+---
+title: "活动事件 PostgreSQL 存储"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 活动事件 PostgreSQL 存储
+
+## 全新安装使用 Postgres
+
+全新安装的默认配置是使用 SQLite 存储。不过，从 `0.46.0` 版本开始，用户可以选择在新实例中利用 Postgres 的优势。
+
+要启用 Postgres，请在管理服务中添加以下环境变量：
+```bash
+NB_ACTIVITY_EVENT_STORE_ENGINE=postgres
+NB_ACTIVITY_EVENT_POSTGRES_DSN=host=localhost port=5432 user=<user> password=<password> dbname=<db_name>
+```
+
+你可以通过将 `NB_ACTIVITY_EVENT_STORE_ENGINE` 变量设置为 `sqlite` 来切换回 SQLite 存储。
+<Note>
+    在存储选项之间切换需要执行迁移步骤，以防止数据丢失。
+</Note>
+
+
+## 从 SQLite 存储迁移到 Postgres 存储
+
+此迁移过程使用户能够在不同存储选项之间无缝过渡，同时保持数据完整性。
+
+<Note>
+    以下命令假定你使用带 compose 插件的最新 Docker 版本。如果你将 docker-compose 作为独立工具安装，请使用 docker-compose 作为命令。
+</Note>
+
+1. 备份你的数据存储（`datadir` 中的 `events.db`——默认为 `/var/lib/netbird/`）
+```bash
+mkdir backup
+docker compose cp -a management:/var/lib/netbird/. backup/
+```
+
+2. 将 SQLite 数据导入 Postgres
+
+对于 SQLite 数据迁移，我们依赖 [pgloader](https://github.com/dimitri/pgloader) 工具。你可以在 Debian 上运行 `sudo apt-get install pgloader`，或在 MacOS 上运行 `brew install pgloader` 来安装它。
+
+```bash
+pgloader --type sqlite backup/events.db "postgresql://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/<PG_DB_NAME>"
+```
+
+3. 创建包含以下内容的 `.env` 文件：
+```bash
+NB_ACTIVITY_EVENT_STORE_ENGINE=postgres
+NB_ACTIVITY_EVENT_POSTGRES_DSN="host=<PG_HOST> user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB_NAME> port=<PG_PORT>"
+```
+
+4. 更新 `docker-compose.yml` 文件，将 Postgres 配置传递给 `management` 容器
+```yaml
+environment:
+  - NB_ACTIVITY_EVENT_STORE_ENGINE=${NB_ACTIVITY_EVENT_STORE_ENGINE}
+  - NB_ACTIVITY_EVENT_POSTGRES_DSN=${NB_ACTIVITY_EVENT_POSTGRES_DSN}
+env_file:
+  - .env
+```
+
+5. 重启管理服务
+```bash
+docker compose restart management
+```
+
+6. 检查日志以确认存储切换：
+```bash
+docker compose logs management
+```
+
+你应该会看到类似以下的条目：
+```
+2025-06-06T18:23:17+03:00 INFO [context: SYSTEM] management/server/activity/store/sql_store.go:260: using postgres as activity event store engine
+```
+
+## 回滚到 SQLite 存储
+
+要回滚到 SQLite 存储，请按照以下步骤操作：
+<Note>
+    以下命令假定你使用带 compose 插件的最新 Docker 版本。如果你将 docker-compose 作为独立工具安装，请使用 docker-compose 作为命令。
+</Note>
+
+1. 恢复 `events.db` 备份
+```bash
+docker compose cp backup/events.db management:/var/lib/netbird/events.db
+```
+
+2. 通过将 `NB_ACTIVITY_EVENT_STORE_ENGINE` 环境变量设置为 `sqlite` 来启用 SQLite：
+```bash
+NB_ACTIVITY_EVENT_STORE_ENGINE=sqlite
+```
+
+3. 重启管理服务。
+```bash
+docker compose restart management
+```
+
+4. 检查日志以确认存储切换：
+```bash
+docker compose logs management
+```
+
+你应该会看到类似以下的条目：
+```
+2025-06-06T18:24:19+03:00 INFO [context: SYSTEM] management/server/activity/store/sql_store.go:260: using sqlite as activity event store engine
+```

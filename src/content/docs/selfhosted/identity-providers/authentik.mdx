@@ -1,0 +1,183 @@
+---
+title: "自托管 NetBird 与 Authentik"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 与 Authentik
+
+[Authentik](https://goauthentik.io) 是一个专注于灵活性和安全性的开源身份提供者。它可作为 Okta 和 Auth0 等商业解决方案的自托管替代方案，提供单点登录 (SSO)、多因素身份验证 (MFA)、访问策略、用户管理，并支持 SAML 和 OIDC 协议。
+
+## 管理设置（推荐）
+
+直接在 NetBird 管理 Dashboard 中将 Authentik 添加为外部 IdP。这是最简单的方法，推荐给大多数部署。
+
+### 先决条件
+
+- 启用了嵌入式 IdP 的自托管 NetBird
+- 具有管理员访问权限的 Authentik 实例
+
+### 第 1 步：在 Authentik 中创建 OAuth2/OpenID 提供者
+
+1. 导航到 Authentik 管理界面
+2. 点击左侧菜单的 **Applications**（应用程序），然后点击 **Providers**（提供者）
+3. 点击 **Create**（创建）以创建新提供者
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/1_create-provider-athentik.png" alt="创建提供者" className="imagewrapper-big"/>
+</p>
+
+4. 选择 **OAuth2/OpenID Provider** 并点击 **Next**（下一步）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/2_type-oauth2-athentik.png" alt="选择 OAuth2/OpenID 提供者类型" className="imagewrapper-big"/>
+</p>
+
+5. 使用以下值填写表单：
+   - **Name**（名称）：`NetBird`
+   - **Authorization Flow**（授权流程）：`default-provider-authorization-explicit-consent (Authorize Application)`
+   - **Client type**（客户端类型）：`Confidential`
+   - **Redirect URIs/Origins**：暂时留空（你将在第 5 步添加）
+   - **Signing Key**（签名密钥）：选择任何现有证书，例如 `authentik Self-signed Certificate`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/3_new-provider-auth-flow-athentik.png" alt="带授权流程的提供者配置" className="imagewrapper-big"/>
+</p>
+
+6. 点击 **Finish**（完成）
+7. 记下 **Client ID** 和 **Client Secret**——第 3 步会用到
+
+### 第 2 步：在 Authentik 中创建应用程序
+
+1. 点击左侧菜单的 **Applications**，然后点击 **Applications**
+2. 点击 **Create** 创建新应用程序
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/4_create-application-athentik.png" alt="创建应用程序" className="imagewrapper-big"/>
+</p>
+
+3. 填写表单：
+   - **Name**：`NetBird`
+   - **Slug**：`netbird`
+   - **Provider**：选择你在第 1 步创建的 `NetBird` 提供者
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/5_app-name-slug-athentik.png" alt="应用程序名称和 slug" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Create**
+
+### 第 3 步：从 NetBird 获取重定向 URL
+
+1. 打开新标签页或窗口并登录 NetBird Dashboard
+2. 导航到 **Settings**（设置）→ **Identity Providers**（身份提供者）
+3. 点击 **Add Identity Provider**（添加身份提供者）
+4. 填写以下字段：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | Generic OIDC |
+| 名称 | Authentik（或你偏好的显示名称） |
+| Client ID | 来自 Authentik 提供者（第 1 步） |
+| Client Secret | 来自 Authentik 提供者（第 1 步） |
+| Issuer | `https://authentik.example.com/application/o/netbird/` |
+
+5. **复制 NetBird 显示的重定向 URL**（但暂时不要点击 **Add Provider**）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/6_netbird-config-copy-url-athentik.png" alt="NetBird 配置和复制重定向 URL" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：在 Authentik 中配置重定向 URI
+
+1. 返回 Authentik 管理界面 → **Providers** → **NetBird**
+2. 点击 **Edit**（编辑）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/7_providers-edit-uri.png" alt="编辑提供者重定向 URI" className="imagewrapper-big"/>
+</p>
+
+3. 在 **Redirect URIs/Origins** 下，添加你从 NetBird 复制的重定向 URL
+   - *（可选）* 添加第二条 **Strict** 条目 `https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird Dashboard 域名），以便注销后干净地重定向回 NetBird。Authentik 会根据同一白名单验证注销后重定向。
+4. 选择 **Strict**（而非 Regex）以匹配来自 NetBird 的确切 URL
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/8_add-uri-strict-athentik.png" alt="在 Strict 模式下添加重定向 URI" className="imagewrapper-big"/>
+</p>
+
+5. 点击 **Update**（更新）
+
+### 第 5 步：完成 NetBird 设置
+
+1. 返回 NetBird 标签页
+2. 点击 **Add Provider**
+
+### 第 6 步：测试连接
+
+1. 退出 NetBird Dashboard
+2. 在登录页面上，你应该能看到一个"Authentik"按钮
+3. 点击它并使用你的 Authentik 凭据进行身份验证
+4. 你应该会被重定向回 NetBird 并登录
+
+### 配置 JWT `groups` 声明
+
+**Authentik 默认通过 `profile` scope 在 ID 令牌中包含 `groups` 声明。** 不过，你可能需要验证配置并确保组被包含在令牌中。
+
+#### 第 1 步：验证 Scope 映射
+
+1. 在 Authentik 管理界面中，转到 **Customization**（自定义）→ **Property Mappings**（属性映射）
+2. 找到并点击 **authentik default OAuth Mapping: OpenID 'profile'**
+3. 验证它包含组信息，或创建自定义映射
+
+#### 第 2 步：配置提供者以在 ID 令牌中包含声明
+
+1. 转到 **Applications** → **Providers**
+2. 编辑你的 NetBird 提供者
+3. 在 **Advanced protocol settings** 下，启用 **Include claims in id_token**
+4. 确保选中 **profile** 和 **groups** scope
+5. 点击 **Update**
+
+#### 第 3 步：在 NetBird 中启用 JWT 组同步
+
+1. 在 NetBird Dashboard 中，转到 **Settings** → **Groups**
+2. 启用 **JWT group sync**
+3. 将 **JWT claim** 设置为 `groups`
+4. 可选地配置 **JWT allow groups** 以限制访问
+
+<Note>
+Authentik 在 `groups` 声明中返回组名（而非 ID）。组基于用户在 Authentik 中的组成员身份进行同步。
+</Note>
+
+---
+
+## 独立设置（高级）
+
+使用 Authentik 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项让你完全控制身份验证和用户管理，推荐给经验丰富的 Authentik 管理员，因为它还需要额外设置和持续维护。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请返回上面的[管理设置（推荐）](#management-setup-recommended)部分。
+
+有关独立设置的详细说明，请参阅 [自托管 NetBird 的 Authentik SSO（高级）](/selfhosted/identity-providers/advanced/authentik)文档。
+
+<Note>
+如果你不想自托管身份和访问管理解决方案，可以使用托管替代方案，如 [Auth0](/selfhosted/identity-providers/managed/auth0)。
+</Note>
+
+---
+
+## 故障排查
+
+### "Invalid redirect URI"错误
+
+- 确保重定向 URI 与 NetBird 提供的值完全一致
+- 从成功弹窗中复制确切的 URL
+
+### 身份验证静默失败
+
+- 验证提供者配置中选择了签名密钥
+- 检查应用程序是否链接到了正确的提供者
+
+---
+
+## 相关资源
+
+- [Authentik 文档](https://goauthentik.io/docs/)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

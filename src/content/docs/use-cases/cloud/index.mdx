@@ -1,0 +1,74 @@
+---
+title: "云使用案例"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 云使用案例
+
+跨云环境部署 NetBird，安全地连接工作负载、实现混合云连接并简化多云网络。
+
+## 常见场景
+
+- **混合云**：将云工作负载连接到本地数据库和服务
+- **多云**：桥接 AWS、GCP 和 Azure 环境，而不将流量暴露到互联网
+- **无服务器**：在 FaaS 平台上运行 NetBird，实现临时且安全的连接
+- **容器编排**：在 ECS、EKS 或其他容器平台上将 NetBird 部署为守护进程集（DaemonSet）
+
+## 入门指南
+
+如需将云 VPC 连接到本地网络，请参阅[远程访问概览](/use-cases/remote-access)。如需在 Kubernetes 内部运行 NetBird，请参阅 [Kubernetes 指南](/use-cases/kubernetes)。
+
+<Tiles
+  title="指南"
+  items={[
+    {
+      href: '/use-cases/cloud/aws-ecs-terraform',
+      name: 'AWS ECS 上的 NetBird',
+      description: '使用 Terraform 将 NetBird 部署为 ECS 守护进程集',
+    },
+    {
+      href: '/use-cases/cloud/netbird-on-faas',
+      name: '无服务器（FaaS）上的 NetBird',
+      description:
+        '在无服务器平台上运行 NetBird，实现临时连接',
+    },
+    {
+      href: '/use-cases/cloud/distributed-multi-cloud-ai',
+      name: '分布式多云 AI',
+      description:
+        '使用 ArgoCD 和 MicroK8s 跨多个云构建分布式 AI 基础设施',
+    },
+    {
+      href: '/use-cases/remote-access/cloud-to-on-premise',
+      name: '云到本地访问',
+      description:
+        '将云工作负载连接到本地数据库和服务',
+    },
+    {
+      href: '/use-cases/remote-access/site-to-site',
+      name: '多云站点到站点',
+      description:
+        '使用站点到站点路由桥接跨提供商的云 VPC',
+    },
+  ]}
+/>
+
+## 云提供商注意事项
+
+### AWS
+
+- 尽可能对 AWS 服务使用 VPC 端点
+- 安全组必须允许来自 NetBird 路由对等节点的流量
+- 考虑使用带静态 ENI 的自动伸缩组以实现高可用
+
+### GCP
+
+- 在路由对等节点实例上启用 IP 转发
+- 防火墙规则必须允许来自路由对等节点内部 IP 的流量
+- 使用实例组实现冗余
+
+### Azure
+
+- 在路由对等节点 NIC 上启用 IP 转发
+- 网络安全组必须允许路由对等节点的流量
+- 考虑使用虚拟机规模集实现高可用

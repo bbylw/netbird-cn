@@ -1,0 +1,197 @@
+---
+title: "伪装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 伪装
+
+伪装默认开启。路由对等节点将转发的流量 SNAT 为其自身的 LAN 侧 IP，因此目标网络无需感知 NetBird。在以下情况下关闭它：
+
+- 出于审计、合规或应用程序逻辑需要源 IP 可见性。
+- 希望目标网络现有的防火墙按其覆盖网络 IP 过滤 NetBird 对等节点。
+
+## 关闭伪装时会发生什么变化
+
+- 原始的 NetBird 覆盖 IP 端到端保留。
+- NetBird CIDR（默认 `100.64.0.0/10`）的返回路由必须指向路由对等节点的 LAN IP。将其放在目标主机上，或者如果该主机不由您管理，则放在该子网的默认网关上。
+- 高可用需要额外工作，因为返回路由必须跟随故障转移。请参阅[关闭伪装时的高可用性](#high-availability-with-masquerade-off)。
+
+<Note>
+伪装只能在 Linux 路由对等节点上关闭。
+</Note>
+
+## 在路由对等节点上禁用伪装
+
+在控制台中：**网络** → **网络路由** → **网络** → 您的网络 → **路由对等节点** 行 → 关闭 **伪装** 开关。更改会在几秒内生效；路由对等节点停止对该网络的转发流量进行 SNAT。
+
+您也可以通过 API 切换：
+
+```bash
+curl -X PUT https://api.netbird.io/api/networks/<NETWORK_ID>/routers/<ROUTER_ID> \
+  -H "Authorization: Token <API_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"peer": "<PEER_ID>", "masquerade": false, "metric": 9999, "enabled": true}'
+```
+
+本页其余部分介绍关闭伪装后目标网络所需的返回路由先决条件。
+
+<Note>
+以下步骤在目标主机本身上添加路由。如果该主机不由您配置，请将相同的路由放在子网的默认网关上。即使网关和路由对等节点位于同一子网，这也能工作：回复离开主机，到达网关，然后从其进入的接口发回。
+</Note>
+
+## 需要替换的输入
+
+以下示例使用占位符。请替换为：
+
+- `100.64.0.0/10` — 默认 NetBird CIDR。有关实际应使用的较窄 `/16`，请参阅下文的[查找账户的 NetBird 范围](#find-your-accounts-netbird-range)。
+- `<PEER_LAN_IP>` — 路由对等节点在目标子网上的 IP。
+- `<IFACE>` — 目标主机上的 LAN 接口。使用 `ip -br addr` 识别它。
+
+## 查找账户的 NetBird 范围
+
+NetBird 从 `100.64.0.0/10` CGNAT 范围中为每个账户分配一个 `/16` 块（64 个可能块之一，例如 `100.64.0.0/16`、`100.121.0.0/16`、`100.127.0.0/16` 等）。该块按账户随机选择，可自定义。下面的返回路由请使用该 `/16`——而不是整个 `/10`——这样您就不会把不相关的 CGNAT 范围都引导到路由对等节点。
+
+从任何已注册的对等节点上读取：
+
+```bash
+$ netbird status | grep "NetBird IP"
+NetBird IP: 100.121.195.4/16
+# → 该账户的块为 100.121.0.0/16
+```
+
+<Note>
+以下示例中凡是出现 `100.64.0.0/10` 的地方，请改用您账户的 `/16`。
+</Note>
+
+## 在持久化之前测试路由
+
+在目标主机上临时添加路由：
+
+```bash
+sudo ip route add 100.64.0.0/10 via <PEER_LAN_IP>
+```
+
+从一个 NetBird 对等节点，使用 NetBird 策略允许的协议/端口确认可达性——例如 `curl http://<destination-ip>:<port>`，对于非 HTTP 服务使用 `nc -zv <destination-ip> <port>`。然后在提交持久化版本之前删除测试路由：
+
+```bash
+sudo ip route del 100.64.0.0/10 via <PEER_LAN_IP>
+```
+
+## 持久化配置
+
+请**只**按照以下两种方法中的**一种**操作——它们是备选方案，而非连续步骤。检查主机使用哪个网络管理器：
+
+```bash
+ls /etc/netplan/
+```
+
+- 如果看到 `.yaml` 文件，使用 **Netplan**（大多数 Ubuntu 主机）。
+- 如果目录为空或不存在，使用 **systemd-networkd**（Debian Server、最小化安装，或直接使用 systemd-networkd 而无 netplan 前端的主机）。
+
+不要混用——在 Netplan 主机上，您手动添加的 systemd-networkd 配置会被静默忽略。
+
+两种方法都需要目标主机的 LAN 接口名称——用 `ip -br addr` 查找（例如 `eth0` 或 `ens18`）。在下面步骤显示 `<IFACE>` 的地方替换它。
+
+### Netplan（Ubuntu 18.04+）
+
+在 Ubuntu Server 上，`/etc/netplan/` 通常已经有一个来自 cloud-init（`50-cloud-init.yaml`）或安装程序（`00-installer-config.yaml`）的 yaml 文件。在文本编辑器中打开 `ls` 显示的文件——`nano` 最简单（如果未安装，请先运行 `sudo apt install nano`）：
+
+```bash
+sudo nano /etc/netplan/50-cloud-init.yaml
+```
+
+将新路由追加到接口现有的 `routes:` 列表中（不要添加第二个 `routes:` 键——YAML 不接受）。下面显示的 `addresses:` 和默认路由值只是占位符，代表您文件中已有的内容——不要照原样复制：
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    <IFACE>:                         # 目标的 LAN 接口，例如 eth0
+      addresses: [192.168.1.50/24]   # 已有
+      routes:
+        - to: default                # 已有
+          via: 192.168.1.1
+        - to: 100.64.0.0/10          # 添加此条
+          via: <PEER_LAN_IP>         # 路由对等节点在此子网上的本地 IP
+```
+
+如果 `/etc/netplan/` 为空（不常见，但在最小化安装或刚 `apt install` netplan 时可能出现），请创建 `/etc/netplan/01-netbird.yaml`，填入完整配置，并将 `addresses:` 和默认网关替换为真实值。
+
+保存并退出。在 nano 中：按 `Ctrl+O` 然后按 `Enter` 写入文件，然后按 `Ctrl+X` 退出。然后应用更改：
+
+```bash
+sudo netplan apply
+```
+
+<Note>
+较新的 netplan 版本要求 `/etc/netplan/` 下的 yaml 文件具有 `0600` 权限。如果 `netplan apply` 发出警告，请使用 `sudo chmod 0600 /etc/netplan/*.yaml` 设置。
+</Note>
+
+### systemd-networkd
+
+为您的接口创建一个 drop-in 文件（将 `<IFACE>` 替换为您的 LAN 接口，例如 `eth0`）。此代码块会一次性创建文件并重新加载：
+
+```bash
+sudo mkdir -p /etc/systemd/network/<IFACE>.network.d
+sudo tee /etc/systemd/network/<IFACE>.network.d/100-netbird.conf > /dev/null <<'EOF'
+[Route]
+Destination=100.64.0.0/10
+Gateway=<PEER_LAN_IP>
+EOF
+sudo networkctl reload
+```
+
+<Note>
+drop-in 路径仅在已有匹配的 `.network` 文件时才生效。运行 `networkctl status <IFACE>` 并查看 **Network File** 行以确认是哪个文件——在 netplan 管理的主机上，它生成在 `/run/systemd/network/` 下。
+</Note>
+
+## 重启后验证
+
+```bash
+ip route show 100.64.0.0/10
+```
+
+预期输出如下（其中 `192.168.1.10` 代表路由对等节点的 LAN IP——不是目标自身的地址）：
+
+```
+100.64.0.0/10 via 192.168.1.10 dev eth0
+```
+
+根据网络管理器，可能会出现 `proto static`、`onlink` 或 `metric 100` 等尾随字段——这些是正常的。
+
+然后从 NetBird 对等节点发送请求，并确认目标记录了原始覆盖 IP：
+
+```bash
+# 从 NetBird 对等节点
+curl http://<destination-ip>:<port>
+
+# 在目标上，跟踪相关日志或短暂抓包：
+sudo tcpdump -ni <IFACE> "src net 100.64.0.0/10 and port <port>"
+```
+
+源 IP 应落在您账户的 `/16` 范围内（例如 `100.121.x.x`），而不是路由对等节点的 LAN IP。
+
+## 关闭伪装时的高可用性
+
+返回路由指向一个对等节点，因此它必须跟随当前活动的路由对等节点。NetBird 会自行将客户端移动到备用节点，但它无法更改您网络内部的路由：如果不加干预，路由会一直指向失败的对等节点，回复会被丢弃。
+
+需要两个步骤：
+
+1. **为路由对等节点分配不同的跃点数**，使每个客户端的活动对等节点都相同。跃点数相同时，每个客户端按延迟自行选择，这样就不存在对所有客户端都正确的单一下一跳。请参阅[高可用性](/manage/networks/how-routing-peers-work#high-availability)。
+2. **使路由的下一跳跟随活动对等节点。** 可以使用跨对等节点的共享虚拟 IP（VRRP，在 Linux 上使用 `keepalived`，要求它们在同一子网），或者使用在健康检查失败时移动路由的路由器。该机制位于 NetBird 之外。无论选择哪种方式，都要让健康检查通过隧道访问目标，而不是测试对等节点本身：一个守护进程仍在运行且 WireGuard 接口仍存在的路由对等节点可能仍无法转发，而 NetBird 和接口检查都不会注意到这一点。
+
+<Warning>
+请勿同时将返回路由指向两个对等节点，无论是作为两条静态路由还是等价路由对。到达客户端未使用的对等节点的回复会被静默丢弃，因此两端看起来都很健康，但流量却失败了。
+</Warning>
+
+在这种情况下，已建立的 TCP 连接比启用伪装时表现更好。由于没有任何转换，当另一个对等节点接管时，它们的地址不会改变，因此保持的连接可能会在故障转移期间停滞然后继续，而不是重置。预计停滞时间会超过故障转移本身，因为发送方会等待下一次重传才重试：在我们的测试中，6 秒的故障转移使保持的连接停滞 6 到 13 秒。超时较短的应用程序仍会自行放弃。
+
+新连接在双方收敛之前会失败。恢复还需要第二次短暂中断，因为客户端返回主用的速度比路由更快，而您无法通过将虚拟 IP 固定在备用节点上来避免这种情况：客户端的切回是自动的。
+
+如果您不需要源 IP 可见性，保持伪装开启即可获得高可用性，而无需操作这些，这就是它成为默认值的原因。
+
+## 安全注意事项
+
+<Warning>
+返回路由会将目标子网暴露给您配置的任何 NetBird 范围——如果缩小了范围，则是您账户的 `/16`（推荐），否则是完整的 `100.64.0.0/10`。操作系统级别的路由本身不做任何过滤——源 IP 透明正是关闭伪装的全部原因，因此请在 NetBird 策略层通过源组、端口和状态检查收紧访问。如果目标子网中只有一部分应能访问 NetBird 对等节点，请在路由旁边添加主机级防火墙规则（iptables、nftables、firewalld）。
+</Warning>

@@ -1,0 +1,59 @@
+---
+title: "策略"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '策略将用户和智能体连接到 AI 提供者，并可选择附加令牌与预算限制以及用于 LLM 访问的护栏。'
+
+# 策略
+
+策略将用户和智能体（来源组）连接到 AI 提供者，控制哪些身份可以访问哪些提供者和模型，并可选择附加限制和护栏。
+
+<p>
+    <img src="/docs-static/img/agent-network/policies/agent-network-create-policy.png" alt="智能体网络 LLM 策略" className="imagewrapper" />
+</p>
+
+<Note>
+    本页介绍如何创建和管理对 AI 提供者及网关的访问。如果你在寻找管理内部资源访问的指南，请参见[访问控制](/manage/access-control)。
+</Note>
+
+## 策略如何工作
+
+- **来源组**：策略适用的用户／智能体。
+- **目标提供者**：策略授予访问权限的提供者。
+- **限制**：可选的按用户和按组的令牌与预算上限。
+- **护栏**：可选的模型允许列表和提示词捕获。
+
+当一条策略将调用者的组连接到解析出的提供者，且没有适用的限制被耗尽时，请求即被允许。
+
+## 创建策略
+
+1. 前往 **智能体网络 → 智能体 → 智能体策略**并添加一条策略。
+2. 选择来源组和目标提供者。
+3. （可选）附加[限制](/agent-network/policies/limits)和[护栏](/agent-network/policies/guardrails)。
+
+通过调用你的智能体网络端点来试一试。访问日志会显示策略的实际效果：
+
+```bash
+curl -vk https://sailcloth.netbird.ai/v1/chat/completions \
+  --header "Content-Type: application/json" \
+  --data '{
+    "model": "gpt-5.5",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is NetBird?"
+      }
+    ]
+  }' | jq
+```
+
+<p>
+    <img src="/docs-static/img/agent-network/policies/agent-network-access-log.png" alt="智能体网络日志" className="imagewrapper-big" />
+</p>
+
+## 更多内容
+
+- [令牌与预算限制](/agent-network/policies/limits)
+- [护栏](/agent-network/policies/guardrails)

@@ -1,0 +1,535 @@
+---
+title: "配置文件所有权与守护进程访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  'NetBird 守护进程如何授权本地用户、配置文件所有权如何工作，以及如何限制守护进程访问。'
+
+# 配置文件所有权与守护进程访问
+
+NetBird 守护进程以 root 身份运行，在 Windows 上以 LocalSystem 身份运行。每个本地用户都可以连接到它的套接字。如果没有检查，一个用户可以读取或更改另一个用户的配置文件，或停止该用户的连接。
+
+为防止这种情况，守护进程会识别每个调用者，并为每个配置文件指定一个所有者。用户只能使用自己拥有的配置文件。连接属于发起它的用户。
+
+## 守护进程如何识别调用者
+
+守护进程从操作系统（而非请求）获取调用者的身份。如果守护进程无法识别调用者，它会拒绝该请求。
+
+TCP 套接字不携带身份，因此守护进程会拒绝其上的所有请求。TCP 套接字已弃用。更多信息参见 [TCP 套接字（已弃用）](/client/grpc-socket#tcp-sockets-deprecated)。
+
+## 访问级别
+
+守护进程为每条请求分配四种访问级别之一。每个级别可以执行表中位于其上方的所有级别的操作。
+
+| 级别 | 谁 | 操作 |
+| --- | --- | --- |
+| 已识别 | 守护进程能识别的任何用户 | 读取基本状态。列出自己的配置文件。添加配置文件。 |
+| 配置文件所有者 | 配置文件的所有者 | 读取和更改配置文件配置。重命名、移除或注销配置文件。 |
+| 会话持有者 | 活动配置文件的所有者且连接已建立 | 断开连接。登录。切换配置文件。选择网络。读取详细状态。创建调试包。 |
+| 特权 | root、提权的管理员，或守护进程运行所用的用户 | 对所有配置文件执行所有操作。认领配置文件。 |
+
+只有当守护进程本身没有特权时，守护进程才允许其运行所用的用户充当特权用户。例如 rootless 容器。
+
+## 配置文件所有权
+
+每个配置文件记录一个所有者。在 Linux 和 macOS 上，所有者是用户 ID，例如 `uid:1000`。在 Windows 上，所有者是安全标识符（SID），例如 `sid:S-1-5-21-...`。
+
+添加配置文件时，你就是其所有者。Root 和管理员可以看到并使用所有配置文件。
+
+<Warning>
+  如果你用 `sudo` 添加配置文件，root 会成为所有者。请以你自己的用户身份运行 `netbird profile add`。
+</Warning>
+
+### 命令与所需访问级别
+
+| 命令 | 所需级别 |
+| --- | --- |
+| `netbird status` | 已识别。详细状态需要会话持有者。 |
+| `netbird profile list`、`netbird profile add` | 已识别 |
+| `netbird profile rename`、`netbird profile remove`、`netbird deregister` | 配置文件所有者 |
+| `netbird down`、`netbird login`、`netbird profile select` | 会话持有者 |
+| `netbird debug bundle` | 会话持有者 |
+| `netbird profile claim` | 特权 |
+
+`netbird profile list` 只显示你拥有的配置文件。要显示每个配置文件的所有者，请添加 `--show-owner`：
+
+```shell
+sudo netbird profile list --show-owner
+```
+
+```text
+NAME     ACTIVE  OWNER
+default  *       alice
+work             bob
+lab              unowned
+```
+
+### 其他用户的连接
+
+当用户连接时，活动配置文件及其连接属于该用户。在连接停止之前，其他用户无法连接、断开或切换配置文件。要停止其他用户的连接，请运行：
+
+```shell
+sudo netbird down
+```
+
+### 认领配置文件
+
+要为配置文件指定所有者，请以 root 或管理员身份运行 `netbird profile claim`：
+
+```shell
+sudo netbird profile claim <profile> --owner <owner>
+```
+
+`<owner>` 值可以是账户名、`uid:<id>` 值或 `sid:<SID>` 值。守护进程不会检查 `uid` 或 `sid` 值是否属于现有账户。
+
+在 Linux 和 macOS 上，如果你不设置 `--owner`，所有者就是运行 `sudo` 的用户。如果你在没有 `sudo` 的 root shell 中运行该命令，则必须提供 `--owner`。在 Windows 上，`--owner` 是必需的。
+
+## 将守护进程访问限制到某个组
+
+默认情况下，所有本地用户都可以连接到守护进程套接字。要只允许某个组连接，请在安装服务时设置 `--allow-group`：
+
+```shell
+sudo netbird service install --allow-group netbird-users
+```
+
+操作系统随后会拒绝来自该组之外用户的连接。此限制也适用于 [HTTP/JSON 守护进程套接字](/client/json-socket)。
+
+- 在 Linux 和 macOS 上，只能设置一个组。值可以是组名或组 ID。
+- 在 Windows 上，可以设置逗号分隔的组或账户列表。LocalSystem、提权的管理员以及守护进程运行所用的账户始终保留访问权限。
+- 安装程序会将组名解析为 ID，包括 LDAP、SSSD 和 Active Directory 组。如果某个名称无法解析，安装会停止。
+- `netbird service reconfigure` 会再次解析名称。
+- 要移除限制，请运行 `sudo netbird service reconfigure --allow-group ""`。
+
+<Note>
+  TCP 套接字无法承载该限制。如果你为使用 TCP 套接字的守护进程设置 `--allow-group`，守护进程不会启动。
+</Note>
+
+### 套接字位置
+
+本节适用于 Linux、macOS 和 FreeBSD，不适用于 Windows。
+
+当守护进程使用 `--allow-group` 启动时，它会更改套接字所属的组，并将套接字模式设为 `0660`。在此更改之前，守护进程会检查包含套接字的目录。如果满足以下任一条件，守护进程不会启动：
+
+- 其他账户可以写入该目录，且该目录没有 sticky bit。
+- 该目录的所有者既不是 root，也不是守护进程运行所用的账户。
+
+守护进程不会检查路径中更高层的目录。如果你用 `--daemon-addr` 或 `--json-socket` 设置了自定义套接字路径，请确保路径中的每个目录都由 root 或守护进程账户拥有，且其他用户无法写入这些目录。如果其他用户可以写入路径中的某个目录，它们就可以在守护进程应用限制时替换某个目录。
+
+默认套接字路径 `/var/run/netbird.sock` 和 `/var/run/netbird-http.sock` 满足这些要求。例如：
+
+| 套接字路径 | 结果 |
+|-------------|--------|
+| `/srv/sockets/netbird.sock`，其中 `/srv/sockets` 模式为 `0777` | 守护进程不会启动。 |
+| `/run/netbird/netbird.sock`，其中 root 拥有 `/run/netbird` 且模式为 `0755` | 支持。 |
+| `/home/alice/sockets/netbird/netbird.sock` | 不支持，因为用户可以写入路径中的某个目录。 |
+
+### 通过 MDM 设置允许的组
+
+在受管的 Windows 和 macOS 设备上，使用 `allowGroups` [MDM 策略键](/client/mdm-integration)。在 Windows 上，组策略名称为 **限制守护进程套接字**。
+
+- MDM 值会替换 `--allow-group` 值。空值会移除安装程序设置的限制。
+- 在 macOS 上，只设置一个组 ID，例如 `gid:1001`。
+- 在 Windows 上，设置逗号分隔的 SID 列表，例如 `sid:S-1-5-21-...`。
+- 请使用 ID 而非名称。守护进程在启动时读取该值。它最多等待 5 秒来解析名称。
+
+<Warning>
+  如果守护进程无法读取 MDM 策略或解析该值，它不会启动。此行为可防止在必须受限的设备上出现一个开放的套接字。
+</Warning>
+
+## 环境变量
+
+请在守护进程上设置这些变量。操作说明参见 [客户端环境变量](/client/environment-variables#setting-environment-variables)。
+
+| 变量 | 描述 |
+| --- | --- |
+| `NB_DISABLE_PROFILE_OWNERSHIP` | 设为 `true` 可关闭配置文件所有权。所有已识别的用户都可以使用所有配置文件并控制所有连接。Android 和 iOS 始终以这种方式工作。 |
+| `NB_DISABLE_DEFAULT_PROFILE_CLAIM` | 设为 `true` 可停止自动认领默认配置文件。此后默认配置文件在管理员认领它之前没有所有者。 |
+
+<Warning>
+  `NB_DISABLE_PROFILE_OWNERSHIP` 会移除本地用户之间的隔离。仅在单用户设备上使用。
+</Warning>
+
+## 从较早版本升级
+
+较早版本将每个用户的配置文件保存在一个单独的目录中，例如 `/var/lib/netbird/<username>/`，且不记录所有者。当新守护进程首次启动时，它会迁移这些配置文件。你的配置文件会保留在其目录中。
+
+迁移会执行以下步骤：
+
+1. 为不同用户目录中具有相同 ID 的配置文件分配新的唯一 ID。
+2. 记录最后活动用户的配置文件以及默认配置文件的所有者。
+3. 在 `profiles.v1` 目录中写入 `.migrated` 文件，例如 `/var/lib/netbird/profiles.v1/.migrated`。此文件表示迁移已完成。它包含配置文件布局的版本，例如 `{"version":1}`。
+
+如果迁移失败，守护进程会将错误写入日志，并在下次启动时重试。守护进程会将新配置文件保存在 `profiles.v1` 目录中。
+
+### 自动认领
+
+迁移之后，某些配置文件仍可能没有所有者。当用户发送请求时，守护进程会为其指定所有者：
+
+- **用户目录中的配置文件**。守护进程将名称与该目录匹配的用户记录为所有者。
+- **默认配置文件**。守护进程将第一个在设备控制台登录的用户记录为所有者。关于什么算作控制台，参见 [设置无头机器](#set-up-a-headless-machine)。
+
+Root 和管理员绝不会通过自动认领成为所有者。
+
+在没有控制台的设备（例如服务器）上，默认配置文件保持没有所有者。要为其指定所有者，请运行：
+
+```shell
+sudo netbird profile claim default --owner <owner>
+```
+
+## 设置无头机器
+
+无头机器（例如服务器或树莓派）在控制台没有用户。没有用户能自动认领默认配置文件。没有 root 权限的用户无法连接默认配置文件。
+
+当用户在本机本地登录时，该用户就在控制台：
+
+| 操作系统 | 控制台 |
+| --- | --- |
+| Linux | systemd-logind 中某个 seat 的活动本地会话。包括图形登录和本地终端上的文本登录。 |
+| macOS | 登录到图形会话的用户。 |
+| Windows | 登录到物理控制台会话的用户。 |
+| FreeBSD | 在本地虚拟终端登录的用户。 |
+
+以下会话不在控制台：
+
+- SSH 会话和其他远程会话。
+- Windows 上的远程桌面（RDP）会话。
+- 没有 logind 服务（systemd-logind 或 elogind）的 Linux 机器上的所有会话，例如容器。
+
+即使机器有屏幕和键盘，如果没有用户在本地登录，它也算无头。
+
+这保护了许多用户通过 SSH 访问的机器，例如共享服务器。如果第一个 SSH 用户认领了默认配置文件，该用户就能控制机器的连接并读取其配置。守护进程无法知道哪个 SSH 用户是正确的所有者，因此让管理员来决定。
+
+请使用以下两种方法之一。
+
+### 以 root 身份连接
+
+仅管理员管理的服务器请使用此方法。
+
+```shell
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+sudo netbird up --setup-key <SETUP_KEY>
+```
+
+默认配置文件保持没有所有者。每条更改连接的命令都要用 `sudo`，例如 `sudo netbird down`。
+
+### 将默认配置文件交给某个用户
+
+如果无 root 权限的用户必须控制连接，请使用此方法。
+
+```shell
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+sudo netbird profile claim default --owner <user>
+netbird up --setup-key <SETUP_KEY>
+```
+
+请以你用 `--owner` 设置的用户身份运行 `netbird up`。如果省略 `--owner`，所有者就是运行 `sudo` 的用户。
+
+## 连接如何在共享机器上工作
+
+配置文件所有权控制谁能操作守护进程，但不控制谁能通过连接发送流量。
+
+NetBird 连接属于整台机器。当用户连接时，守护进程会为机器上的所有用户创建网络接口、路由和 DNS 设置。守护进程还会在启动时使用最后活动的配置文件进行连接，这发生在任何用户登录之前。
+
+在共享机器上，这会带来以下结果：
+
+- **所有本地用户都使用该连接。** 如果 Alice 连接了，Bob 登录后可以访问与 Alice 相同的对等节点和资源。NetBird 访问策略适用于对等节点，而非本地用户。
+- **只有会话持有者控制守护进程。** Bob 无法断开、切换配置文件或读取详细状态。Bob 会收到一条消息，表明其他用户已使机器保持连接。
+- **所有者在登出后连接仍然保留。** 连接会一直保持，直到所有者或管理员运行 `netbird down`。
+
+<Warning>
+  请勿使用配置文件所有权来隔离本地用户的网络访问。共享机器只应被授予其所有用户都需要的访问权限。要在启动时阻止连接，请运行 `netbird up --disable-auto-connect`，或设置 `disableAutoConnect` [MDM 键](/client/mdm-integration)。
+</Warning>
+
+## 在用户之间共享配置文件
+
+在共享计算机上（例如实验室或前台），许多用户可以使用同一个配置文件。一个配置文件只有一个所有者，因此配置文件所有权会阻止其他用户。
+
+要让一组已知用户共享所有配置文件，请执行以下三个步骤：
+
+1. 将守护进程限制到某个组。只有该组中的用户可以连接到守护进程。
+2. 关闭配置文件所有权。组中的所有用户随后都可以使用所有配置文件并控制连接。
+3. 关闭默认配置文件的自动认领。没有这一步，控制台上的第一个用户会成为所有者。如果以后重新开启配置文件所有权，其他用户就会失去对默认配置文件的访问。
+
+组外的用户根本无法连接到守护进程。
+
+### Linux
+
+1. 创建组并添加用户：
+
+   ```shell
+   sudo groupadd netbird-users
+   sudo usermod -aG netbird-users alice
+   sudo usermod -aG netbird-users bob
+   ```
+
+2. 使用该组及环境变量安装服务：
+
+   ```shell
+   sudo netbird service install \
+     --allow-group netbird-users \
+     --service-env NB_DISABLE_PROFILE_OWNERSHIP=true,NB_DISABLE_DEFAULT_PROFILE_CLAIM=true
+   ```
+
+   如果服务已安装，请使用带有相同标志的 `netbird service reconfigure`。
+
+新的组成员身份会在用户下次登录时生效。
+
+### Windows
+
+在提权终端中，将组或账户设置为逗号分隔的列表：
+
+```shell
+netbird service install --allow-group "NetBird Users" --service-env NB_DISABLE_PROFILE_OWNERSHIP=true,NB_DISABLE_DEFAULT_PROFILE_CLAIM=true
+```
+
+管理员和 LocalSystem 始终保留访问权限。
+
+<Warning>
+  组中的所有用户都可以读取和更改所有配置文件，并连接或断开机器。只添加你信任其使用这台机器的 NetBird 连接的用户。
+</Warning>
+
+## 加固守护进程访问
+
+请根据以下建议应用于你的环境。
+
+### 所有环境
+
+- 在 Linux 和 macOS 上使用默认的 Unix 套接字，在 Windows 上使用默认的命名管道。不要使用 TCP 套接字。TCP 套接字不携带调用者身份且已弃用。
+- 保持 HTTP/JSON 套接字关闭，除非某个集成需要它。它默认关闭。
+- 将 `--allow-group` 设置为包含机器上使用 NetBird 的用户的组。组外的用户无法连接到守护进程。
+- 不要在没有 `--allow-group` 的情况下设置 `NB_DISABLE_PROFILE_OWNERSHIP`。
+
+### 服务器
+
+- 以 root 身份连接，仅在某个用户必须控制连接时才将默认配置文件交给该用户。
+- 设置 `NB_DISABLE_DEFAULT_PROFILE_CLAIM=true`。这样在本地终端登录的用户就无法认领默认配置文件。
+- 将 `--allow-group` 设置为管理员组，或设置为空组。Root 保留访问权限。
+
+### 受管设备
+
+- 使用组 ID（而非名称）设置 `allowGroups` [MDM 键](/client/mdm-integration)。这样守护进程在启动时无需等待目录服务器。
+- 如果用户不得更改配置，请设置 `disableProfiles` 或 `disableUpdateSettings`。
+
+### 容器与 rootless 守护进程
+
+- 如果守护进程不以 root 身份运行，则其运行所用的用户就是特权用户。不要以该用户运行其他工作负载。
+
+## 故障排查
+
+<Note>
+  本节中的命令在 Linux 和 macOS 上使用 `sudo`。在 Windows 上，请去掉 `sudo` 并在提权终端中运行命令。
+</Note>
+
+### 其他用户已使这台机器保持连接
+
+**症状：** 一条命令失败，并显示其他用户已使机器保持连接的消息。
+
+**原因：** 其他用户发起了当前连接。
+
+**修复：** 请该用户断开连接，或运行 `sudo netbird down`。
+
+### 配置文件属于其他用户
+
+**症状：** 一条命令失败，并显示配置文件属于其他用户的消息。
+
+**原因：** 你不拥有该配置文件。
+
+**修复：** 使用你拥有的配置文件。或者请管理员运行 `sudo netbird profile claim <profile> --owner <your-user>`。
+
+### 配置文件没有记录所有者
+
+**症状：** 一条命令失败，并显示配置文件没有记录所有者的消息。
+
+**原因：** 该配置文件未被认领。这在无控制台的设备上，或当你通过 SSH 连接时很常见。
+
+**修复：** 运行错误消息中显示的 `netbird profile claim` 命令。
+
+### 配置文件列表中缺少某个配置文件
+
+**原因：** `netbird profile list` 只显示你拥有的配置文件。
+
+**修复：** 要查看所有配置文件及其所有者，请运行 `sudo netbird profile list --show-owner`。
+
+### 详细状态不可用
+
+**症状：** `netbird status` 显示 `Detailed status is unavailable: the connection belongs to another user.`
+
+**原因：** 其他用户持有该连接。你只能看到守护进程状态。
+
+### 设置允许的组后守护进程无法启动
+
+**可能的原因：**
+
+- 组名无法解析。
+- 你在 Linux 或 macOS 上设置了多个组。
+- 守护进程或 JSON 套接字使用了 TCP 套接字。
+- 守护进程无法读取 MDM 策略。
+
+**修复：** 阅读守护进程日志。日志会显示上述哪个原因导致守护进程无法启动。
+
+### 服务命令因组名无法解析而失败
+
+**症状：** 在 Windows 上，`netbird service install` 和 `netbird service reconfigure` 失败并返回类似错误：
+
+```text
+Error: resolve allowed group "netbird": look up account: The trust relationship between this workstation and the primary domain failed.
+```
+
+**原因：** 服务将 `--allow-group` 名称保存在 `%ProgramData%\Netbird\service.json` 中。每次 `install` 和 `reconfigure` 都会重新解析这些名称。如果设备无法连接到域控制器，名称就无法解析，命令会停止。
+
+**修复：** 在提权终端中执行以下任一操作：
+
+- 要保留限制，请设置组 SID。安装程序不会查找 SID。`service.json` 中的 `allow_group_ids` 字段显示上次安装时的 SID。
+
+  ```shell
+  # Service is installed
+  netbird service reconfigure --allow-group sid:<SID>
+  # Service is not installed
+  netbird service install --allow-group sid:<SID>
+  ```
+
+- 要移除限制，请设置空值：
+
+  ```shell
+  # Service is installed
+  netbird service reconfigure --allow-group=""
+  # Service is not installed
+  netbird service install --allow-group=""
+  ```
+
+`reconfigure` 只适用于已安装的服务。要检查，请运行 `netbird service status`。
+
+**确认：** 运行 `netbird service status`。然后以组中的用户身份连接守护进程，例如用 `netbird status`。
+
+### 远程桌面用户无法使用默认配置文件
+
+**症状：** 远程桌面会话中的用户收到配置文件没有记录所有者的消息。
+
+**原因：** 只有控制台上的用户才能自动认领默认配置文件。在 Windows 上，远程桌面（RDP）会话中的用户不在控制台。在 Linux 上，远程会话中的用户不在控制台。
+
+**修复：** 请管理员为该用户认领默认配置文件：
+
+  ```shell
+  netbird profile claim default --owner <user>
+  ```
+
+### 升级后用户失去对默认配置文件的访问
+
+**症状：** 升级后，之前使用默认配置文件的用户收到配置文件属于其他用户的消息。
+
+**原因：** 迁移会将默认配置文件交给最后处于活动状态的用户。一个配置文件只有一个所有者。
+
+**修复：** 其他每个用户都用 `netbird profile add` 添加自己的配置文件。要将默认配置文件交给其他用户，请运行 `sudo netbird profile claim default --owner <user>`。
+
+### 升级后客户端使用默认配置文件
+
+**症状：** 升级后，守护进程使用默认配置文件启动，而不是之前活动的配置文件。守护进程日志显示 `starting on the default profile, the active one could not be resolved`。
+
+**原因：** 不同用户的配置文件具有相同的 ID。迁移无法找出其中哪个是活动的。守护进程使用默认配置文件，因此不会用其他用户的配置文件连接。迁移会在下次启动时重试。
+
+**修复：**
+
+1. 重启服务。迁移随后会为每个配置文件分配唯一 ID。
+
+   ```shell
+   sudo netbird service restart
+   ```
+
+2. 找到你的配置文件的 ID 并选择它：
+
+   ```shell
+   netbird profile list --show-id
+   netbird profile select <id-prefix>
+   ```
+
+**确认：** 守护进程日志显示 `profile migration complete`。
+
+### 较早版本的配置文件没有所有者
+
+**症状：** 用户对其在较早版本中创建的配置文件收到配置文件没有记录所有者的消息。守护进程日志显示 `cannot resolve ... to an account name, its legacy profiles stay unowned`。
+
+**原因：** 守护进程会尝试将旧配置文件交给账户名与配置文件目录匹配的用户。守护进程无法获取该账户名。例如账户被重命名或删除，或 LDAP / Active Directory 服务器不可用。
+
+**修复：** 如果目录服务器不可用，请在服务器可用时再次运行命令。守护进程会在每次请求时重试。如果账户被重命名或删除，请管理员运行 `sudo netbird profile claim <profile> --owner <user>`。
+
+在加入 Microsoft Entra ID 的 Windows 设备上，原因不同。参见 [在加入 Microsoft Entra ID 的设备上配置文件没有所有者](#profiles-have-no-owner-on-a-microsoft-entra-id-joined-device)。
+
+### 在加入 Microsoft Entra ID 的设备上配置文件没有所有者
+
+**症状：** 在加入 Microsoft Entra ID 的 Windows 设备上，你在 0.83.0 版本之前创建的配置文件在升级后没有所有者。NetBird 应用不显示状态、不显示网络，且 **出口节点** 菜单为空。在提权终端中运行 `netbird` 命令可以正常工作。守护进程日志显示以下几行：
+
+```text
+profile migration did not finish, retrying on next start: resolve "<DOMAIN>\\<user>": No mapping between account names and security IDs was done.
+cannot resolve sid:S-1-12-1-... to an account name, its legacy profiles stay unowned: No mapping between account names and security IDs was done.
+```
+
+默认配置文件不受影响。守护进程会为控制台上的用户认领它，而不查找账户名。
+
+**原因：** NetBird 0.83.0 会查找账户名以找到旧配置文件的所有者。在加入 Entra ID 的设备上，对 Entra 账户的此查找会失败，尽管这些账户是有效的。守护进程会在每次请求和每次启动时重试，但查找始终失败。已知加入本地 Active Directory 域的设备不受影响。
+
+要检查你的设备是如何加入的，请运行 `dsregcmd /status`。加入 Entra ID 的设备会显示 `AzureAdJoined : YES` 和 `DomainJoined : NO`。
+
+**修复：** 通过配置文件的安全标识符（SID）为其指定所有者。按 SID 认领不会查找账户名。
+
+1. 以应拥有该配置文件的用户身份，打开一个 **未** 提权的终端并获取你的 SID：
+
+   ```shell
+   whoami /user
+   ```
+
+   SID 以 `S-1-12-1-` 开头。
+
+2. 在提权终端中，找到所有者列显示 `unowned` 的配置文件：
+
+   ```shell
+   netbird profile list --show-owner --show-id
+   ```
+
+   只认领该用户创建的配置文件。旧配置文件存储在一个以创建它的账户命名的文件夹中（不含反斜杠），例如 `AzureAD\bob` 对应 `C:\ProgramData\Netbird\AzureADbob\<id>.json`。如果你不确定某个配置文件属于谁，请不要认领它。请向设备管理员查明是谁创建的。
+
+   如果两个配置文件名称相同，请在下一条命令中使用 ID 或 ID 前缀作为 `<profile>`。
+
+3. 为该 SID 认领配置文件：
+
+   ```shell
+   netbird profile claim <profile> --owner "sid:<SID>"
+   ```
+
+   命令会打印 `Profile <id> claimed for sid:S-1-12-1-...`。
+
+不要在这些设备上使用 `--owner <DOMAIN>\<user>`。这种形式会查找账户名，并因相同原因失败。对该用户每个没有所有者的旧配置文件重复这些步骤。认领会让用户获得该配置文件的配置和对其连接的控制权，因此绝不要替其他用户认领配置文件。
+
+不要关闭配置文件所有权来解决此问题。按 SID 认领可以为用户解决问题，并保留用户之间的隔离。
+
+**确认：** NetBird 应用重新显示状态和网络。守护进程日志不再显示该用户的 `DENY` 行。
+
+### 某个集成失去了对守护进程的访问
+
+**症状：** 某个监控工具、脚本或计划作业获得的状态信息比以前少，或守护进程拒绝其请求。
+
+**原因：** 该集成以不拥有活动配置文件的用户身份运行。该用户只能获得基本状态。守护进程会拒绝连接、断开或更改配置文件的请求。
+
+**修复：** 以配置文件所有者的身份或以 root 身份运行该集成。如果该集成使用 TCP 套接字，请改为 Unix 套接字或命名管道。参见 [TCP 套接字（已弃用）](/client/grpc-socket#tcp-sockets-deprecated)。
+
+### 临时关闭配置文件所有权
+
+如果升级导致某个关键工作流中断，你可以先关闭配置文件所有权，直到查明原因：
+
+```shell
+sudo netbird service reconfigure --service-env NB_DISABLE_PROFILE_OWNERSHIP=true
+```
+
+<Warning>
+  这会移除本地用户之间的隔离。所有已识别的用户都可以使用所有配置文件并控制所有连接。请仅短时间使用。
+</Warning>
+
+要重新开启配置文件所有权，请运行：
+
+```shell
+sudo netbird service reconfigure --service-env NB_DISABLE_PROFILE_OWNERSHIP=false
+```
+
+### 收集支持所需的信息
+
+调试包包含 `profiles.txt` 和 `active_profile.json`。这些文件显示每个配置文件、其所有者以及活动配置文件。操作说明参见 [排查客户端问题](/help/troubleshooting-client)。

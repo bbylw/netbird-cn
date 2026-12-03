@@ -1,0 +1,128 @@
+---
+title: "使用个人访问令牌实现自动化设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '创建第一个自托管 NetBird 所有者用户，并从设置 API 返回个人访问令牌以供自动化使用。'
+
+# 使用个人访问令牌实现自动化设置
+
+自托管 NetBird 通常会通过 Dashboard 设置页面创建第一个所有者用户。对于自动化和基础设施即代码（infrastructure-as-code）工作流，你可以启用设置时创建个人访问令牌（PAT）的功能，并直接调用设置 API。
+
+当设置 `NB_SETUP_PAT_ENABLED=true` 时，`POST /api/setup` 可以创建第一个所有者用户，并在响应中返回一次性的明文 PAT。使用此令牌通过 [NetBird API](/api/introduction) 引导启动实例，然后轮换它或将其替换为服务用户令牌。
+
+<Warning>
+设置时创建 PAT 的功能默认处于禁用状态。在需要完成设置之前，设置端点是未经身份验证的，因此请仅在受控的引导启动工作流中启用此功能。请安全地存储返回的令牌；NetBird 只会显示一次明文令牌。
+</Warning>
+
+## 要求
+
+- 使用嵌入式 IdP/本地用户设置流程的自托管 NetBird 部署。
+- 尚不存在 NetBird 账户或所有者用户。设置端点仅在需要完成设置时有效。
+- 能够通过你的 NetBird URL 访问 Management HTTP API，例如 `https://netbird.example.com/api/setup`。
+
+## 启用设置时创建 PAT
+
+在 Management 服务器容器上设置 `NB_SETUP_PAT_ENABLED=true`。
+
+对于当前的快速启动/一体化服务器部署，将其添加到 `netbird-server` 服务的环境变量中：
+
+```yaml {{ title: 'docker-compose.yml' }}
+services:
+  netbird-server:
+    environment:
+      - NB_SETUP_PAT_ENABLED=true
+```
+
+对于较旧的多容器部署，将相同的变量添加到 `management` 服务的环境变量中。
+
+更改环境变量后，重启受影响的服务：
+
+```bash
+docker compose up -d
+```
+
+<Note>
+在第一次设置完成后，你可以再次禁用 `NB_SETUP_PAT_ENABLED`。一旦账户存在，`/api/setup` 就会返回设置已完成的错误，无法再创建其他用户或令牌。
+</Note>
+
+## 调用设置 API
+
+在设置请求中发送 `create_pat: true`。可以选择将 `pat_expire_in` 设置为令牌的有效期（以天为单位）。
+
+```bash {{ title: '创建第一个所有者用户和 PAT' }}
+NETBIRD_URL="https://netbird.example.com"
+
+curl -fsS -X POST "${NETBIRD_URL}/api/setup" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "admin@example.com",
+    "name": "Admin User",
+    "password": "use-a-long-random-password",
+    "create_pat": true,
+    "pat_expire_in": 7
+  }'
+```
+
+响应示例：
+
+```json
+{
+  "user_id": "abc123def456",
+  "email": "admin@example.com",
+  "personal_access_token": "nbp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+}
+```
+
+响应中包含 `Cache-Control: no-store`，因为它可能包含明文令牌。请避免在 CI/CD 系统中记录响应正文。
+
+## 请求字段
+
+| 字段 | 必填 | 描述 |
+|-------|----------|-------------|
+| `email` | 是 | 第一个所有者用户的电子邮件地址。 |
+| `name` | 是 | 第一个所有者用户的显示名称。 |
+| `password` | 是 | 第一个所有者用户的密码。 |
+| `create_pat` | 否 | 设置为 `true` 以请求设置 PAT。除非 `NB_SETUP_PAT_ENABLED=true`，否则此字段会被忽略。 |
+| `pat_expire_in` | 否 | PAT 的有效期（以天为单位）。仅在 `create_pat` 为 true 时适用。默认值为 `1`；允许的范围为 `1` 到 `365`。 |
+
+如果省略 `create_pat` 或将其设置为 false，设置过程只会创建所有者用户。如果 `NB_SETUP_PAT_ENABLED` 未设置为 `true`，NetBird 会忽略 PAT 请求，并返回不包含 `personal_access_token` 的设置响应。
+
+## 使用令牌
+
+通过 `Authorization: Token` 请求头使用返回的 PAT：
+
+```bash {{ title: '将设置 PAT 与 NetBird API 一起使用' }}
+NETBIRD_PAT="nbp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+
+curl -fsS "${NETBIRD_URL}/api/users" \
+  -H "Authorization: Token ${NETBIRD_PAT}"
+```
+
+常见的引导启动任务包括通过 NetBird API 创建用户、服务用户、安装密钥、组、策略和路由。要以声明方式从 playbook 运行这些任务，请参阅[使用 Ansible 配置 NetBird](/selfhosted/iac/ansible)。
+
+<Note>
+对于长时间运行的自动化任务，请在引导启动后创建专用的服务用户和 PAT。然后设置 PAT 过期或将其删除。
+</Note>
+
+## 故障排查
+
+### 响应中不包含 `personal_access_token`
+
+请检查以下各项：
+
+- `NB_SETUP_PAT_ENABLED=true` 已在 Management 服务器容器上设置。
+- 更改环境变量后已重启服务。
+- 请求中包含 `"create_pat": true`。
+
+### 端点返回设置已完成
+
+`/api/setup` 仅在第一个账户创建之前可用。如果设置已经完成，请使用现有的管理员用户从 Dashboard 或 API 创建 PAT。
+
+### 请求因有效期无效而失败
+
+`pat_expire_in` 必须介于 `1` 到 `365` 天之间。省略该字段即可使用默认值 `1` 天。
+
+### 创建所有者用户后设置失败
+
+如果账户或 PAT 配置失败，NetBird 会回滚由设置创建的资源，以便可以重试设置。修复报告的错误后，再次调用 `/api/setup`。

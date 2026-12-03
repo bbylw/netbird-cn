@@ -1,0 +1,2334 @@
+---
+title: "策略.Mdx"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const title = '策略'
+
+
+
+## 列出所有策略  {{ tag: 'GET' , label: '/api/policies' }}
+
+<Row>
+  <Col>
+    返回所有策略的列表
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/policies">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/policies \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/policies',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/policies"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/policies"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/policies")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/policies")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/policies',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+[
+  {
+    "name": "ch8i4ug6lnn4g9hqv7mg",
+    "description": "This is a default policy that allows connections between all the resources",
+    "enabled": true,
+    "id": "ch8i4ug6lnn4g9hqv7mg",
+    "source_posture_checks": [
+      "chacdk86lnnboviihd70"
+    ],
+    "rules": [
+      {
+        "name": "Default",
+        "description": "This is a default rule that allows connections between all the resources",
+        "enabled": true,
+        "action": "accept",
+        "bidirectional": true,
+        "protocol": "tcp",
+        "port_ranges": [
+          {
+            "start": 80,
+            "end": 320
+          }
+        ],
+        "authorized_groups": {
+          "description": "Map of user group ids to a list of local users",
+          "type": "object",
+          "additionalProperties": [
+            "group1"
+          ]
+        },
+        "id": "ch8i4ug6lnn4g9hqv7mg",
+        "sources": [
+          {
+            "id": "ch8i4ug6lnn4g9hqv7m0",
+            "name": "devs",
+            "peers_count": 2,
+            "resources_count": 5,
+            "issued": "api"
+          }
+        ],
+        "sourceResource": {
+          "id": "chacdk86lnnboviihd7g",
+          "type": "host"
+        },
+        "destinations": [
+          {
+            "id": "ch8i4ug6lnn4g9hqv7m0",
+            "name": "devs",
+            "peers_count": 2,
+            "resources_count": 5,
+            "issued": "api"
+          }
+        ],
+        "destinationResource": {
+          "id": "chacdk86lnnboviihd7g",
+          "type": "host"
+        }
+      }
+    ]
+  }
+]
+```
+```json {{ title: '模式' }}
+[
+  {
+    "name": "string",
+    "description": "string",
+    "enabled": "boolean",
+    "id": "string",
+    "source_posture_checks": [
+      "string"
+    ],
+    "rules": [
+      {
+        "name": "string",
+        "description": "string",
+        "enabled": "boolean",
+        "action": "string",
+        "bidirectional": "boolean",
+        "protocol": "string",
+        "ports": [
+          "string"
+        ],
+        "port_ranges": [
+          {
+            "start": "integer",
+            "end": "integer"
+          }
+        ],
+        "authorized_groups": {
+          "description": "Map of user group ids to a list of local users",
+          "type": "object",
+          "additionalProperties": [
+            "string"
+          ]
+        },
+        "id": "string",
+        "sources": [
+          {
+            "id": "string",
+            "name": "string",
+            "peers_count": "integer",
+            "resources_count": "integer",
+            "issued": "string"
+          }
+        ],
+        "sourceResource": {
+          "id": "string",
+          "type": "string"
+        },
+        "destinations": [
+          {
+            "id": "string",
+            "name": "string",
+            "peers_count": "integer",
+            "resources_count": "integer",
+            "issued": "string"
+          }
+        ],
+        "destinationResource": {
+          "id": "string",
+          "type": "string"
+        }
+      }
+    ]
+  }
+]
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 创建策略  {{ tag: 'POST' , label: '/api/policies' }}
+
+<Row>
+  <Col>
+    创建策略
+            
+    ### 请求体参数
+    
+    <Properties><Property name="name" type="string" required={true}>
+        
+            策略名称标识符
+        
+        </Property>
+    <Property name="description" type="string" required={false}>
+        
+            策略的友好描述
+        
+        </Property>
+    <Property name="enabled" type="boolean" required={true}>
+        
+            策略状态
+        
+        </Property>
+    <Property name="source_posture_checks" type="string[]" required={false}>
+        
+            应用于策略源组的态势检查 ID
+        
+        </Property>
+    <Property name="rules" type="object[]" required={true}>
+        
+            <details className="custom-details" open>
+                <summary>用于策略 UI 编辑器的策略规则对象</summary>
+                <Properties>
+                
+                    <Properties><Property name="name" type="string" required={true}>
+        
+            策略规则名称标识符
+        
+        </Property>
+    <Property name="description" type="string" required={false}>
+        
+            策略规则的友好描述
+        
+        </Property>
+    <Property name="enabled" type="boolean" required={true}>
+        
+            策略规则状态
+        
+        </Property>
+    <Property name="action" type="string" required={true} enumList={["accept","drop"]}>
+        
+            策略规则接受或丢弃数据包
+        
+        </Property>
+    <Property name="bidirectional" type="boolean" required={true}>
+        
+            定义该规则是否双向适用（对源和目的均适用）。
+        
+        </Property>
+    <Property name="protocol" type="string" required={true} enumList={["all","tcp","udp","icmp","netbird-ssh"]}>
+        
+            策略规则的流量类型
+        
+        </Property>
+    <Property name="ports" type="string[]" required={false}>
+        
+            策略规则影响的端口。与 `port_ranges` 互斥。规则只能接受单个端口或端口范围，不能同时使用两者。
+        
+        </Property>
+    <Property name="port_ranges" type="object[]" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>策略规则影响的端口范围列表。与 `ports` 互斥。要在同一规则中混合使用单个端口和端口范围，请将每个单端口表示为起始值和结束值相同的范围（例如 start 443、end 443）。</summary>
+                <Properties>
+                
+                    <Properties><Property name="start" type="integer" required={true}>
+        
+            范围的起始端口
+        
+        </Property>
+    <Property name="end" type="integer" required={true}>
+        
+            范围的结束端口
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    <Property name="authorized_groups" type="object" required={false}>
+        
+            用户组 ID 到本地用户列表的映射
+        
+        </Property>
+    <Property name="id" type="string" required={false}>
+        
+            策略规则 ID
+        
+        </Property>
+    <Property name="sources" type="string[]" required={false}>
+        
+            策略规则的源组 ID
+        
+        </Property>
+    <Property name="sourceResource" type="object" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>更多信息</summary>
+                <Properties>
+                
+                    <Properties><Property name="id" type="string" required={true}>
+        
+            资源 ID
+        
+        </Property>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+        
+            根据地址推断的网络资源类型
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    <Property name="destinations" type="string[]" required={false}>
+        
+            策略规则的目的组 ID
+        
+        </Property>
+    <Property name="destinationResource" type="object" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>更多信息</summary>
+                <Properties>
+                
+                    <Properties><Property name="id" type="string" required={true}>
+        
+            资源 ID
+        
+        </Property>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+        
+            根据地址推断的网络资源类型
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    </Properties>
+
+    
+       </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="POST" label="/api/policies">
+```bash {{ title: 'cURL' }}
+curl -X POST https://api.netbird.io/api/policies \
+-H 'Accept: application/json' \
+-H 'Content-Type: application/json' \
+-H 'Authorization: Token <TOKEN>' \
+--data-raw '{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}'
+```
+
+```js
+const axios = require('axios');
+let data = JSON.stringify({
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+});
+let config = {
+  method: 'post',
+  maxBodyLength: Infinity,
+  url: '/api/policies',
+  headers: {     
+    'Accept': 'application/json',    
+    'Content-Type': 'application/json',
+    'Authorization': 'Token <TOKEN>'
+  },  
+  data : data
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/policies"
+payload = json.dumps({
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+})
+headers = {   
+  'Content-Type': 'application/json',  
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("POST", url, headers=headers, data=payload)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/policies"
+  method := "POST"
+  
+  payload := strings.NewReader(`{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}`)
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, payload)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+  
+  req.Header.Add("Content-Type", "application/json")  
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/policies")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Post.new(url)
+request["Content-Type"] = "application/json"
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+request.body = JSON.dump({
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+})
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+MediaType mediaType = MediaType.parse("application/json");
+RequestBody body = RequestBody.create(mediaType, '{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}');
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/policies")
+  .method("POST", body)  
+  .addHeader("Content-Type", "application/json")  
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/policies',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'POST',  
+  CURLOPT_POSTFIELDS => '{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}',
+  CURLOPT_HTTPHEADER => array(    
+    'Content-Type: application/json',    
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "id": "ch8i4ug6lnn4g9hqv7mg",
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        {
+          "id": "ch8i4ug6lnn4g9hqv7m0",
+          "name": "devs",
+          "peers_count": 2,
+          "resources_count": 5,
+          "issued": "api"
+        }
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        {
+          "id": "ch8i4ug6lnn4g9hqv7m0",
+          "name": "devs",
+          "peers_count": 2,
+          "resources_count": 5,
+          "issued": "api"
+        }
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}
+```
+```json {{ title: '模式' }}
+{
+  "name": "string",
+  "description": "string",
+  "enabled": "boolean",
+  "id": "string",
+  "source_posture_checks": [
+    "string"
+  ],
+  "rules": [
+    {
+      "name": "string",
+      "description": "string",
+      "enabled": "boolean",
+      "action": "string",
+      "bidirectional": "boolean",
+      "protocol": "string",
+      "ports": [
+        "string"
+      ],
+      "port_ranges": [
+        {
+          "start": "integer",
+          "end": "integer"
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "string"
+        ]
+      },
+      "id": "string",
+      "sources": [
+        {
+          "id": "string",
+          "name": "string",
+          "peers_count": "integer",
+          "resources_count": "integer",
+          "issued": "string"
+        }
+      ],
+      "sourceResource": {
+        "id": "string",
+        "type": "string"
+      },
+      "destinations": [
+        {
+          "id": "string",
+          "name": "string",
+          "peers_count": "integer",
+          "resources_count": "integer",
+          "issued": "string"
+        }
+      ],
+      "destinationResource": {
+        "id": "string",
+        "type": "string"
+      }
+    }
+  ]
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 获取策略  {{ tag: 'GET' , label: '/api/policies/{policyId}' }}
+
+<Row>
+  <Col>
+    获取策略信息
+    
+    ### 路径参数
+    <Properties>
+        
+          <Property name="policyId" type="string" required={true}> 
+            策略的唯一标识符
+          </Property>
+            </Properties>
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/policies/{policyId}">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/policies/{policyId} \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/policies/{policyId}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/policies/{policyId}"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/policies/{policyId}"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/policies/{policyId}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/policies/{policyId}")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/policies/{policyId}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "id": "ch8i4ug6lnn4g9hqv7mg",
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        {
+          "id": "ch8i4ug6lnn4g9hqv7m0",
+          "name": "devs",
+          "peers_count": 2,
+          "resources_count": 5,
+          "issued": "api"
+        }
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        {
+          "id": "ch8i4ug6lnn4g9hqv7m0",
+          "name": "devs",
+          "peers_count": 2,
+          "resources_count": 5,
+          "issued": "api"
+        }
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}
+```
+```json {{ title: '模式' }}
+{
+  "name": "string",
+  "description": "string",
+  "enabled": "boolean",
+  "id": "string",
+  "source_posture_checks": [
+    "string"
+  ],
+  "rules": [
+    {
+      "name": "string",
+      "description": "string",
+      "enabled": "boolean",
+      "action": "string",
+      "bidirectional": "boolean",
+      "protocol": "string",
+      "ports": [
+        "string"
+      ],
+      "port_ranges": [
+        {
+          "start": "integer",
+          "end": "integer"
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "string"
+        ]
+      },
+      "id": "string",
+      "sources": [
+        {
+          "id": "string",
+          "name": "string",
+          "peers_count": "integer",
+          "resources_count": "integer",
+          "issued": "string"
+        }
+      ],
+      "sourceResource": {
+        "id": "string",
+        "type": "string"
+      },
+      "destinations": [
+        {
+          "id": "string",
+          "name": "string",
+          "peers_count": "integer",
+          "resources_count": "integer",
+          "issued": "string"
+        }
+      ],
+      "destinationResource": {
+        "id": "string",
+        "type": "string"
+      }
+    }
+  ]
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 更新策略  {{ tag: 'PUT' , label: '/api/policies/{policyId}' }}
+
+<Row>
+  <Col>
+    更新/替换策略
+    
+    ### 路径参数
+    <Properties>
+        
+          <Property name="policyId" type="string" required={true}> 
+            策略的唯一标识符
+          </Property>
+            </Properties>
+            
+    ### 请求体参数
+    
+    <Properties><Property name="name" type="string" required={true}>
+        
+            策略名称标识符
+        
+        </Property>
+    <Property name="description" type="string" required={false}>
+        
+            策略的友好描述
+        
+        </Property>
+    <Property name="enabled" type="boolean" required={true}>
+        
+            策略状态
+        
+        </Property>
+    <Property name="source_posture_checks" type="string[]" required={false}>
+        
+            应用于策略源组的态势检查 ID
+        
+        </Property>
+    <Property name="rules" type="object[]" required={true}>
+        
+            <details className="custom-details" open>
+                <summary>用于策略 UI 编辑器的策略规则对象</summary>
+                <Properties>
+                
+                    <Properties><Property name="name" type="string" required={true}>
+        
+            策略规则名称标识符
+        
+        </Property>
+    <Property name="description" type="string" required={false}>
+        
+            策略规则的友好描述
+        
+        </Property>
+    <Property name="enabled" type="boolean" required={true}>
+        
+            策略规则状态
+        
+        </Property>
+    <Property name="action" type="string" required={true} enumList={["accept","drop"]}>
+        
+            策略规则接受或丢弃数据包
+        
+        </Property>
+    <Property name="bidirectional" type="boolean" required={true}>
+        
+            定义该规则是否双向适用（对源和目的均适用）。
+        
+        </Property>
+    <Property name="protocol" type="string" required={true} enumList={["all","tcp","udp","icmp","netbird-ssh"]}>
+        
+            策略规则的流量类型
+        
+        </Property>
+    <Property name="ports" type="string[]" required={false}>
+        
+            策略规则影响的端口。与 `port_ranges` 互斥。规则只能接受单个端口或端口范围，不能同时使用两者。
+        
+        </Property>
+    <Property name="port_ranges" type="object[]" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>策略规则影响的端口范围列表。与 `ports` 互斥。要在同一规则中混合使用单个端口和端口范围，请将每个单端口表示为起始值和结束值相同的范围（例如 start 443、end 443）。</summary>
+                <Properties>
+                
+                    <Properties><Property name="start" type="integer" required={true}>
+        
+            范围的起始端口
+        
+        </Property>
+    <Property name="end" type="integer" required={true}>
+        
+            范围的结束端口
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    <Property name="authorized_groups" type="object" required={false}>
+        
+            用户组 ID 到本地用户列表的映射
+        
+        </Property>
+    <Property name="id" type="string" required={false}>
+        
+            策略规则 ID
+        
+        </Property>
+    <Property name="sources" type="string[]" required={false}>
+        
+            策略规则的源组 ID
+        
+        </Property>
+    <Property name="sourceResource" type="object" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>更多信息</summary>
+                <Properties>
+                
+                    <Properties><Property name="id" type="string" required={true}>
+        
+            资源 ID
+        
+        </Property>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+        
+            根据地址推断的网络资源类型
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    <Property name="destinations" type="string[]" required={false}>
+        
+            策略规则的目的组 ID
+        
+        </Property>
+    <Property name="destinationResource" type="object" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>更多信息</summary>
+                <Properties>
+                
+                    <Properties><Property name="id" type="string" required={true}>
+        
+            资源 ID
+        
+        </Property>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+        
+            根据地址推断的网络资源类型
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    </Properties>
+
+    
+       </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="PUT" label="/api/policies/{policyId}">
+```bash {{ title: 'cURL' }}
+curl -X PUT https://api.netbird.io/api/policies/{policyId} \
+-H 'Accept: application/json' \
+-H 'Content-Type: application/json' \
+-H 'Authorization: Token <TOKEN>' \
+--data-raw '{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}'
+```
+
+```js
+const axios = require('axios');
+let data = JSON.stringify({
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+});
+let config = {
+  method: 'put',
+  maxBodyLength: Infinity,
+  url: '/api/policies/{policyId}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Content-Type': 'application/json',
+    'Authorization': 'Token <TOKEN>'
+  },  
+  data : data
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/policies/{policyId}"
+payload = json.dumps({
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+})
+headers = {   
+  'Content-Type': 'application/json',  
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("PUT", url, headers=headers, data=payload)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/policies/{policyId}"
+  method := "PUT"
+  
+  payload := strings.NewReader(`{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}`)
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, payload)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+  
+  req.Header.Add("Content-Type", "application/json")  
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/policies/{policyId}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Put.new(url)
+request["Content-Type"] = "application/json"
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+request.body = JSON.dump({
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+})
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+MediaType mediaType = MediaType.parse("application/json");
+RequestBody body = RequestBody.create(mediaType, '{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}');
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/policies/{policyId}")
+  .method("PUT", body)  
+  .addHeader("Content-Type", "application/json")  
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/policies/{policyId}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'PUT',  
+  CURLOPT_POSTFIELDS => '{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        "ch8i4ug6lnn4g9hqv797"
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        "ch8i4ug6lnn4g9h7v7m0"
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}',
+  CURLOPT_HTTPHEADER => array(    
+    'Content-Type: application/json',    
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "name": "ch8i4ug6lnn4g9hqv7mg",
+  "description": "This is a default policy that allows connections between all the resources",
+  "enabled": true,
+  "id": "ch8i4ug6lnn4g9hqv7mg",
+  "source_posture_checks": [
+    "chacdk86lnnboviihd70"
+  ],
+  "rules": [
+    {
+      "name": "Default",
+      "description": "This is a default rule that allows connections between all the resources",
+      "enabled": true,
+      "action": "accept",
+      "bidirectional": true,
+      "protocol": "tcp",
+      "port_ranges": [
+        {
+          "start": 80,
+          "end": 320
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "group1"
+        ]
+      },
+      "id": "ch8i4ug6lnn4g9hqv7mg",
+      "sources": [
+        {
+          "id": "ch8i4ug6lnn4g9hqv7m0",
+          "name": "devs",
+          "peers_count": 2,
+          "resources_count": 5,
+          "issued": "api"
+        }
+      ],
+      "sourceResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      },
+      "destinations": [
+        {
+          "id": "ch8i4ug6lnn4g9hqv7m0",
+          "name": "devs",
+          "peers_count": 2,
+          "resources_count": 5,
+          "issued": "api"
+        }
+      ],
+      "destinationResource": {
+        "id": "chacdk86lnnboviihd7g",
+        "type": "host"
+      }
+    }
+  ]
+}
+```
+```json {{ title: '模式' }}
+{
+  "name": "string",
+  "description": "string",
+  "enabled": "boolean",
+  "id": "string",
+  "source_posture_checks": [
+    "string"
+  ],
+  "rules": [
+    {
+      "name": "string",
+      "description": "string",
+      "enabled": "boolean",
+      "action": "string",
+      "bidirectional": "boolean",
+      "protocol": "string",
+      "ports": [
+        "string"
+      ],
+      "port_ranges": [
+        {
+          "start": "integer",
+          "end": "integer"
+        }
+      ],
+      "authorized_groups": {
+        "description": "Map of user group ids to a list of local users",
+        "type": "object",
+        "additionalProperties": [
+          "string"
+        ]
+      },
+      "id": "string",
+      "sources": [
+        {
+          "id": "string",
+          "name": "string",
+          "peers_count": "integer",
+          "resources_count": "integer",
+          "issued": "string"
+        }
+      ],
+      "sourceResource": {
+        "id": "string",
+        "type": "string"
+      },
+      "destinations": [
+        {
+          "id": "string",
+          "name": "string",
+          "peers_count": "integer",
+          "resources_count": "integer",
+          "issued": "string"
+        }
+      ],
+      "destinationResource": {
+        "id": "string",
+        "type": "string"
+      }
+    }
+  ]
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 删除策略  {{ tag: 'DELETE' , label: '/api/policies/{policyId}' }}
+
+<Row>
+  <Col>
+    删除策略
+    
+    ### 路径参数
+    <Properties>
+        
+          <Property name="policyId" type="string" required={true}> 
+            策略的唯一标识符
+          </Property>
+            </Properties>
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="DELETE" label="/api/policies/{policyId}">
+```bash {{ title: 'cURL' }}
+curl -X DELETE https://api.netbird.io/api/policies/{policyId} \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'delete',
+  maxBodyLength: Infinity,
+  url: '/api/policies/{policyId}',
+  headers: {         
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/policies/{policyId}"
+
+headers = {     
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("DELETE", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/policies/{policyId}"
+  method := "DELETE"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/policies/{policyId}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Delete.new(url)
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/policies/{policyId}")
+  .method("DELETE")    
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/policies/{policyId}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'DELETE',  
+  CURLOPT_HTTPHEADER => array(        
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+ 
+  </Col>
+</Row>
+
+---

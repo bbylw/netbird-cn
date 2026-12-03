@@ -1,0 +1,51 @@
+---
+title: "支持矩阵"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  'NetBird 客户端、集成和工具所支持的版本。'
+
+# 支持矩阵
+
+本页列出 NetBird 客户端、集成和工具官方支持的操作系统、运行时和平台版本。请在部署或升级前使用它来确认兼容性。
+
+每个子页面都与其组件一同维护，并在支持周期发生变化时更新。
+
+<Warning>
+  本支持矩阵仍在完善中。随着我们与团队最终确定支持周期，条目可能会发生变化。
+</Warning>
+
+<Tiles
+  title="组件"
+  items={[
+    {
+      href: '/help/support-matrix/netbird-client',
+      name: 'NetBird 客户端',
+      description: '支持的操作系统和 Go 版本。',
+    },
+    {
+      href: '/help/support-matrix/kubernetes-operator',
+      name: 'Kubernetes Operator',
+      description: '支持的 Kubernetes 和 NetBird 控制平面版本。',
+    },
+    {
+      href: '/help/support-matrix/terraform-provider',
+      name: 'Terraform Provider',
+      description: '支持的 Terraform 和 NetBird API 版本。',
+    },
+    {
+      href: '/help/support-matrix/self-hosted',
+      name: '自托管',
+      description: '自托管部署支持的操作系统和依赖项。',
+    },
+  ]}
+/>
+
+## 如何阅读这些表格
+
+- **支持（Supported）**：获得错误修复和安全更新覆盖。
+- **尽力而为（Best-effort）**：已知可用；问题会被分类但不会优先处理。
+- **不支持（Unsupported）**：超出支持周期；建议升级。
+
+如果你需要帮助确认某个未列出版本的兼容性，请参阅[报告错误与问题](/help/report-bug-issues)。

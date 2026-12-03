@@ -1,0 +1,186 @@
+---
+title: "自托管 NetBird 的 Google Workspace SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 Google Workspace SSO
+
+使用 Google 账户通过 NetBird 进行身份验证。这同时支持个人 Google 账户和 Google Workspace（前身为 G Suite）组织。
+
+## 管理设置（推荐）
+
+直接在 NetBird 管理 Dashboard 中将 Google 添加为外部 IdP。这是最简单的方法，推荐给大多数部署。
+
+### 先决条件
+
+- 启用了嵌入式 IdP 的自托管 NetBird
+- 有权访问 [Google Cloud Console](https://console.cloud.google.com/)
+
+### 第 1 步：开始创建 OAuth 凭据
+
+1. 转到 [Google Cloud Console](https://console.cloud.google.com/)
+2. 选择或创建一个项目
+3. 导航到 **APIs & Services**（API 和服务）→ **Credentials**（凭据）
+4. 点击 **Create Credentials**（创建凭据）→ **OAuth client ID**（OAuth 客户端 ID）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/1_0auth-client-id-google.png" alt="OAuth 客户端 ID" className="imagewrapper-big"/>
+</p>
+
+5. 如果出现提示，请先配置 OAuth 同意屏幕：
+   - 选择 **Internal**（内部，适用于 Workspace）或 **External**（外部，适用于任何 Google 账户）
+   - 填写必填字段（应用名称、支持电子邮件）
+   - 添加 scope：`email`、`profile`、`openid`
+   - 保存并继续
+6. 返回 Credentials，创建 OAuth 客户端：
+   - **Application type**：`Web application`
+   - **Name**：`NetBird`
+   - 暂时将重定向 URI 留空（你将在第 3 步添加）
+
+7. **暂时不要点击 Create**——保持此标签页打开并继续第 2 步
+
+### 第 2 步：从 NetBird 获取重定向 URL
+
+1. 打开新标签页或窗口并登录 NetBird Dashboard
+2. 导航到 **Settings**（设置）→ **Identity Providers**（身份提供者）
+3. 点击 **Add Identity Provider**（添加身份提供者）
+4. 填写以下字段：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | Google |
+| 名称 | Google（或你偏好的显示名称） |
+| Client ID | 来自 Google Cloud Console（第 3 步后填写） |
+| Client Secret | 来自 Google Cloud Console（第 3 步后填写） |
+
+5. **复制 NetBird 显示的重定向 URL**（但暂时不要点击 **Add Provider**）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/2_copy-redirect-google.png" alt="复制重定向 URL" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：完成 Google OAuth 客户端设置
+
+1. 返回 Google Cloud Console 标签页
+2. 在 **Authorized redirect URIs** 下，点击 **Add URI**（添加 URI）
+3. 粘贴你从 NetBird 复制的重定向 URL
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/3_paste-uri-google.png" alt="粘贴 URI" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Create**（创建）
+
+<Note>
+Google 的 OAuth 2.0 客户端只支持 **Authorized redirect URIs**——它没有单独的注销/登出重定向字段，因此这里没有需要配置的注销 URL。
+</Note>
+
+5. 记下 **Client ID** 和 **Client Secret**——第 4 步会用到
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/4_0auth-client-created-google.png" alt="OAuth 客户端已创建" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：完成 NetBird 设置
+
+1. 返回 NetBird 标签页
+2. 填写第 3 步中的 **Client ID** 和 **Client Secret**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/google-workspace/5_netbird-complete-google.png" alt="NetBird 完整配置" className="imagewrapper-big"/>
+</p>
+
+3. 点击 **Add Provider**
+
+### 第 5 步：测试连接
+
+1. 退出 NetBird Dashboard
+2. 在登录页面上，你应该能看到一个"Google"按钮
+3. 点击它并使用你的 Google 账户登录
+4. 你应该会被重定向回 NetBird 并登录。除非你更改了用户审批设置，否则你需要重新登录本地管理员账户来批准该用户。
+
+### 限制为特定的 Google Workspace 域名
+
+要将身份验证限制为特定的 Google Workspace 域名：
+
+1. 转到 **APIs & Services** → **OAuth consent screen**
+2. 在 **User type** 下，选择 **Internal**（仅限 Workspace）
+3. 对于外部应用，请验证你的域名以限制访问
+
+### 配置 JWT `groups` 声明
+
+<Note>
+**限制：** Google 的标准 OIDC 实现不在 JWT 令牌中包含 `groups` 声明。与其他身份提供者不同，Google 只提供最少的 OIDC 声明（email、name、profile），不会通过标准 OIDC 流程暴露组成员身份。
+</Note>
+
+要将 Google Workspace 组与 NetBird 同步，你有两个选择：
+
+#### 选项 1：使用其他身份提供者（推荐）
+
+如果基于组的访问控制对你的部署很重要，请考虑使用原生支持 `groups` 声明的身份提供者：
+
+- [Keycloak](/selfhosted/identity-providers/keycloak)——可与 Google 联合并添加组声明
+- [Authentik](/selfhosted/identity-providers/authentik)——支持 Google 作为来源并进行组映射
+- [Zitadel](/selfhosted/identity-providers/zitadel)——完整 OIDC 支持并带组
+
+这些提供者可以通过 Google 对用户进行身份验证，同时在 JWT 中添加适当的组声明。
+
+#### 选项 2：在 NetBird 中手动管理组
+
+如果你不需要自动组同步：
+
+1. 按上述配置通过 Google 对用户进行身份验证
+2. 在 NetBird Dashboard 的 **Users** 下手动将用户分配到组
+3. 使用 NetBird 内置的组进行访问控制策略
+
+这种方法非常适合组成员身份不经常变化的小团队。
+
+<Note>
+域名限制在 Google Cloud Console 中配置，而不是在 NetBird 中。
+</Note>
+
+---
+
+## 独立设置（不推荐）
+
+<Warning>
+不推荐直接使用 Google 作为 NetBird 的身份提供者（而非嵌入式 IdP）。它依赖管理服务将客户端密钥发送给每个 NetBird 客户端，这种方式已被弃用并将在未来版本中移除，而且它不支持无头 Linux 和 FreeBSD 对等节点使用的设备授权流程。请改用上面的[管理设置（推荐）](#management-setup-recommended)。
+
+如果你已经在运行这种独立设置，请使用[外部 IdP 到嵌入式 IdP 迁移指南](/selfhosted/migration/external-to-embedded-idp)迁移到嵌入式 IdP。现有用户将继续使用其 Google 账户登录。
+</Warning>
+
+作为参考，独立设置说明保留在 [自托管 NetBird 的 Google Workspace SSO（旧版）](/selfhosted/identity-providers/managed/advanced/google-workspace)文档中。
+
+<Note>
+如果你希望对身份验证拥有完全控制权，可以考虑自托管替代方案，如 [PocketID](/selfhosted/identity-providers/pocketid)。
+</Note>
+
+---
+
+## 故障排查
+
+### "Access blocked"错误
+
+- 确保 OAuth 同意屏幕配置正确
+- 对于外部应用，你可能需要提交验证或添加测试用户
+- 检查是否添加了必需的 scope
+
+### "Invalid redirect URI"错误
+
+- 验证重定向 URI 与 Google Cloud Console 中的值完全一致
+- 检查是否有尾部斜杠或 HTTP 与 HTTPS 不匹配
+- Google 对重定向 URI 区分大小写
+
+### 错误域名的用户登录
+
+- 对于 Workspace，请在 OAuth 同意屏幕中使用 **Internal** 用户类型
+- 在同意屏幕设置中验证域名限制
+
+---
+
+## 相关资源
+
+- [Google Cloud Console](https://console.cloud.google.com/)
+- [Google OAuth 2.0 文档](https://developers.google.com/identity/protocols/oauth2)
+- [Google Workspace 管理控制台](https://admin.google.com/)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

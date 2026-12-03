@@ -1,0 +1,28 @@
+---
+title: "Windows"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  'NetBird 客户端支持的 Windows 版本和架构。'
+
+# Windows
+
+Windows 10 和 11 可运行最新的 NetBird 客户端。Windows 7 和 8 停留在 NetBird **v0.25.3**，这是最后一个使用 Go 1.20 构建的版本，而 Go 1.20 是最后一个支持这些 Windows 版本的 Go 工具链。较旧的 Windows 版本可能仍能运行在固定的客户端版本上，但不在错误修复和安全更新的覆盖范围内。
+
+<Warning>
+  下面的版本分界点源自每个 NetBird 版本所用 Go 版本的 [Go 工具链最低操作系统要求](https://go.dev/wiki/MinimumRequirements)。NetBird 的要求可能比 Go 更严格，因此依赖这些要求前请与团队确认。
+</Warning>
+
+## Windows 版本
+
+| 版本 | 架构 | 支持的版本 |
+|---|---|---|
+| Windows 11 | x86_64、arm64（自 v0.54.0 起） | NetBird 最新版本 |
+| Windows 10 / Server 2016 及更新版本 | x86_64、arm64（自 v0.54.0 起） | NetBird 最新版本 |
+| Windows 8 / Server 2012 / 2012 R2 | 全部 | ≤ v0.25.3 |
+| Windows 7 / Server 2008 R2 | 全部 | ≤ v0.25.3 |
+
+## 报告兼容性问题
+
+请参阅[报告错误与问题](/help/report-bug-issues)。请附上你的 Windows 内部版本（`winver`）和 NetBird 客户端版本（`netbird version`）。

@@ -1,0 +1,510 @@
+---
+title: "MDM 集成"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "通过你的 MDM（Intune、Jamf、Kandji、Mosyle、Workspace ONE、JumpCloud、组策略）在 Windows、macOS、iOS 和 Android 设备群上强制实施 NetBird 客户端设置：策略如何被应用和锁定，以及每个策略键的作用，按其解决的问题分组。"
+
+# MDM 集成
+
+在几百台笔记本电脑上安装 NetBird 只是部署中较容易的一半。难的是之后发生的一切：用户把客户端指向另一台服务器、创建第二个配置文件、开启 SSH 服务器，或关闭你的安全态势所依赖的某个设置。逐台修复无法扩展，而好好请求用户配合并不是一种管控手段。
+
+NetBird 客户端通过遵循 **MDM 策略** 来解决这个问题：即你的设备管理工具写入操作系统自身托管配置存储区的设置。客户端读取该存储区，在其中找到的设置会覆盖其他所有设置，并锁定这些设置，使设备上的任何人都无法更改。NetBird 不会添加自己的代理或连接器。只要你的 MDM 能写入该存储区，它就能管理 NetBird。
+
+本页分为四个部分：
+
+1. [你能实现什么](#what-you-can-achieve)：通过策略可以达成的目标，以及对应的设置。
+2. [推荐策略](#recommended-policies)：针对用户设备、共享设备和路由对等节点的起始策略。
+3. [客户端如何应用策略](#how-the-client-applies-a-policy)：心智模型，以及用户在受管设备上看到的内容。
+4. [策略键参考](#policy-keys-reference)，然后 [验证强制实施](#verifying-enforcement) 和 [故障排查](#troubleshooting)。
+
+如何下发策略因操作系统而异，因此有单独的页面：
+
+| 平台 | NetBird 读取策略的位置 | 下发方式 |
+| --- | --- | --- |
+| Windows | 注册表，`HKLM\Software\Policies\NetBird` | [在 Windows 上强制实施设置](/manage/peers/mdm-deployment/windows-mdm-policy)：Intune、组策略、`.reg` 导入、JumpCloud |
+| macOS | `/Library/Managed Preferences/io.netbird.client.plist` | [在 macOS 上强制实施设置](/manage/peers/mdm-deployment/macos-mdm-policy)：针对 bundle id `io.netbird.client` 的配置文件 |
+| iOS 和 tvOS | 针对 bundle id `io.netbird.app` 的托管应用配置（tvOS：`io.netbird.app.tv`） | [在 iOS 上强制实施设置](/manage/peers/mdm-deployment/ios-mdm-policy)：随托管应用一起发送的应用配置 |
+| Android | 针对包 `io.netbird.client` 的 Android Enterprise 托管配置 | [在 Android 上强制实施设置](/manage/peers/mdm-deployment/android-mdm-policy)：随托管应用一起发送的托管配置 |
+
+Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to-use-mdm-policy)。
+
+要规划整个部署（从安装客户端到用户登录和策略到位），请遵循 [使用 MDM 在组织中推出 NetBird](/use-cases/deployment/mdm-rollout)，其中用 Intune 逐步演示。
+
+## 你能实现什么
+
+找到你想做的事，设置对应的键，并用你的 MDM 下发（见上面的平台页面）。每个键都链接到 [策略键参考](#policy-keys-reference) 中的完整条目。
+
+只包含你打算固定的键。你设置的键会被锁定，即使你把它设为 `false`；你省略的键则仍由用户自行更改。有少数键是进行设置而非锁定的：桌面应用 [默认值](#default-keys)（`defaultLanguage`、`defaultViewMode`、`defaultTheme`）设置的是用户可以更改的起始值，[`lazyConnection`](#lazyConnection) 会让位于设备上的 `NB_LAZY_CONN`，而 [`extraIFaceBlackList`](#extraIFaceBlackList) 是追加到设备自身的列表中。参见 [客户端如何应用策略](#how-the-client-applies-a-policy)。
+
+### 设置服务器和启动方式
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 让每台设备都使用你的管理服务 | 将 [`managementURL`](#managementURL) 设为你的服务器 URL | 固定的是服务器，而非账户：用户仍可以在该服务器上登出并登录另一个账户。 |
+| 让设备在开机时自动连接 | 将 [`disableAutoConnect`](#disableAutoConnect) 设为 `false` | 用户仍可以手动断开。 |
+| 让用户手动连接 | 将 [`disableAutoConnect`](#disableAutoConnect) 设为 `true` | 客户端以断开状态启动；用户点击 **连接** 或运行 `netbird up`。 |
+| 阻止 NetBird 应用登录时打开 | 将 [`disableAutostart`](#disableAutostart) 设为 `true` | 后台服务仍会运行。用户可以重新开启登录时启动，但应用下次启动时会再次关闭它。 |
+
+### 锁定客户端应用
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 阻止用户更改 NetBird 设置 | 将 [`disableUpdateSettings`](#disableUpdateSettings) 设为 `true` | 用户仍可以连接、断开和登录。应用或命令行中的任何设置更改都会被拒绝。 |
+| 阻止用户添加第二个配置文件，例如访问个人 NetBird 账户 | 将 [`disableProfiles`](#disableProfiles) 设为 `true` | 用户仍可以照常使用当前配置文件，并登出后登录其他账户；参见 [`managementURL`](#managementURL) 说明。 |
+| 确保用户保留你分配的网络和出口节点 | 将 [`disableNetworks`](#disableNetworks) 设为 `true` | 用户仍可以使用分配的网络和出口节点，但无法关闭它们。要让所有互联网流量经过出口节点，请在仪表盘中保持其 **自动应用** 启用（默认如此）。 |
+| 为非技术用户提供更简单的应用 | 将 [`disableAdvancedView`](#disableAdvancedView) 设为 `true` | 用户仍可以做除打开 **对等节点** 和 **资源** 列表之外的所有事。 |
+| 完全锁定应用，例如在共享或信息亭设备上 | 四项全部设为 `true` | 用户仍可以连接和断开，其他什么都不行。 |
+
+这些设置都不会阻止用户断开 NetBird。参见 [策略做不到什么](#what-a-policy-does-not-do)。
+
+### 控制设备暴露的内容
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 阻止其他对等节点向设备发起连接 | 将 [`blockInbound`](#blockInbound) 设为 `true` | 出站连接仍可用。它还会停止设备的 SSH 和 VNC 服务器及其路由。切勿在路由对等节点上使用。 |
+| 确保设备上不运行 NetBird SSH 服务器 | 将 [`allowServerSSH`](#allowServerSSH) 设为 `false` | 即使在仪表盘中为该对等节点启用了 SSH，此项也优先。 |
+| 允许设备上运行 NetBird SSH 服务器 | 将 [`allowServerSSH`](#allowServerSSH) 设为 `true` | 还必须在仪表盘中为该对等节点启用 SSH，且 `blockInbound` 必须关闭。 |
+| 允许设备上运行 NetBird VNC 服务器 | 将 [`allowServerVNC`](#allowServerVNC) 设为 `true` | 仪表盘中无需启用任何内容，但 `blockInbound` 必须关闭。 |
+| 确保设备上不运行 NetBird VNC 服务器 | 将 [`allowServerVNC`](#allowServerVNC) 设为 `false` | 无论其他设置如何，服务器都不会运行。 |
+| 阻止笔记本电脑承载其他对等节点的流量 | 将 [`disableServerRoutes`](#disableServerRoutes) 设为 `true` | 防止笔记本电脑被错误分配为路由对等节点。切勿在真正的路由对等节点上使用。 |
+| 阻止设备使用路由网络和出口节点 | 将 [`disableClientRoutes`](#disableClientRoutes) 设为 `true` | 会切断设备与所有网络资源和出口节点的连接，因此在笔记本电脑上很少是你想要的。 |
+
+### 控制设备的网络设置
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 阻止 NetBird 更改设备的 DNS 配置 | 将 [`disableDNS`](#disableDNS) 设为 `true` | NetBird 对等节点名称和你在仪表盘中分配的名称服务器将无法在设备上解析。 |
+| 阻止 NetBird 管理设备的防火墙 | 将 [`disableFirewall`](#disableFirewall) 设为 `true` | 会关闭设备上的访问控制，而不仅仅是防火墙规则。切勿在路由对等节点上使用。 |
+| 让使用某设备作为路由对等节点或出口节点的对等节点无法进入其本地网络 | 将 [`blockLANAccess`](#blockLANAccess) 设为 `true` | 对不为任何人路由的设备没有影响。 |
+| 让设备保持在 NetBird 内的 IPv4 | 将 [`disableIPv6`](#disableIPv6) 设为 `true` | 设备不会请求或使用 IPv6 NetBird 地址。 |
+| 为 NetBird 接口指定固定名称或 MTU | [`interfaceName`](#interfaceName)、[`mtu`](#mtu) | 仅在防火墙规则或监控期望某个名称，或某条路径需要更小数据包大小时使用。 |
+| 设备切换网络时重新连接 | 将 [`networkMonitor`](#networkMonitor) 设为 `true` | 在 Windows 和 macOS 上默认已开启；固定它可防止用户关闭。 |
+
+### 配置 NetBird SSH 服务器
+
+这些键决定 [`allowServerSSH`](#allowServerSSH) 允许运行的服务器形态。在 SSH 服务器不运行的设备上，它们没有效果。
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 允许或禁止以 root 身份登录 | [`enableSSHRoot`](#enableSSHRoot) | 默认关闭。 |
+| 允许或禁止文件传输 | [`enableSSHSFTP`](#enableSSHSFTP) | 默认关闭。 |
+| 允许或禁止端口转发 | [`enableSSHLocalPortForwarding`](#enableSSHLocalPortForwarding)、[`enableSSHRemotePortForwarding`](#enableSSHRemotePortForwarding) | 默认关闭。 |
+| 确保每个 SSH 会话都需要用户登录 | 将 [`disableSSHAuth`](#disableSSHAuth) 设为 `false` | 登录默认开启；固定 `false` 可阻止任何人关闭它。 |
+
+### 设置桌面应用
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 以用户的语言打开应用 | [`defaultLanguage`](#defaultLanguage) | 这是一个默认值：用户之后可以切换语言。 |
+| 以高级视图打开应用，或使用浅色或深色主题 | [`defaultViewMode`](#defaultViewMode)、[`defaultTheme`](#defaultTheme) | 和 `defaultLanguage` 一样是默认值。 |
+| 用户退出应用时保持 NetBird 连接 | 将 [`keepConnectedOnQuit`](#keepConnectedOnQuit) 设为 `true` | `false` 表示应用退出时断开 NetBird。 |
+| 阻止应用显示通知，包括新版本通知 | 将 [`disableNotifications`](#disableNotifications) 设为 `true` | 客户端标记为关键级别的警报仍会显示。 |
+
+### 加密隧道
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 为每条连接添加预共享密钥 | [`preSharedKey`](#preSharedKey) | 每个对等节点（包括路由对等节点和服务器）都需要相同的密钥，否则无法互连。本地用户可以读取该密钥。 |
+| 添加后量子保护 | 将 [`rosenpassEnabled`](#rosenpassEnabled) 和 [`rosenpassPermissive`](#rosenpassPermissive) 设为 `true` | 宽松模式让没有 Rosenpass 的对等节点仍能连接。当所有对等节点都运行 Rosenpass 后请移除它。 |
+
+### 支持与监控
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 让支持人员远程收集调试包 | 将 [`allowRemoteJobs`](#allowRemoteJobs) 设为 `true`，并将 [`debugBundleUploadURL`](#debugBundleUploadURL) 设为你的上传服务器 | 调试包含有对等节点名称、IP 地址和日志；上传 URL 使它们留在你控制的设施中。 |
+| 确保远程作业绝不在设备上运行 | 将 [`allowRemoteJobs`](#allowRemoteJobs) 设为 `false` | 远程作业默认关闭；固定 `false` 可阻止任何人开启。 |
+| 用 Prometheus 抓取连接状态 | 将 [`enableLocalMetrics`](#enableLocalMetrics) 设为 `true` | 默认监听 `127.0.0.1:9191`。请将 `localMetricsAddress` 保持在回环地址上：该端点没有身份验证。 |
+
+### 调整连接
+
+| 你想做到 | 设置 | 须知 |
+| --- | --- | --- |
+| 让设备上的每条连接都保持打开 | 将 [`lazyConnection`](#lazyConnection) 设为 `false` | 覆盖该设备的账户设置。设备上的 `NB_LAZY_CONN` 优先于此键。 |
+| 在设备上强制使用惰性连接 | 将 [`lazyConnection`](#lazyConnection) 设为 `true` | 优先级同上。 |
+| 使用固定的 WireGuard 端口 | [`wireguardPort`](#wireguardPort) | 仅在另一个程序需要默认端口，或你的防火墙规则期望特定端口时使用。 |
+| 停止将某些接口的地址作为连接候选提供 | [`extraIFaceBlackList`](#extraIFaceBlackList) | 是追加到设备自身的列表，而非替换。不会改变设备通过哪个网络路由。 |
+| 让每条连接都经过中继 | 将 [`forceRelay`](#forceRelay) 设为 `true` | 设备永远不会直连对等节点。会增加延迟，且每个字节都经过你的中继服务。 |
+| 让强制中继的设备重新允许对等节点直连 | 将 [`forceRelay`](#forceRelay) 设为 `false` | 优先于设备自身的设置，包括 `NB_FORCE_RELAY` 和移动应用的开关。 |
+| 让位于一对一 NAT 后的设备可被直接访问 | [`natExternalIPs`](#natExternalIPs) | 例如适用于具有固定公共地址并一对一转发的 Windows 或 macOS 机器。 |
+| 仅提供 IPv4 地址作为连接候选 | 将 [`disableIPv6Discovery`](#disableIPv6Discovery) 设为 `true` | 适用于存在 IPv6 但对等节点之间不承载流量的网络。 |
+| 更改基于域名的路由重新解析的频率 | [`dnsRouteInterval`](#dnsRouteInterval) | 默认每分钟一次。 |
+
+## 推荐策略
+
+从与设备组匹配的那一列开始，然后根据你的安全态势增删键。**绝不** 表示该键会损坏这类设备；**不需要** 表示该组没有理由设置它。将每条策略发送给一个设备组，并让路由对等节点远离任何接收 `blockInbound` 或 `disableServerRoutes` 的组。
+
+| 键 | 用户设备 | 共享或信息亭设备 | 路由对等节点和服务器 |
+| --- | --- | --- | --- |
+| `managementURL` | ✓ | ✓ | ✓ |
+| `disableUpdateSettings` | ✓ | ✓ | ✓ |
+| `disableProfiles` | ✓ | ✓ | ✓ |
+| `disableServerRoutes` | ✓ | ✓ | 绝不 |
+| `blockInbound` | 可选 | ✓ | 绝不 |
+| `allowRemoteJobs` 和 `debugBundleUploadURL` | 可选 | 可选 | 可选 |
+| `disableNetworks` | 可选 | ✓ | 不需要 |
+| `disableAdvancedView` | 可选 | ✓ | 不需要 |
+| `disableAutoConnect: false`（始终在开机时连接） | 不需要 | ✓ | ✓ |
+| `disableFirewall` | 不需要 | 不需要 | 绝不 |
+
+各列之所以如此的原因：
+
+- **用户设备**，如笔记本电脑和台式机，只消费资源而不提供资源，因此 `disableServerRoutes` 可以防止被错误分配为路由对等节点的设备承载其他对等节点的流量。如果永远不需要访问这些设备，可添加 `blockInbound`。如果 IT 通过 [NetBird SSH](/manage/peers/ssh) 访问它们，就不要添加，而应通过访问策略控制入站访问。添加 `disableNetworks` 可阻止用户选择网络和出口节点（仪表盘分配的那些仍然可用），`disableAdvancedView` 可隐藏 **对等节点** 和 **资源** 列表。
+- **共享或信息亭设备** 应尽可能让用户少改东西：不能选择网络或出口节点、没有高级视图，并且每次开机都连接。
+- **路由对等节点和服务器** 必须继续转发流量并接受连接，因此绝不能给它们 `blockInbound` 或 `disableServerRoutes`。此列仅适用于 Windows 和 macOS 机器；Linux 没有 MDM 通道，因此请用 [CLI 标志](#when-not-to-use-mdm-policy) 配置 Linux 路由对等节点。
+- **远程作业** 在每一列中都是可选的。只要你的支持团队远程收集 [调试包](/manage/peers/remote-jobs)，就开启 `allowRemoteJobs`，并始终同时固定 `debugBundleUploadURL`，使调试包发送到你控制的上传服务器。当某个资源不可达或被中继时，路由对等节点往往是第一个要查看的地方。
+
+除非有特定理由，否则请省略这些键：
+
+- `preSharedKey`、`rosenpassEnabled`、`rosenpassPermissive`：每个都必须在所有对等节点上匹配，否则设备会失去连接。参见 [加密键](#encryption-keys)。
+- `disableClientRoutes`：会切断设备与所有网络资源和出口节点的连接。
+- `wireguardPort`：默认设置几乎适合所有设备群。
+- `extraIFaceBlackList`：内置列表已经涵盖 Docker、其他 VPN 和回环。
+- `lazyConnection`：让惰性连接由账户设置决定，这样一个仪表盘开关就能控制整个设备群。仅对必须保持每条连接打开的设备推送 `false`。
+- `enableLocalMetrics`、`localMetricsAddress`：仅用于你用 Prometheus 抓取的设备。
+- `disableDNS`、`disableFirewall`：各自关闭 NetBird 在设备上所做的一部分功能，且 `disableFirewall` 会损坏路由对等节点。
+- `forceRelay: true`：每条连接都经过中继，因此会消耗延迟和中继容量。仅对那些网络阻止直连的设备使用。
+- `interfaceName`、`mtu`、`natExternalIPs`、`dnsRouteInterval`、`disableIPv6Discovery`：默认设置几乎适合所有设备群。
+- SSH 服务器键：仅用于运行 NetBird SSH 服务器的设备。
+- `splitTunnelMode`、`splitTunnelApps`：仅 Android 使用，适用于其应用必须留在或排除在 NetBird 之外的设备。
+- `disableMetricsCollection`：目前还没有效果。
+
+### 用户设备基线
+
+上面每一列共有的三个键构成通常的起始策略，平台页面也以它作为示例。使用自托管管理服务时：
+
+| 键 | 值 | 作用 |
+| --- | --- | --- |
+| `managementURL` | `https://netbird.example.com:443` | 每台设备只与你的服务器通信 |
+| `disableUpdateSettings` | `true` | 用户可以连接和断开，但不能更改设置 |
+| `disableProfiles` | `true` | 用户不能添加第二个配置文件 |
+
+在 NetBird 云版上，使用 `https://api.netbird.io:443`。仅将策略发送给包含用户设备的设备组，使路由对等节点和服务器不在其中。
+
+## 客户端如何应用策略
+
+策略做两件事。大多数键是 **强制**：它们固定你的安全态势所依赖的设置，策略拥有最终决定权。少数键是 **设置**：它们省去逐台配置设备的麻烦，使非技术用户得到一个可用的客户端，但设备上的人在确有需要时仍可以更改它们：
+
+| 键 | 设备如何更改它 |
+| --- | --- |
+| [`defaultLanguage`](#defaultLanguage)、[`defaultViewMode`](#defaultViewMode)、[`defaultTheme`](#defaultTheme) | 用户在应用中更改。参见 [默认键](#default-keys)。 |
+| [`lazyConnection`](#lazyConnection) | 设备上的 `NB_LAZY_CONN` 优先于此键。用该键为整个设备群设置惰性连接，并在必须始终快速响应的服务器上用 `NB_LAZY_CONN=off` 关闭它们。为这类设备单独制定策略也能达到同样效果，而无需本地覆盖。 |
+| [`extraIFaceBlackList`](#extraIFaceBlackList) | 它追加到设备自身的列表中，不固定任何内容。 |
+
+其他每个键都是强制的。可以把这些键看作 **一组被固定的开关**。载荷中的每个键都将一项设置固定为你选择的值，并使其脱离用户的控制范围。你省略的每个键仍是普通设置，由用户、CLI 或仪表盘照常控制。**缺失的键没有被固定，存在的键则被固定，无论其值是什么。**
+
+<Note>
+**推送 `false` 与省略键并不相同。** `allowServerSSH: false` 会将 SSH 服务器固定为关闭：只要策略有效，没有用户、CLI 标志或仪表盘设置能打开它。将 `allowServerSSH` 留在载荷之外，则会把 SSH 服务器交给控制设备的人。只包含你打算固定的键。
+</Note>
+
+在 Windows 和 macOS 上，客户端守护进程在启动时以及之后每分钟读取一次策略。每次都会：
+
+1. **将策略应用到所有其他配置层之上。** 默认值、磁盘上的配置文件、环境变量以及 CLI 或应用的输入都会先应用；策略最后应用并优先。策略还会覆盖服务安装标志 `--disable-update-settings`、`--disable-profiles` 和 `--disable-networks`：推送 `disableNetworks: false` 会重新启用网络选择，即使设备是用 `--disable-networks` 安装的。唯一的例外是 `lazyConnection`，它是设置而非强制：`NB_LAZY_CONN` 环境变量优先于它。`forceRelay` 键是强制的，因此优先于 `NB_FORCE_RELAY`。
+2. **锁定被固定的设置。** 从桌面应用、CLI（`netbird login --flag`，或断开连接的客户端上的 `netbird up --flag`）或守护进程 API 发出的、试图将被固定设置改为其他值的请求，会被整体拒绝，并返回 `fields managed by MDM cannot be modified: [<keys>]`。它的其他字段也不会被应用。重复固定值的请求会被接受，因为没有改变任何东西。这些锁在每次请求时都会读取策略文件，因此文件一变化它们就生效；`disableUpdateSettings`、`disableProfiles` 和 `disableNetworks` 的门禁则在下一次重载时生效。有些键只改变桌面应用显示或执行的内容，绝不是拒绝请求的理由：[`disableAutostart`](#disableAutostart)、[`disableAdvancedView`](#disableAdvancedView)、[`keepConnectedOnQuit`](#keepConnectedOnQuit) 以及 [默认键](#default-keys)。
+3. **绝不将策略值写入配置文件。** 磁盘上的配置文件保留设备自身的设置。当你从策略中移除某个键时，该设置在下一次重载时会回退到磁盘上的值，并重新变为可编辑，不会留下任何痕迹。[默认键](#default-keys) 是有意设计的例外：桌面应用会将应用的值保存为用户自己的偏好，用户可以随后更改。
+
+当重载发现策略发生变化时，客户端会重启其连接以应用它。每次策略更改都会带来短暂中断（通常一两秒），较大的更改请安排在工作时间之外。这包括只被桌面应用使用的键（如 `defaultLanguage`）的更改：即使连接本身没有任何变化，连接也会重启。随后桌面应用会显示通知：**NetBird 设置已更新**，"你的 NetBird 配置已由 IT 策略更新。"
+
+桌面应用会自行读取 [`keepConnectedOnQuit`](#keepConnectedOnQuit) 和 [默认键](#default-keys)，在启动时以及之后每分钟读取一次，无论 NetBird 是否连接。
+
+在 iOS 上时机不同：应用仅在运行时将策略传递给隧道。参见 [在 iOS 上强制实施设置](/manage/peers/mdm-deployment/ios-mdm-policy#when-a-policy-takes-effect)。
+
+### 默认键
+
+有三个键是默认值而非固定值：[`defaultLanguage`](#defaultLanguage)、[`defaultViewMode`](#defaultViewMode) 和 [`defaultTheme`](#defaultTheme)。它们只改变桌面应用的外观，因此用户拥有最终决定权：
+
+1. 当默认键首次出现在策略中时，应用会切换为其值。
+2. 用户之后可以更改该设置，应用会保留他们的选择。
+3. 只有当你更改该键的值时，应用才会再次应用它。重复推送相同的值不会有任何作用。
+4. 移除该键不会改变屏幕上的任何内容：设置保持在原处。之后重新添加该键会再次应用它，如步骤 1 所示。
+
+要让所有设备恢复某个值，请在策略中更改它。例如，要让意大利的用户以意大利语启动，请向其设备组推送 `defaultLanguage: it`。随后切换到英语的用户会保留英语，直到你推送另一种语言。
+
+### 客户端无法使用的值
+
+某个值可能无法使用：例如布尔值写成字符串 `maybe`、数字超出范围，或时长、接口名、地址映射格式错误。客户端不会猜测你的意图。它会怎么做取决于该键所保护的内容：
+
+| 键 | 不可用值会怎样 |
+| --- | --- |
+| 关闭某道门的布尔值：[`blockInbound`](#blockInbound) 和 [`blockLANAccess`](#blockLANAccess)，以及 [`disableFirewall`](#disableFirewall)、[`disableSSHAuth`](#disableSSHAuth)、[`allowServerSSH`](#allowServerSSH)、[`allowServerVNC`](#allowServerVNC)、[`disableVNCApproval`](#disableVNCApproval)、[`allowRemoteJobs`](#allowRemoteJobs)、[`enableSSHRoot`](#enableSSHRoot)、[`enableSSHSFTP`](#enableSSHSFTP)、[`enableSSHLocalPortForwarding`](#enableSSHLocalPortForwarding)、[`enableSSHRemotePortForwarding`](#enableSSHRemotePortForwarding) 和 [`enableLocalMetrics`](#enableLocalMetrics) | **固定为限制性值。** `blockInbound` 和 `blockLANAccess` 固定为 `true`，其他固定为 `false`。把设置留给用户，恰恰可能打开该键本要关闭的东西。 |
+| 其他所有布尔值，以及 [`wireguardPort`](#wireguardPort)、[`mtu`](#mtu)、[`interfaceName`](#interfaceName)、[`dnsRouteInterval`](#dnsRouteInterval)、[`sshJWTCacheTTL`](#sshJWTCacheTTL)、[`natExternalIPs`](#natExternalIPs) 和 [`extraIFaceBlackList`](#extraIFaceBlackList) | **视为未设置。** 这些都没有可以安全回退的一侧，因此用户保留对该设置的掌控，而不是被锁定到一个没有任何东西会应用的值上。 |
+| 固定服务器或密钥的键，例如 [`managementURL`](#managementURL) | **仍然固定。** 用户无法更改该设置，客户端保留其先前的值。 |
+
+在所有情况下，客户端日志都会有一条指出该键名称的警告，例如 `MDM mtu has an unusable value; ignoring the key` 或 `MDM blockInbound has an unreadable value; enforcing the restrictive value true`。值本身只在调试级别记录，因为某些值（如 `natExternalIPs`）带有公共地址。
+
+### 客户端无法读取的策略
+
+当策略来源存在但客户端无法读取时（例如被拒绝访问的注册表键，或损坏的托管偏好文件），客户端日志会出现警告 `MDM policy unreadable, running without it`。客户端随后会像没有设置策略一样运行，并每分钟重试读取。
+
+在策略重新可读之前，没有管理员权限的用户无法更改任何设置：客户端无法知道策略固定了哪些设置，因此拒绝更改，而不是在毫无策略依据的情况下进行判断。用户会得到 `Changing the configuration while the MDM policy cannot be read requires root`（Windows 上为 `requires administrator privileges`）。连接和断开仍然可用，管理员的更改也可用。
+
+### 用户看到的内容
+
+自 NetBird v0.75.0 起，桌面应用会 **隐藏** 被固定设置的控件，而不是将其灰显。使用用户设备基线时，服务器地址字段会消失。只读模式会移除 **网络**、**安全**、**SSH** 和 **高级** 设置选项卡，`disableProfiles` 会移除 **配置文件** 选项卡。**常规**、**故障排查** 和 **关于** 仍然存在，**连接** 按钮仍然可用。
+
+在 CLI 上，更改被固定的设置会失败并返回上述错误。[`disableUpdateSettings`](#disableUpdateSettings)、[`disableProfiles`](#disableProfiles) 和 [`disableNetworks`](#disableNetworks) 键有各自的错误，列在 [故障排查](#troubleshooting) 下。
+
+### 策略做不到什么
+
+策略固定的是客户端的配置。它不会使隧道成为强制要求：用户仍然可以用 `netbird down` 或 **断开连接** 按钮断开，没有任何键能阻止 `netbird logout` 注销活动配置文件（这会将对等节点从你的账户中移除），而且任何在设备上拥有管理员权限的人都可以停止服务、卸载客户端，或编辑注册表 / 托管偏好文件。NetBird 没有"始终在线"模式。请在操作系统层面强制这一层：为用户提供标准账户，用你的 MDM 管理 NetBird 服务，并编写 [访问策略](/manage/access-control)，使断开 NetBird 意味着用户失去对公司资源的访问，而不是摆脱限制。
+
+## 策略键参考
+
+客户端可识别 49 个键。下面按它们所做的工作分组，从几乎每次部署都需要的键开始。在某个平台上没有意义的键（例如 iOS 上的 `allowServerSSH`）在该平台会被忽略，因此同一份载荷可以安全地发送给所有平台。
+
+键名在 plist 和应用配置载荷中为 camelCase。在 Windows 上，注册表值名称和组策略模板使用 PascalCase（`ManagementURL`、`BlockInbound`）；两种形式都能识别，且名称匹配不区分大小写。在组策略编辑器中，每条策略都以该键的通俗名称命名，例如 `blockInbound` 对应 **阻止入站**。
+
+值类型：
+
+- **boolean**：原生布尔值（plist 中为 `<true/>` 或 `<false/>`），或字符串 `true`/`false`、`1`/`0`、`yes`/`no`、`on`/`off` 之一。整数也可以（`0` 为 false，其他为 true），例如 Windows 的 `REG_DWORD` 或 plist 的 `<integer>`。较旧的 macOS 客户端会锁定 `<integer>` 布尔值但不应用它，因此在 plist 中优先使用 `<true/>` 和 `<false/>`。
+- **string**：字符串。空字符串视为未设置。
+- **integer**：整数，或由十进制数字组成的字符串。
+- **duration**：诸如 `30s`、`1m` 或 `1m30s` 的字符串。
+- **list of strings**：plist 或应用配置载荷中的列表，或以逗号分隔条目的单个字符串。
+
+Windows 上每个键的注册表类型参见 [在 Windows 上强制实施设置](/manage/peers/mdm-deployment/windows-mdm-policy#value-types)。
+
+### 服务器和启动键
+
+几乎每次部署都会设置 `managementURL`。另外两个键分别决定 NetBird 是否连接、其应用是否打开。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="managementURL"></span>`managementURL` | string | 客户端连接的管理服务器，例如 NetBird 云版为 `https://api.netbird.io:443`，自托管服务器为 `https://netbird.example.com:443`。必须以 `http://` 或 `https://` 开头；不带端口的 URL 会补上 `:443`（或 `:80`）。无效 URL 会被记录并忽略，客户端保留其先前的服务器。 |
+| <span id="disableAutoConnect"></span>`disableAutoConnect` | boolean | `true`：客户端在服务启动时不连接，因此用户必须点击 **连接** 或运行 `netbird up`。`false`：固定 [启动时连接](/client/connect-on-startup) 为开启，使客户端始终在开机时连接。 |
+| <span id="disableAutostart"></span>`disableAutostart` | boolean | `true`：桌面应用不会在登录时自行打开。应用每次启动都会移除其登录项（Windows 的 `Run` 注册表键或 macOS 的登录项），全新安装时也不会创建。后台服务不受影响。仅限桌面应用。 |
+
+- **`managementURL` 固定的是服务器，而非账户。** NetBird 云版从 `https://api.netbird.io:443` 为所有账户提供服务，因此在云版上此键阻止用户将客户端指向另一台服务器，但不能阻止其登录另一个云版账户。没有任何键能固定账户：即使 `managementURL`、`disableProfiles` 和 `disableUpdateSettings` 都被固定，`netbird logout` 后接 `netbird up --setup-key <key>` 仍可将设备转移到同一服务器上的另一个账户。登录了其他账户的设备无法访问你的资源，因为你的访问策略不适用于它。
+- **`disableAutostart` 只在应用启动时起作用。** 应用设置中的 **登录时启动 NetBird UI** 开关仍可使用。重新开启的用户会在下次登录时看到应用，而应用一打开就会再次移除该登录项。推送 `false` 不会开启登录时启动；它只是阻止应用移除登录项。
+
+### 客户端应用键
+
+这些键决定用户可以触碰应用的多少部分。用户设备基线使用前两个。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="disableUpdateSettings"></span>`disableUpdateSettings` | boolean | 只读模式。任何会更改设置的请求都会被拒绝，无论来自应用还是 CLI（`netbird login --flag`，或断开连接的客户端上的 `netbird up --flag`）。连接、断开和重新登录仍然可用，因为它们不更改设置。 |
+| <span id="disableProfiles"></span>`disableProfiles` | boolean | 在应用中隐藏配置文件管理，并拒绝创建、重命名、移除或切换 [配置文件](/client/profiles)。设备保留在当前配置文件上。 |
+| <span id="disableNetworks"></span>`disableNetworks` | boolean | 阻止用户更改设备使用的网络和出口节点。网络和出口节点 **继续工作**：设备仍能访问仪表盘分配给它的资源和出口节点。只是选择权被拿走。应用会隐藏出口节点切换器和 **资源** 选项卡，`netbird networks list`、`select` 和 `deselect` 会被拒绝。设备保留策略到达时的任何选择。 |
+| <span id="disableAdvancedView"></span>`disableAdvancedView` | boolean | 从桌面应用的菜单中移除 **高级视图**，连同其 **对等节点** 和 **资源** 选项卡：即该设备能看到的对等节点列表（含每条连接的详情）和网络资源列表。已处于该视图的用户会被切回简单视图。在 iOS 上会隐藏高级部分。它只改变应用显示的内容：不会锁定任何设置，也不会因此拒绝任何请求。 |
+| `allowGroups` | string | 只允许列出的组连接到守护进程套接字。覆盖 `--allow-group`。空值会移除限制。在 macOS 上设置一个 `gid:<id>` 值。在 Windows 上设置逗号分隔的 `sid:<SID>` 值。参见 [将守护进程访问限制到某个组](/client/profile-ownership#restrict-daemon-access-to-a-group)。 |
+
+- **`disableUpdateSettings` 涵盖没有键对应的设置。** DNS、防火墙、接口和 SSH 子选项都没有自己的键，因此阻止用户更改它们的唯一方法就是只读模式。在设置了 `disableUpdateSettings: true` 的设备上，需要更改其中某项设置的管理员必须先解除策略。
+- **`disableNetworks` 加上出口节点会将设备固定到该出口节点。** 对于启用了 **自动应用** 的出口节点，出口节点会自动应用，用户无法取消选择。完整方法参见 [在受管设备上强制实施出口节点](/use-cases/remote-access/exit-nodes#enforcing-the-exit-node-on-managed-devices)，包括为什么策略必须在用户触碰出口节点开关之前到达设备。
+
+### 设备暴露键
+
+这些键决定什么能到达设备，以及设备会转发什么。每个键都固定一个客户端侧设置（该设置也存在于应用和 CLI 中），且每个键都优先于仪表盘配置的内容：路由、路由对等节点分配、SSH 和访问策略。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="blockInbound"></span>`blockInbound` | boolean | `true`：丢弃来自其他对等节点的每个入站连接，无论你的访问策略允许什么。它还会停止 SSH 和 VNC 服务器，并阻止设备充当路由对等节点。设备发起的出站连接不受影响。参见 [阻止入站连接](/client/block-inbound-connections)。 |
+| <span id="allowServerSSH"></span>`allowServerSSH` | boolean | `false`：[NetBird SSH 服务器](/manage/peers/ssh) 绝不会在此设备上运行，即使在仪表盘中为该对等节点启用了 SSH。`true`：允许它运行，但前提是仪表盘中也为该对等节点启用了 SSH 且 `blockInbound` 已关闭。 |
+| <span id="allowServerVNC"></span>`allowServerVNC` | boolean | `true`：打开 [NetBird VNC 服务器](/manage/peers/vnc) 并锁定该设置。`false`：服务器绝不会在此设备上运行。与 SSH 不同，仪表盘中无需启用任何内容，但 `blockInbound` 必须关闭。 |
+| <span id="disableVNCApproval"></span>`disableVNCApproval` | boolean | `true`：接受 VNC 连接，无需询问已登录用户逐次批准。`false`：始终显示批准提示。省略该键则让设备自行决定。推送 `true` 会让任何被授权访问该对等节点的人都能在用户不知情的情况下查看和控制其屏幕，因此仅用于无人值守设备。 |
+| <span id="disableServerRoutes"></span>`disableServerRoutes` | boolean | `true`：设备绝不充当 [路由对等节点](/manage/networks/how-routing-peers-work)。它不会向被分配服务的网络、资源或出口节点转发流量。 |
+| <span id="disableClientRoutes"></span>`disableClientRoutes` | boolean | `true`：设备忽略接收到的路由。它不会安装通往通过路由对等节点访问的网络资源的路由，也无法使用出口节点。它仍可以直接访问其他对等节点。 |
+
+- **这两个路由键很容易混淆。** "客户端"和"服务器"描述的是设备在路由中的角色，而非流量方向。`disableClientRoutes` 阻止设备 *使用* 路由，这是最终用户笔记本电脑所做的。`disableServerRoutes` 阻止设备 *提供* 路由，这是路由对等节点所做的。在笔记本电脑上，`disableClientRoutes: true` 会切断它与所有网络资源和出口节点的连接，这很少是你想要的。`disableServerRoutes: true` 才是笔记本电脑的安全选择，因为它防止被错误分配为路由对等节点的笔记本承载其他对等节点的流量。
+- **不要向路由对等节点发送 `blockInbound` 或 `disableServerRoutes`。** 设置了任一键的路由对等节点会停止转发。如果它是某个网络唯一的路由对等节点，该网络将对所有人不可达。请将这些键限定在不含路由对等节点和服务器的设备组中。
+- **`blockInbound` 不是紧急停止开关。** 它阻止的是 *流向* 设备的连接，而不是 *来自* 设备的流量，也不会保持隧道开启。请将它用于只消费资源的设备，例如大多数最终用户笔记本，绝不要用于其他对等节点需要访问的设备。
+
+### 网络键
+
+这些键固定 NetBird 如何设置设备自身的网络。每个键都对应桌面应用中的一项设置和 `netbird up` 的一个标志。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="disableDNS"></span>`disableDNS` | boolean | `true`：NetBird 不触碰设备的 DNS 配置。NetBird 对等节点名称和你在仪表盘中分配的名称服务器将无法在设备上解析。与 `netbird up --disable-dns` 相同。 |
+| <span id="disableFirewall"></span>`disableFirewall` | boolean | `true`：NetBird 不管理设备的防火墙。访问控制、路由对等节点 NAT 和 DNS 重定向都会随之关闭。参见 [禁用防火墙配置](/client/disable-firewall)。 |
+| <span id="blockLANAccess"></span>`blockLANAccess` | boolean | `true`：使用此设备作为路由对等节点或出口节点的对等节点无法访问其本地网络。对不为任何人路由的设备没有影响。 |
+| <span id="disableIPv6"></span>`disableIPv6` | boolean | `true`：设备不会请求或使用 IPv6 NetBird 地址，在 NetBird 内保持 IPv4。参见 [IPv6](/manage/settings/ipv6)。 |
+| <span id="networkMonitor"></span>`networkMonitor` | boolean | `true`：当设备网络发生变化（例如从 Wi-Fi 切换到网线）时，客户端会重启其连接。在 Windows 和 macOS 上默认开启。 |
+| <span id="interfaceName"></span>`interfaceName` | string | NetBird 接口的名称。在 macOS 上必须是 `utun` 后跟一个数字，如 `utun100`；其他任何值都会被忽略，如同该键未设置，因此接口保留其先前的名称，用户仍可以更改它。 |
+| <span id="mtu"></span>`mtu` | integer | NetBird 接口的 MTU，范围 `576` 至 `8192`。默认 `1280`。超出范围的值会被忽略，如同该键未设置。 |
+
+- **绝不要向路由对等节点发送 `disableFirewall`。** 路由对等节点需要防火墙来实现 NAT 以及对其所转发流量的访问控制。参见 [禁用防火墙配置](/client/disable-firewall) 了解它会关闭的所有内容。
+- **`disableDNS` 会拿走 NetBird 名称。** 对等节点仍可通过 IP 地址访问，但设备上没有任何东西能解析它们的名称，仪表盘中的名称服务器也不再生效。
+
+### SSH 服务器键
+
+这些键塑造 [NetBird SSH 服务器](/manage/peers/ssh)。它们只在服务器运行的地方起作用，由 [`allowServerSSH`](#allowServerSSH) 和仪表盘决定。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="enableSSHRoot"></span>`enableSSHRoot` | boolean | `true`：用户可以以 root 身份登录。默认关闭。 |
+| <span id="enableSSHSFTP"></span>`enableSSHSFTP` | boolean | `true`：服务器接受 SFTP，因此用户可以向设备复制文件或从设备复制文件。默认关闭。 |
+| <span id="enableSSHLocalPortForwarding"></span>`enableSSHLocalPortForwarding` | boolean | `true`：用户可以通过设备转发本地端口（`ssh -L`）。默认关闭。 |
+| <span id="enableSSHRemotePortForwarding"></span>`enableSSHRemotePortForwarding` | boolean | `true`：用户可以在设备上打开一个指回自己的端口（`ssh -R`）。默认关闭。 |
+| <span id="disableSSHAuth"></span>`disableSSHAuth` | boolean | `true`：服务器允许你的访问策略放行的任何对等节点进入，无需用户登录。客户端在策略应用它时会记录警告。`false` 固定登录为开启。 |
+| <span id="sshJWTCacheTTL"></span>`sshJWTCacheTTL` | integer | 客户端为 `netbird ssh` 记住用户登录的秒数，以免每个会话都再次要求登录。`0`（默认）关闭缓存。 |
+
+- **在 SSH 服务器运行的地方，请固定 `disableSSHAuth: false`，而不是省略它。** 没有登录时，你的访问策略放行的对等节点上的任何人都能获得 shell。
+- **root 登录和关闭登录仍然是特权操作。** 没有管理员权限的用户无法通过应用或 CLI 打开 `enableSSHRoot` 或 `disableSSHAuth`，即使策略固定了相同的值也是如此。
+
+### 桌面应用键
+
+这些键塑造 Windows 和 macOS 上的桌面应用。应用会在启动时以及之后每分钟自行读取它们。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="keepConnectedOnQuit"></span>`keepConnectedOnQuit` | boolean | `true`：退出应用后 NetBird 保持连接。`false`：退出应用时断开 NetBird。会隐藏应用设置中的对应开关。 |
+| <span id="disableNotifications"></span>`disableNotifications` | boolean | `true`：应用不显示任何通知，包括新版本可用通知。客户端标记为关键级别的警报仍会显示。 |
+| <span id="defaultLanguage"></span>`defaultLanguage` | string | 应用启动时使用的语言，以语言代码表示，如 `en`、`de`、`it` 或 `zh-CN`。这是一个默认值：参见 [默认键](#default-keys)。应用未提供的语言会被记录并忽略。 |
+| <span id="defaultViewMode"></span>`defaultViewMode` | string | `default` 或 `advanced`：应用启动时使用的视图。这是一个默认值。[`disableAdvancedView`](#disableAdvancedView) 优先于它。 |
+| <span id="defaultTheme"></span>`defaultTheme` | string | `system`、`light` 或 `dark`。这是一个默认值。 |
+
+### 加密键
+
+这些键更改连接的加密方式。预共享密钥，以及非宽松模式下的 Rosenpass，必须在连接两端匹配，因此只发送给部分设备群的键可能使该部分与其他设备断开。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="preSharedKey"></span>`preSharedKey` | string | 混入该设备建立的每条连接的 WireGuard 预共享密钥。只有配置了 **相同** 密钥的对等节点才能互连。日志中会脱敏，且客户端 API 绝不返回。 |
+| <span id="rosenpassEnabled"></span>`rosenpassEnabled` | boolean | 开启 [Rosenpass](/client/post-quantum-cryptography)，这是一种后量子密钥交换，每两分钟轮换一次新的预共享密钥。实验性功能。开启 Rosenpass 的设备无法与没有 Rosenpass 的对等节点连接，除非同时开启 `rosenpassPermissive`。 |
+| <span id="rosenpassPermissive"></span>`rosenpassPermissive` | boolean | 在 Rosenpass 开启时，允许此设备与不运行 Rosenpass 的对等节点回退到标准 WireGuard 连接，同时与运行 Rosenpass 的对等节点继续使用 Rosenpass。 |
+
+- **预共享密钥会把你的网络一分为二。** 有密钥的设备和没有密钥的设备无法互连。如果你只向笔记本推送 `preSharedKey`，它们将失去与所有没有相同密钥的路由对等节点和服务器的连接。仅在所有对等节点（包括路由对等节点和服务器）都获得相同密钥时使用它。
+- **预共享密钥对本地用户并不隐藏。** 默认情况下，标准用户可以读取 Windows 上的 NetBird 策略键，macOS 托管偏好文件也对所有用户可读。请将该密钥视为额外的保护层，绝不要将其当作只有管理员知道的凭据。
+- **推出 Rosenpass 时，请先从宽松模式开始。** 推送 `rosenpassEnabled: true` 并同时推送 `rosenpassPermissive: true`，使尚未安装 Rosenpass 的设备仍能连接。当所有对等节点都运行 Rosenpass 后，再移除宽松模式。
+
+### 支持与监控键
+
+这些键开启远程诊断和本地指标。两项功能都会暴露有关设备的信息，因此安全的默认值是保持关闭，仅在需要的地方固定为开启。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="allowRemoteJobs"></span>`allowRemoteJobs` | boolean | `true`：允许管理服务在此设备上运行 [远程作业](/manage/peers/remote-jobs)，例如收集调试包。默认关闭。`false`：固定远程作业为关闭，使用户无法开启。 |
+| <span id="debugBundleUploadURL"></span>`debugBundleUploadURL` | string | 远程作业产生的调试包的上传位置，覆盖管理服务请求的位置。必须是带主机的 `https` URL；其他任何值都会被忽略。被视为机密且绝不记录，因为 URL 可能携带凭据或签名令牌。 |
+| <span id="enableLocalMetrics"></span>`enableLocalMetrics` | boolean | 开启客户端的 [本地 Prometheus `/metrics` 端点](/client/local-metrics)，它报告对等节点连接状态、延迟以及每条连接是直连还是中继。 |
+| <span id="localMetricsAddress"></span>`localMetricsAddress` | string | `/metrics` 端点的监听地址。默认 `127.0.0.1:9191`。 |
+
+- **在允许远程作业的地方请固定上传 URL。** 调试包含有对等节点名称、IP 地址和日志。将 `debugBundleUploadURL` 设置为你运行的上传服务器，可使调试包留在你控制的设施中。
+- **将指标端点保持在回环地址上。** 该端点没有身份验证。没有管理员权限的用户只能将其绑定到回环地址，但策略值会按原样应用。非回环的 `localMetricsAddress` 会将对等节点名称和连接状态发布给任何能访问该端口的对象。
+
+### 连接调整键
+
+大多数设备群永远不需要这些键。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="lazyConnection"></span>`lazyConnection` | boolean | 覆盖管理服务对此设备的 [惰性连接](/manage/peers/lazy-connection) 决策。`true` 强制开启，`false` 强制关闭，作用于设备连接的每个对等节点。省略该键则遵循账户的 **惰性连接** 设置，对于由 v0.74.0 或更高版本管理服务创建的账户默认开启；较旧的账户保留其原有设置。如果设备上设置了 `NB_LAZY_CONN` 环境变量，它优先于此键。 |
+| <span id="wireguardPort"></span>`wireguardPort` | integer | WireGuard 接口监听的本地 UDP 端口。默认 `51820`。`1` 至 `65535` 之外的值会被忽略，如同该键未设置，客户端保留其先前的端口。 |
+| <span id="extraIFaceBlackList"></span>`extraIFaceBlackList` | list of strings | 接口名称前缀，其本地地址绝不会被客户端作为连接候选提供给对等节点。在 plist 或应用配置载荷中为列表，或以逗号分隔条目的单个字符串（Windows 上为 `REG_SZ` 或 `REG_MULTI_SZ`）。会追加到内置列表以及设备自身的 [`--extra-iface-blacklist`](/get-started/cli) 条目中。在 iOS 上忽略。 |
+| <span id="forceRelay"></span>`forceRelay` | boolean | `true`：设备绝不尝试直连，而是通过一个中继访问每个对等节点。`false`：允许直连。优先于 `NB_FORCE_RELAY`、`netbird up --force-relay` 以及 iOS 和 Android 应用中的 **强制中继连接** 开关（该开关会被锁定）。 |
+| <span id="natExternalIPs"></span>`natExternalIPs` | list of strings | 当设备位于一对一 NAT 之后时，客户端向对等节点提供的公共地址。每个条目是一个公共 IP，可选后跟 `/` 及其映射到的本地 IP 或接口，如 `203.0.113.10/10.0.0.1` 或 `203.0.113.11/eth1`。格式与 `netbird up --external-ip-map` 相同。含有格式错误条目的列表会被忽略，如同该键未设置。空列表不强制任何映射。 |
+| <span id="dnsRouteInterval"></span>`dnsRouteInterval` | duration | 客户端重新解析 [基于域名的路由](/manage/network-routes) 的域名以跟随其地址的频率。默认 `1m`。不是正时长的值会被忽略，如同该键未设置。 |
+| <span id="disableIPv6Discovery"></span>`disableIPv6Discovery` | boolean | `true`：客户端仅向对等节点提供 IPv4 地址作为连接候选。它没有对应的标志或应用设置。 |
+
+仅在设备上的另一个程序需要默认端口，或你的防火墙规则期望特定端口时设置 `wireguardPort`。
+
+- **`forceRelay: true` 会让每个字节都经过你的中继服务。** 连接变慢，且在自托管部署中中继承载全部负载。只发送给需要它的设备，例如网络阻止直连的设备，而不是整个设备群。
+
+- **`extraIFaceBlackList` 是追加，而非固定。** 与其他每个键不同，它不会替换设备自身的设置，也不锁定任何内容：内置列表以及用户或脚本用 `--extra-iface-blacklist` 添加的条目仍然有效，此键绝不会拒绝添加更多条目的请求。从策略中移除该键只会移除它自己的条目。这些条目绝不写入磁盘上的配置文件，这就是为什么配置文件中的 `IFaceBlackList` 设置不显示它们。
+- **每个条目都是区分大小写的名称前缀，不支持通配符。** `vEthernet` 会排除 Windows 上所有 Hyper-V 和 WSL 适配器，`bridge` 会排除 macOS 上的 `bridge100`。请保持条目具体：像 macOS 上的 `en` 这样简短的条目会去掉设备的 LAN 和 Wi-Fi 地址，使本可通过 LAN 直连的对等节点回退到公共地址或中继。不匹配任何接口的条目（如 `VXLAN` 或 `vmnet*`）会被应用且不给出警告。
+- **它收窄的是候选地址，而不是路由。** 客户端仍会通过操作系统路由所用的任何接口访问中继、信令和管理服务，以及通过公共地址访问对等节点。要让 NetBird 完全避开某个网络，请更改设备的路由，而不是此键。
+- **在 Linux 上没有策略通道。** 用 `netbird up --extra-iface-blacklist vxlan,gre` 设置相同的条目，或将它们放入 [配置文件](/manage/peers/bootstrap-via-config-file) 的 `IFaceBlackList` 设置中。该设置会替换内置列表，因此请包含你想保留的默认值。
+
+### Android 分流键
+
+只有 Android 应用会应用这些键；其他所有平台都忽略它们。参见 Android 页面上的 [分流](/manage/peers/mdm-deployment/android-mdm-policy#split-tunneling)。
+
+| 键 | 类型 | 作用 |
+| --- | --- | --- |
+| <span id="splitTunnelMode"></span>`splitTunnelMode` | string | `allow`：只有 `splitTunnelApps` 中的应用经过 NetBird。`disallow`：这些应用不经过 NetBird。 |
+| <span id="splitTunnelApps"></span>`splitTunnelApps` | string | 以逗号分隔的 Android 包名列表，用于 `splitTunnelMode`。 |
+
+### 尚无效果的键
+
+客户端可识别此键，因此它在载荷中没有害处，但目前不会改变任何东西。
+
+| 键 | 类型 | 状态 |
+| --- | --- | --- |
+| <span id="disableMetricsCollection"></span>`disableMetricsCollection` | boolean | 为未来的客户端遥测功能保留。与 `enableLocalMetrics` 无关。 |
+
+## 验证强制实施
+
+在 Windows 和 macOS 上，可以询问守护进程它正在强制实施什么：
+
+```bash
+netbird debug config
+```
+
+这会以 JSON 打印解析后的配置，其中已应用包括策略在内的所有层。其 `mDMManagedFields` 数组列出客户端读取的策略中的每个键。对于用户设备基线，它读取到：
+
+```json
+"mDMManagedFields": [
+  "disableProfiles",
+  "disableUpdateSettings",
+  "managementURL"
+]
+```
+
+如果你发送的某个键不在该数组中，说明策略没有到达设备，或使用了客户端无法识别的名称。
+
+`netbird debug config` 在你运行时读取策略文件，因此会立即显示变化。守护进程会在下一次重载（一分钟内）应用该变化，并记录：`MDM policy changed: added=[...] removed=[...] changed=[...]`，在客户端连接时随后还会记录 `MDM policy changed; restarting engine to apply new configuration`。这些行才是策略被强制实施（而不只是被下发）的确认。客户端日志在每次重载时也会记录相同信息：一行 `MDM enrolled with N managed key(s): [...]`，以及为每个被覆盖的设置记录一行 `MDM override <key> = <value>`，机密已被脱敏。在 macOS 上日志为 `/var/log/netbird/client.log`，在 Windows 上为 `C:\ProgramData\Netbird\client.log`。
+
+在 iOS 和 Android 上没有 CLI。iOS 参见 [在设备上验证](/manage/peers/mdm-deployment/ios-mdm-policy#verifying-on-a-device)，Android 参见 [用户看到的内容](/manage/peers/mdm-deployment/android-mdm-policy#what-a-user-sees)。
+
+## 故障排查
+
+特定于某条下发通道的问题（例如组策略始终未到达注册表，或 macOS 配置文件在重启后消失）收录在 [Windows](/manage/peers/mdm-deployment/windows-mdm-policy#intune-troubleshooting)、[macOS](/manage/peers/mdm-deployment/macos-mdm-policy#troubleshooting)、[iOS](/manage/peers/mdm-deployment/ios-mdm-policy#troubleshooting) 和 [Android](/manage/peers/mdm-deployment/android-mdm-policy#troubleshooting) 页面上。下面的问题在所有平台上表现相同。
+
+**`mDMManagedFields` 为空或缺少键。**
+从源头开始。使用平台页面上的命令确认值确实在注册表或托管偏好文件中。如果在，请在客户端日志中查找 `MDM ignoring unknown`：该值名称与 [参考](#policy-keys-reference) 中的任何键都不匹配。名称匹配不区分大小写，但除此之外必须完全一致。例如 `WireGuardPort` 可以匹配，`WgPort` 不行。
+
+**某个键已在策略中设置，但用户仍能更改该设置。**
+该值无法使用：超出范围、类型错误，或不是有效的布尔值、时长、接口名、地址映射。对于没有安全回退一侧的键，客户端会将该键视为未设置，因此拼写错误绝不会把设置锁定到一个没有任何东西会应用的值上。客户端日志会有一条警告，如 `MDM mtu has an unusable value; ignoring the key`。参见 [客户端无法使用的值](#a-value-the-client-cannot-use)。
+
+**某个键列在 `mDMManagedFields` 中，但设置没有改变。**
+该值不可用，且该键属于仍会固定的那种。像 `blockInbound` 这样关闭某道门的布尔值会被固定为限制性值，客户端日志会有类似 `MDM blockInbound has an unreadable value; enforcing the restrictive value true` 的警告。固定服务器或机密值的键会保留客户端先前的值，客户端日志会有类似 `MDM management URL "..." invalid` 的警告。在 Windows 上，请检查该值是否具有该键期望的 [注册表类型](/manage/peers/mdm-deployment/windows-mdm-policy#value-types)：例如存储为 `REG_DWORD` 的 `managementURL` 会被忽略。
+
+**用户收到 `fields managed by MDM cannot be modified: [...]`。**
+策略正在起作用：用户或脚本试图更改被固定的设置。方括号中的键就是涉及的被固定设置。请改为通过你的 MDM 更改这些设置。
+
+**用户收到 `Changing the configuration while the MDM policy cannot be read requires ...`。**
+客户端找到了一个无法读取的策略来源，客户端日志中有警告 `MDM policy unreadable, running without it` 并附带原因。请使用平台页面上的命令检查来源。参见 [客户端无法读取的策略](#a-policy-the-client-cannot-read)。
+
+**`netbird up --flag` 打印 `Already connected` 且没有任何变化。**
+在已连接的客户端上，无论是否有策略，`netbird up` 都会忽略其标志。请先运行 `netbird down`。在受管设备上，如果策略固定了该设置，更改随后会被拒绝。
+
+**用户收到 `update settings are disabled, you cannot use this feature without update settings enabled`。**
+`disableUpdateSettings` 已开启，或服务是用 `--disable-update-settings` 安装的。任何设置更改都会被拒绝，包括没有键对应的设置更改。请解除策略以进行更改。
+
+**用户收到 `profiles are disabled, you cannot use this feature without profiles enabled`。**
+`disableProfiles` 已开启，或服务是用 `--disable-profiles` 安装的。设备保留在当前配置文件上。
+
+**用户收到 `network selection is disabled by the administrator`。**
+`disableNetworks` 已开启，或服务是用 `--disable-networks` 安装的。
+
+**惰性连接不遵循策略。**
+设备上设置了 `NB_LAZY_CONN` 环境变量，它优先于 `lazyConnection`。请从服务环境中移除它。
+
+**设备上的每条连接都被中继。**
+检查策略中是否有 `forceRelay: true`，然后检查服务环境中的 `NB_FORCE_RELAY` 以及设备自身的 **强制中继** 设置。策略键优先于两者，因此推送 `forceRelay: false` 可让设备重新直连。
+
+**用户的语言、视图或主题变回去了。**
+策略中的 `defaultLanguage`、`defaultViewMode` 或 `defaultTheme` 值发生了变化，或者该键被移除后又重新添加。应用会在默认值变化时应用它，而用户自己的选择在两次变化之间保持有效。参见 [默认键](#default-keys)。
+
+**策略更改后设备失去对网络资源的访问。**
+检查策略中是否有 `disableClientRoutes: true` 或 `preSharedKey`。前者阻止设备使用路由；后者阻止它与任何没有相同密钥的对等节点连接。参见 [设备暴露键](#device-exposure-keys) 和 [加密键](#encryption-keys)。
+
+**策略更改后某个网络对所有人都不可达。**
+某个路由对等节点收到了 `blockInbound: true` 或 `disableServerRoutes: true`，并停止了转发。请将路由对等节点从策略范围中移除。
+
+**这些页面上没有提到我的 MDM。**
+任何能够在 Windows 上写入注册表值、在 macOS 上推送配置文件、在 iOS 上发送应用配置，或在 Android 上发送托管配置的 MDM 都可以使用，因为该机制属于操作系统，而非 NetBird。
+
+## 何时不使用 MDM 策略
+
+- **Linux 设备。** NetBird 目前在 Linux 上没有 MDM 通道。请用 `netbird up` 标志或服务安装标志设置相同的选项（`netbird service install --disable-update-settings --disable-profiles --disable-networks`），或 [从配置文件引导客户端](/manage/peers/bootstrap-via-config-file)。
+- **单台设备、单次更改。** 要在你手动管理的单台机器上更改某项设置，请使用应用或 CLI。策略适用于必须在整个设备群中保持不变、不得漂移的设置。
+- **访问控制。** 策略配置的是单台设备上的客户端。哪些对等节点可以访问哪些资源属于 [访问策略](/manage/access-control) 的范畴，它适用于所有设备且不依赖 MDM。
+
+## 摘要
+
+- **找到目标，设置对应的键。** [你能实现什么](#what-you-can-achieve) 将每个目标映射到一项设置，而 [用户设备基线](#the-user-device-baseline)（`managementURL`、`disableUpdateSettings`、`disableProfiles`）是通常的起点。
+- **存在即固定，即使值为 `false`。** 你省略的每个键仍由用户掌控。三个桌面应用默认值是例外：在你推送新值之前，用户可以更改它们。客户端最后应用策略，锁定它固定的内容，每分钟重新读取一次，并在变化时短暂重启连接。
+- **让路由对等节点远离错误的策略。** 绝不要向它们发送 `blockInbound`、`disableServerRoutes` 或 `disableFirewall`，并且 `preSharedKey` 要么发给所有对等节点，要么一个都不发。
+- **用 `netbird debug config` 验证，再看日志。** `mDMManagedFields` 显示客户端读取的策略；`MDM policy changed` 日志行确认它已被强制实施。

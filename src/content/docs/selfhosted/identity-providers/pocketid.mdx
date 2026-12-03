@@ -1,0 +1,178 @@
+---
+title: "PocketID 与 NetBird 自托管"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# PocketID 与 NetBird 自托管
+
+[PocketID](https://pocket-id.org/) 是一个为自托管环境设计的简化身份管理解决方案，提供轻量级且易于部署的身份验证选项。
+
+<Note>
+PocketID 安全有效，但在功能上做出了一些取舍。值得注意的是，它无法限定 API 令牌的访问范围。请仔细记录 NetBird 用于管理的令牌。
+</Note>
+
+## 管理设置（推荐）
+
+直接在 NetBird 管理控制台中将 PocketID 添加为外部身份提供者。这是最简单的方式，推荐用于大多数部署。
+
+### 前提条件
+
+- 已启用嵌入式身份提供者的 NetBird 自托管部署
+- 具有管理员访问权限的 PocketID 实例
+
+### 第 1 步：在 PocketID 中创建 OIDC 客户端
+
+1. 导航到 PocketID 控制台
+2. 点击左侧栏中的 **Administration** 下拉菜单
+3. 选择 **OIDC Clients**
+4. 点击 **Add** 创建新客户端
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/1_add-oidc-client-pocketid.png" alt="添加 OIDC 客户端" className="imagewrapper-big"/>
+</p>
+
+5. 填写表单：
+   - **Name**：`NetBird`
+   - **Public Client**：关闭（使用机密客户端）
+   - **PKCE**：关闭
+6. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/2_save-oidc-client-pocketid.png" alt="保存 OIDC 客户端" className="imagewrapper-big"/>
+</p>
+
+7. 记下 **Client ID** 和 **Client Secret**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/3_note-client-id-pocketid.png" alt="记下客户端 ID" className="imagewrapper-big"/>
+</p>
+
+### 第 2 步：在 NetBird 中添加身份提供者
+
+1. 登录你的 NetBird 控制台
+2. 导航到**设置** → **身份提供者**
+3. 点击 **Add Identity Provider**
+4. 填写以下字段：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | PocketID |
+| 名称 | PocketID（或你偏好的显示名称） |
+| Client ID | 来自 PocketID |
+| Client Secret | 来自 PocketID |
+| Issuer | `https://pocketid.example.com` |
+
+<Note>
+**重要：**请确保在 PocketID 的 Issuer URL 后不要添加尾部斜杠“/”。这一点与某些其他提供者不同。
+</Note>
+
+5. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/4_netbird-config-pocketid.png" alt="NetBird 配置" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：配置重定向 URI
+
+保存后，NetBird 会显示**重定向 URL**。复制此 URL 并将其添加到你的 PocketID 客户端：
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/5_copy-redirect-netbird-pocketid.png" alt="从 NetBird 复制重定向 URL" className="imagewrapper-big"/>
+</p>
+
+1. 返回 PocketID 控制台 → **OIDC Clients**
+2. 编辑你的 NetBird 客户端
+3. 将重定向 URL 添加到 **Callback URLs**
+   - *（可选）* 在**注销回调 URL** 中，添加 `https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird 控制台域名），以便注销后干净地重定向回 NetBird
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/6_add-callback-url-pocketid.png" alt="添加回调 URL" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Save**
+
+### 第 4 步：创建用户组并分配给客户端
+
+1. 返回 PocketID 控制台 → **User Groups**
+2. 点击 **Add** 创建新组
+3. 填写：
+   - **Name**：`NetBird`
+4. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/7_add-user-group-pocketid.png" alt="添加用户组" className="imagewrapper-big"/>
+</p>
+
+5. 将用户添加到 NetBird 组：
+   - 点击 **NetBird** 组
+   - 点击 **Add Users**
+   - 选择应拥有 NetBird 访问权限的用户
+   - 点击 **Save** 或 **Add**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/8_add-group-to-user-pocketid.png" alt="将用户添加到组" className="imagewrapper-big"/>
+</p>
+
+6. 进入 **OIDC Clients** → **NetBird**（你之前创建的客户端）
+7. 找到 **Groups** 或 **User Groups** 部分
+8. 将 **NetBird** 组添加到客户端
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/pocketid/9_add-group-to-oidc-pocketid.png" alt="将组添加到 OIDC 客户端" className="imagewrapper-big"/>
+</p>
+
+9. 点击 **Save**
+
+### 第 5 步：测试连接
+
+1. 退出 NetBird 控制台登录
+2. 在登录页面上，你应该会看到一个“PocketID”按钮
+3. 点击它并使用你的 PocketID 凭据进行身份验证
+4. 你应该会被重定向回 NetBird 并登录
+
+### 配置 JWT 'groups' 声明
+
+当你已将组分配给用户并将这些组链接到 OIDC 客户端时，PocketID 默认会在 ID 令牌中包含用户组。如果你按照上述第 4 步操作，组应该已经包含在令牌中。
+
+#### 验证是否已包含组
+
+1. 确保你已在 PocketID 中创建用户组（第 4 步）
+2. 确保用户已分配到该组
+3. 确保该组已链接到你的 NetBird OIDC 客户端
+
+#### 在 NetBird 中启用 JWT 组同步
+
+1. 在 NetBird 控制台中，进入**设置** → **组**
+2. 启用 **JWT group sync**
+3. 将 **JWT claim** 设置为 `groups`
+4. 可选：配置 **JWT allow groups** 以将访问限制在特定 PocketID 组中的用户
+
+<Note>
+PocketID 根据组成员身份限制 OIDC 客户端访问。只有属于分配给该 OIDC 客户端的组的用户才能进行身份验证。这在上述第 4 步中配置。
+</Note>
+
+---
+
+## 独立设置（高级）
+
+使用 PocketID 作为你的主要身份提供者，以替代 NetBird 的嵌入式身份提供者。此选项让你完全掌控身份验证和用户管理，推荐给经验丰富的 PocketID 管理员，因为它还需要额外的设置和持续维护。
+
+对于大多数部署，[嵌入式身份提供者](/selfhosted/identity-providers/local)是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。如果采用此方案，请返回上方的[管理设置（推荐）](#management-setup-recommended)一节。
+
+有关独立设置的详细说明，请参阅 [PocketID SSO 与 NetBird 自托管（高级）](/selfhosted/identity-providers/advanced/pocketid)文档。
+
+---
+
+## 故障排查
+
+### “Invalid redirect URI”错误
+
+- 确保所有回调 URL 都已在 PocketID 中正确配置
+- 同时包含 HTTP（localhost）和 HTTPS（域名）两种形式
+
+---
+
+## 相关资源
+
+- [PocketID 文档](https://pocket-id.org/docs)
+- [嵌入式身份提供者概览](/selfhosted/identity-providers/local)

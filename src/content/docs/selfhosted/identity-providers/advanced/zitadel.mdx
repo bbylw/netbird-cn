@@ -1,0 +1,234 @@
+---
+title: "自托管 NetBird 高级版 Zitadel SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 Zitadel SSO（高级）
+
+[Zitadel](https://zitadel.com) 是一个专为云原生环境设计的开源身份基础设施平台。它提供多租户、可自定义品牌、无密码身份验证，并支持 OpenID Connect、OAuth2、SAML2 和 LDAP 等协议。
+
+<Note>
+Zitadel 曾用于 NetBird 快速启动脚本。如果你已有 Zitadel 部署，可以继续将其用作独立 IdP，或迁移到嵌入式 IdP，并在 NetBird 管理 Dashboard 中直接将 Zitadel 添加为外部 IdP。
+</Note>
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 Zitadel 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 Zitadel 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/zitadel#management-setup-recommended)部分。
+
+下面的独立设置会完全替换你的嵌入式 IdP，仅推荐给需要对身份验证和用户管理拥有完全控制权、经验丰富的 Zitadel 管理员。
+</Note>
+
+使用 Zitadel 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项让你完全控制身份验证和用户管理，推荐给经验丰富的 Zitadel 管理员，因为它还需要额外设置和持续维护。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请返回上面的[管理设置（推荐）](#management-setup-recommended)部分。
+
+<Note>
+如果你不想自托管，Zitadel 在 [zitadel.com](https://zitadel.com/) 提供托管云选项。
+</Note>
+
+### 先决条件
+
+- Zitadel 实例（云版或自托管）且启用 SSL
+- 为 NetBird 准备 Docker 和 Docker Compose
+
+### 第 1 步：创建并配置 Zitadel 应用程序
+
+1. 导航到 Zitadel 控制台
+2. 点击顶部菜单的 **Projects**（项目），然后点击 **Create New Project**（创建新项目）
+3. 填写：
+   - **Name**：`NETBIRD`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-new-project.png" alt="新建项目" className="imagewrapper-big"/>
+</p>
+
+4. 点击 **Projects** 并选择 **NETBIRD** 项目
+5. 在 **Applications**（应用程序）部分点击 **New**
+6. 填写：
+   - **Name**：`netbird`
+   - **Type of Application**：`User Agent`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-new-application.png" alt="新建应用程序" className="imagewrapper-big"/>
+</p>
+
+7. 点击 **Continue**（继续）并设置：
+   - **Authentication Method**：`PKCE`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-new-application-auth.png" alt="应用程序身份验证" className="imagewrapper-big"/>
+</p>
+
+8. 点击 **Continue** 并配置：
+   - **Redirect URIs**：
+     - `https://<domain>/auth`
+     - `https://<domain>/silent-auth`
+     - `http://localhost:53000`
+   - **Post Logout URIs**：`https://<domain>/`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-new-application-uri.png" alt="应用程序 URI" className="imagewrapper-big"/>
+</p>
+
+9. 点击 **Create**，然后点击 **Close**（关闭）
+10. 在 **Grant Types**（授权类型）下，选择 `Authorization Code`、`Device Code` 和 `Refresh Token`
+11. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-new-application-overview.png" alt="应用程序概览" className="imagewrapper-big"/>
+</p>
+
+12. 复制 **Client ID** 以供后用
+
+### 第 2 步：配置令牌设置
+
+1. 选择 **netbird** 应用程序
+2. 点击左侧菜单的 **Token Settings**（令牌设置）
+3. 配置：
+   - **Auth Token Type**：`JWT`
+   - 勾选 **Add user roles to the access token**（将用户角色添加到访问令牌）
+4. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-token-settings.png" alt="令牌设置" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：配置重定向设置（仅开发用途）
+
+<Note>
+此步骤仅适用于没有 SSL 的开发模式。
+</Note>
+
+1. 点击左侧菜单的 **Redirect Settings**（重定向设置）
+2. 切换 **Development Mode**（开发模式）
+3. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-redirect-settings.png" alt="重定向设置" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：创建服务用户
+
+1. 点击顶部菜单的 **Users**（用户）
+2. 选择 **Service Users**（服务用户）选项卡
+3. 点击 **New**
+4. 填写：
+   - **User Name**：`netbird`
+   - **Name**：`netbird`
+   - **Description**：`Netbird Service User`
+   - **Access Token Type**：`JWT`
+5. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-create-user.png" alt="创建服务用户" className="imagewrapper-big"/>
+</p>
+
+6. 点击右上角的 **Actions**（操作）
+7. 点击 **Generate Client Secret**（生成客户端密钥）
+8. 复制 **ClientSecret** 以供后用
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-service-user-secret.png" alt="服务用户密钥" className="imagewrapper-big"/>
+</p>
+
+### 第 5 步：授予 User Manager 角色
+
+1. 点击顶部菜单的 **Organization**（组织）
+2. 点击右上角的 **+**
+3. 搜索 `netbird` 服务用户
+4. 勾选 **Org User Manager** 复选框
+5. 点击 **Add**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/zitadel/zitadel-service-account-role.png" alt="服务账户角色" className="imagewrapper-big"/>
+</p>
+
+### 第 6 步：配置 NetBird
+
+你的授权方 OIDC 配置将位于：
+
+```bash
+https://<YOUR_ZITADEL_HOST_AND_PORT>/.well-known/openid-configuration
+```
+
+<Note>
+请在浏览器中调用该端点，仔细确认它返回 JSON 响应。
+</Note>
+
+在 `setup.env` 文件中设置属性：
+
+```shell
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://<YOUR_ZITADEL_HOST_AND_PORT>/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_AUTH_CLIENT_ID="<CLIENT_ID>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email offline_access api"
+NETBIRD_AUTH_AUDIENCE="<CLIENT_ID>"
+NETBIRD_AUTH_REDIRECT_URI="/auth"
+NETBIRD_AUTH_SILENT_REDIRECT_URI="/silent-auth"
+
+NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="hosted"
+NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID="<CLIENT_ID>"
+NETBIRD_AUTH_DEVICE_AUTH_AUDIENCE="<CLIENT_ID>"
+
+NETBIRD_MGMT_IDP="zitadel"
+NETBIRD_IDP_MGMT_CLIENT_ID="netbird"
+NETBIRD_IDP_MGMT_CLIENT_SECRET="<CLIENT_SECRET>"
+NETBIRD_IDP_MGMT_EXTRA_MANAGEMENT_ENDPOINT="https://<YOUR_ZITADEL_HOST_AND_PORT>/management/v1"
+NETBIRD_MGMT_IDP_SIGNKEY_REFRESH=true
+```
+
+### 第 7 步：继续 NetBird 设置
+
+你已在 Zitadel 中配置所有必需资源。请继续按照 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)操作。
+
+---
+
+## 从 Zitadel 快速启动迁移
+
+如果你使用之前带 Zitadel 的快速启动脚本部署了 NetBird：
+
+**选项 A - 继续使用独立的 Zitadel**：沿用你现有的设置。无需更改。
+
+**选项 B - 直接在 NetBird 管理 Dashboard 中将 Zitadel 添加为外部 IdP**：
+1. 部署带嵌入式 IdP 的新版 NetBird
+2. 在 NetBird 管理 Dashboard 中直接将你现有的 Zitadel 添加为外部 IdP（按照上面的管理设置操作）
+3. 用户可以继续使用 Zitadel 登录
+4. 可选地创建本地用户账户作为后备
+
+**选项 C - 完全迁移到嵌入式 IdP**：
+1. 从 Zitadel 导出用户列表
+2. 部署带嵌入式 IdP 的新版 NetBird
+3. 在 NetBird Dashboard 中重新创建用户
+4. 就绪后停用 Zitadel
+
+---
+
+## 故障排查
+
+### "Token validation failed"错误
+
+- 验证 issuer URL 正确
+- 确保启用了 **User Info inside ID Token**
+- 检查受众是否与你的客户端 ID 匹配
+
+### 服务用户身份验证失败
+
+- 验证客户端密钥复制正确
+- 确保服务用户具有 **Org User Manager** 角色
+
+### 设备身份验证不工作
+
+- 确保启用了 **Device Code** 授权类型
+- 验证应用程序配置了 PKCE
+
+---
+
+## 相关资源
+
+- [Zitadel 文档](https://zitadel.com/docs)
+- [Zitadel GitHub](https://github.com/zitadel/zitadel)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)
+- [迁移指南](/selfhosted/identity-providers#migration-guide)

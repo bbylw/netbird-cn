@@ -1,0 +1,142 @@
+---
+title: "通知"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '为 NetBird 账户中的重要事件配置电子邮件、Webhook 和 Slack 通知。'
+
+# 通知
+
+当你的账户中发生重要事件时（例如等待批准的对等节点、路由对等节点断开连接或新用户加入），NetBird 可以通知你。你可以在 NetBird 控制台的 `Settings` > `Notifications` 下进行配置。通知目前处于 beta 阶段。可以查看账户设置的用户（如管理员和所有者）可以看到配置，但只有具有更新设置权限的用户才能更改它。
+
+<Note>
+    此功能适用于 NetBird 云版以及具有[企业许可证](/selfhosted/enterprise)的自托管部署。开源自托管版本不包含通知功能。
+</Note>
+
+<p>
+    <img src="/docs-static/img/manage/settings/notifications/netbird-settings-notifications-overview.png" alt="通知概览，显示电子邮件、Webhook 和 Slack 通道" className="imagewrapper-big"/>
+</p>
+
+NetBird 支持三种通知通道：
+
+| 通道 | 描述 |
+|---------|-------------|
+| `Email`（电子邮件） | 发送通知到一个或多个电子邮件地址 |
+| `Webhook` | 以 HTTP POST 请求的形式将通知发送到自定义端点 |
+| `Slack` | 通过 Incoming Webhook 将通知发送到 Slack 频道 |
+
+每个通道都可以独立启用或禁用，并配置各自的事件类型集。新通道默认处于禁用状态，且所有事件类型均被选中。
+
+## 支持的事件
+
+所有通知通道都支持以下事件：
+
+| 类别 | 事件 | 描述 |
+|----------|-------|-------------|
+| **Peer（对等节点）** | `Pending Approval` | 某个对等节点正在等待批准加入网络 |
+| **Peer（对等节点）** | `Peer Added` | 有新对等节点加入网络 |
+| **Peer（对等节点）** | `Routing Peer Disconnected` | 路由对等节点失去连接 |
+| **Peer（对等节点）** | `Routing Peer Deleted` | 路由对等节点从网络中被删除 |
+| **User（用户）** | `User Pending Approval` | 某个用户正在等待批准加入网络 |
+| **User（用户）** | `User Joined` | 有新用户加入账户 |
+| **User（用户）** | `Service User Created` | 创建了新的服务用户 |
+| **Integration（集成）** | `IdP Sync Token Expired` | IdP 同步令牌已过期，需要续期 |
+| **Integration（集成）** | `EDR Sync Token Expired` | EDR 同步令牌已过期，需要续期 |
+
+你可以针对每个通道单独打开或关闭每个事件。
+
+## 电子邮件通知
+
+电子邮件通道允许你将通知发送到一个或多个电子邮件收件人。
+
+### 配置电子邮件通知
+
+1. 导航到 `Settings` > `Notifications` 并点击 `Email` 通道。
+2. 使用 `Enable Email Channel` 开关启用或禁用所有电子邮件通知。
+3. 在 `Email Addresses` 下，输入你希望接收通知的电子邮件地址并点击 `Add`（添加）。你可以添加多个收件人。首次打开电子邮件通道时，你自己的电子邮件地址会自动添加为收件人。
+4. 在 `Peer Notifications`、`User Notifications` 和 `Integration Notifications` 部分下，按需打开或关闭单个事件。
+
+<p>
+    <img src="/docs-static/img/manage/settings/notifications/netbird-notifications-email-channel.png" alt="电子邮件通知通道配置，包含收件人和事件开关" className="imagewrapper"/>
+</p>
+
+要移除收件人，请点击其电子邮件地址旁边的 `x` 按钮。
+
+## Webhook 通知
+
+Webhook 通道以 HTTP `POST` 请求的形式将通知事件发送到你指定的 URL。这对于与 Microsoft Teams、PagerDuty 或自定义自动化系统等第三方工具集成很有用。
+
+### 连接 Webhook
+
+1. 导航到 `Settings` > `Notifications` 并点击 `Webhook` 通道。
+2. 点击 `Connect`（连接）按钮打开 Webhook 配置对话框。
+3. 在 `General`（常规）选项卡中，输入端点的完整 HTTP(S) URL。通知事件将以 `POST` 请求的形式发送到此 URL。你可以选择为端点选择 `Authentication` 方法：`No Authentication`（无身份验证）、`Basic Auth`（基本身份验证）、`Bearer Token` 或 `Custom Authentication`（自定义身份验证）。使用身份验证方法时，我们强烈建议使用 HTTPS 端点，因为凭据会随每个请求一起发送。
+
+<p>
+    <img src="/docs-static/img/manage/settings/notifications/netbird-notifications-webhook-create-general-tab.png" alt="连接 Webhook 对话框，显示包含端点 URL 和身份验证选项的常规选项卡" className="imagewrapper"/>
+</p>
+
+4. 点击 `Continue`（继续）进入 `Headers`（标头）选项卡。你可以按需添加端点所需的任何自定义 HTTP 标头。
+
+<p>
+    <img src="/docs-static/img/manage/settings/notifications/netbird-notifications-webook-headers-tab.png" alt="连接 Webhook 对话框，显示用于添加自定义 HTTP 标头的标头选项卡" className="imagewrapper"/>
+</p>
+
+5. 点击 `Connect` 保存 Webhook。
+
+连接后，你可以像电子邮件通道一样单独打开或关闭每个事件。
+
+### 编辑或删除 Webhook
+
+要更新 Webhook URL、身份验证或标头，请打开已连接 Webhook 旁边的菜单并选择 `Edit`（编辑）。<br/>
+要完全移除 Webhook，请选择 `Delete`（删除）并确认。
+
+## Slack 通知
+
+Slack 通道允许你通过 Incoming Webhook 在 Slack 频道中直接接收 NetBird 通知事件。
+
+### 连接 Slack
+
+1. 导航到 `Settings` > `Notifications` 并点击 `Slack` 通道。
+2. 点击 `Connect` 按钮打开 Slack 配置对话框。在第一步中，你将创建一个 Slack App：
+    - 打开 [Slack App Management](https://api.slack.com/apps?new_app=1)，点击 `Create an app`，并选择 `From scratch`。
+    - 将应用名称设置为 `NetBird Notifications`，选择你的工作区，然后点击 `Create App`。
+
+3. 点击 `Continue` 进入第二步。在这里你将配置 Incoming Webhook：
+    - 在 Slack 应用设置中，前往 `Incoming Webhooks` 并将 `Activate Incoming Webhooks` 切换为 `On`。
+
+<p>
+    <img src="/docs-static/img/manage/settings/notifications/netbird-notifications-slack-incoming-webhooks.png" alt="Slack Incoming Webhooks 设置页面" className="imagewrapper"/>
+</p>
+
+    - 点击 `Add New Webhook to Workspace`，选择你希望接收通知的频道，<br/>然后点击 `Allow`（允许）进行确认。
+    - 复制生成的 `Webhook URL`。
+
+<p>
+    <img src="/docs-static/img/manage/settings/notifications/netbird-notifications-slack-webhook-url-copy.png" alt="复制 Slack Webhook URL" className="imagewrapper"/>
+</p>
+
+    - 将 Webhook URL 粘贴到 NetBird 对话框的输入字段中。
+
+<p>
+    <img src="/docs-static/img/manage/settings/notifications/netbird-notifications-slack-webhook-url.png" alt="将 NetBird 与 Slack 连接 - 第 2 步：输入 Webhook URL" className="imagewrapper"/>
+</p>
+
+4. 点击 `Connect` 保存配置。
+
+连接后，你可以像电子邮件通道一样单独打开或关闭每个事件。
+
+### 断开 Slack
+
+要断开 Slack，请点击 Slack 通道页面上的下拉菜单并选择 `Disconnect`（断开连接）。你将不再在 Slack 频道中收到通知。
+
+## 开始使用
+<div float="center" >
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上为我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 查看 NetBird 在 GitHub 上的[最新版本](https://github.com/netbirdio/netbird/releases)

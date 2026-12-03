@@ -1,0 +1,67 @@
+---
+title: "客户端设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '配置账户级客户端行为：自动更新、惰性连接、从命令行暴露服务，以及唯一对等节点主机名。'
+
+# 客户端设置
+
+**[设置](https://app.netbird.io/settings)** 下的 `客户端` 标签页包含控制 NetBird 客户端行为的账户级设置。更改这些设置需要具有更新设置权限的角色，例如 `所有者` 或 `管理员`。对设置只有只读权限的角色可以查看该标签页，但控件是禁用的。
+
+<p>
+    <img src="/docs-static/img/manage/settings/client-settings-tab.png" alt="客户端设置标签页，显示自动更新、从命令行暴露服务和惰性连接" className="imagewrapper-big"/>
+</p>
+
+## 自动更新
+
+为客户端选择更新方式：保持在最新稳定版本、固定到特定版本，或禁用更新。`强制自动更新` 开关会在后台安装更新，无需用户交互。
+
+完整行为、平台支持和版本要求请参阅[客户端自动更新](/manage/peers/auto-update)。
+
+## 从命令行暴露服务
+
+`启用对等节点暴露` 开关允许对等节点使用 `netbird expose` 命令通过 NetBird 反向代理暴露本地 HTTP 服务。这需要 NetBird v0.66.0 或更高版本。
+
+启用后，你必须在 `允许的对等节点组` 下至少选择一个对等节点组。只有所选组中的对等节点才能暴露服务。
+
+命令用法和示例请参阅[从命令行暴露服务](/manage/reverse-proxy/expose-from-cli)。
+
+## 惰性连接
+
+NetBird 不必维持始终开启的连接，而是可以根据活动或信令按需激活对等节点连接。启用 `启用惰性连接` 开关可为兼容的客户端开启此功能。这需要 NetBird 客户端 v0.50.1 或更高版本。
+
+激活机制、不活动阈值和按客户端覆盖请参阅[惰性连接](/manage/peers/lazy-connection)。
+
+## 唯一对等节点主机名
+
+同一账户中的两台机器可能以相同的主机名注册，例如配置工具将所有相似的虚拟机都命名为 `laptop`。默认情况下两者都会注册，且各自获得自己的 DNS 名称：先注册的对等节点获得 `laptop.netbird.cloud`，第二个会在其后追加其 NetBird IP 的最后两个八位组，因此 IP 为 `100.64.12.7` 时会变成 `laptop-12-7.netbird.cloud`。后缀只加在 DNS 名称上；两个对等节点在控制台中仍显示为 `laptop`。如果你将一个对等节点重命名为 `laptop`，而另一个对等节点已拥有 `laptop.netbird.cloud`，重命名后的对等节点也会获得后缀。默认情况下，[临时对等节点](/manage/peers/register-machines-using-setup-keys#ephemeral-peers)即使没有其他对等节点使用其主机名，也会获得后缀。
+
+后缀让每个对等节点拥有自己的 DNS 名称，但也掩盖了两台机器共享同一主机名的事实。如果你希望此类注册明确失败，请在[设置](https://app.netbird.io/settings)的 `客户端` 标签页中，启用 `唯一对等节点主机名` 下的 `拒绝主机名冲突` 开关。该设置适用于整个账户，默认关闭。
+
+<p>
+    <img src="/docs-static/img/manage/settings/unique-peer-hostnames.png" alt="客户端设置标签页的唯一对等节点主机名部分，拒绝主机名冲突开关处于关闭状态" className="imagewrapper"/>
+</p>
+
+无论开关是开还是关，当两个主机名产生相同的 DNS 名称时就会发生冲突。为了构建 DNS 名称，NetBird 取主机名第一个点之前的部分，转为小写，将每一段在 DNS 中无效的字符替换为单个 `-`（非 ASCII 字符会先转换为 punycode），然后保留结果的前 59 个字符，因此仅在该点之后才有差异的主机名会得到相同 DNS 名称并发生冲突。所以 `Laptop` 和 `laptop` 冲突，`my_laptop` 和 `my-laptop` 冲突，`web.prod` 和 `web.staging` 也冲突，因为它们都变成 `web`。
+
+启用开关后：
+
+- 没有任何新对等节点（包括临时对等节点）会获得后缀。DNS 名称空闲的对等节点会以该名称注册；DNS 名称已被账户中另一个对等节点占用的对等节点注册失败，不会创建任何对等节点，因此对等节点列表中不会出现任何内容。客户端会报告 `peer with hostname "laptop" is already registered`，停止重试，并保持断开状态，直到有人在该机器上再次运行 `netbird up`：要么使用 DNS 名称空闲的主机名（`netbird up --hostname <name>`），要么先删除占用该名称的对等节点。
+- 与安装在主机上的客户端（保持运行但断开连接）不同，`netbirdio/netbird` 镜像的容器在被拒绝时会退出。如果使用 `unless-stopped` 之类的 Docker 重启策略，Docker 会再次启动它，它又会被拒绝，如此循环，直到你停止容器。不会创建任何对等节点，因此对等节点列表中不会出现任何内容。
+- 在控制台中或通过 API 将某个对等节点重命名为 DNS 名称已被另一个对等节点占用的名称，会失败并报同样的错误。
+
+启用该开关不会影响现有对等节点：已经带后缀的 DNS 名称会保留后缀，已注册的对等节点再次登录时不会检查冲突，即使它现在报告的主机名的 DNS 名称已被另一个对等节点占用；它会保留已有的 DNS 名称。该开关只阻止已被占用的 DNS 名称，因此已经带有后缀名称（如 `laptop-12-7`）的对等节点不会阻止新的 `laptop`。
+
+删除对等节点会释放其 DNS 名称，但不会更改其他对等节点：如果你删除持有 `laptop.netbird.cloud` 的 `laptop`，另一个仍保留 `laptop-12-7.netbird.cloud`。要让它使用简单名称，请先将其重命名为其他名称，再改回 `laptop`。该对等节点仍名为 `laptop`（后缀只在其 DNS 名称上），因此将其重命名为 `laptop` 没有效果：控制台不会保存，API 会接受请求但不会重建 DNS 名称。
+
+先重命名为其他名称再改回，也会移除[临时对等节点](/manage/peers/register-machines-using-setup-keys#ephemeral-peers)的后缀，前提是没有其他对等节点占用该简单 DNS 名称；如果有，该对等节点会再次获得后缀，或者在开关启用时重命名失败。该对等节点会保留简单名称，直到 NetBird 在其离线超过 10 分钟后将其移除。如果机器随后再次注册，它就是一个新对等节点：开关关闭时获得新后缀，开关启用时获得简单名称，或者如果该 DNS 名称已被另一个对等节点占用则被拒绝。
+
+如果你的车队有意以相同主机名注册机器，例如自动扩缩的虚拟机或通过[安装密钥](/manage/peers/register-machines-using-setup-keys)加入的容器，请保持该开关关闭。默认后缀正是为这种情况而存在的，启用开关后，除第一台之外的每台此类机器都无法加入。
+
+此设置适用于 NetBird 云版和运行 v0.81.0 或更高版本的自托管管理服务。在 API 中，它是[账户设置](/ipa/resources/accounts)的 `peer_hostname_collision_rejected` 字段。
+
+## 以 Agent Network 为中心的视图
+
+使用 [Agent Network](/agent-network) 的账户会看到一个额外的 `以 Agent Network 为中心的视图` 开关。启用后，控制台会隐藏 **网络** 部分，包括网络、DNS 和反向代理。顶部的共享页面和 **账户** 标题下的选项仍根据你的权限可用。关闭该开关即可再次显示网络部分。

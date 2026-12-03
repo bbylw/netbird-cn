@@ -1,0 +1,116 @@
+---
+title: "本地指标端点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '通过客户端守护进程上的本地 /metrics 端点，用 Prometheus 抓取 NetBird 客户端的连接健康状态。'
+
+# 本地指标端点
+
+NetBird 客户端守护进程可以在本机暴露一个 Prometheus `/metrics` 端点。它会报告客户端是否已连接到管理和信令服务、它知晓多少个对等节点以及其中多少个已连接、到每个直连对等节点的延迟，以及连接建立、同步处理和登录所花费的时间。
+
+该端点是可选启用的，默认关闭。启用后，除非你设置其他地址，否则它绑定到 `127.0.0.1:9191`。它与 [客户端指标推送](/manage/client-metrics) 无关：这里不会将数据发送到任何地方，数据只提供给抓取该端点的对象。
+
+## 启用端点
+
+```bash
+netbird up --enable-local-metrics
+```
+
+要监听其他端口：
+
+```bash
+netbird up --enable-local-metrics --local-metrics-address 127.0.0.1:9300
+```
+
+要再次禁用它：
+
+```bash
+netbird up --enable-local-metrics=false
+```
+
+该设置存储在 [配置文件](/client/profiles) 配置中，因此在重启后仍然有效，并按配置文件分别生效。切换配置文件会启动、停止或重新绑定端点，以匹配你切换到的配置文件。
+
+<Note>
+    当客户端已经连接时，`netbird up` 会忽略配置标志。请先运行 `netbird down`，然后带标志运行 `netbird up`。
+</Note>
+
+客户端启动后，检查端点：
+
+```bash
+curl http://127.0.0.1:9191/metrics
+```
+
+## 暴露到 localhost 之外
+
+该端点没有身份验证。任何能够访问它的对象都可以读取你的对等节点名称、到每个对等节点的延迟以及你的连接状态。请将其保留在回环地址上，并让抓取程序在同一主机上运行。
+
+如果抓取程序确实必须从其他地方访问它，绑定到非回环地址在 Linux 和 macOS 上需要 root 权限，在 Windows 上需要管理员权限。守护进程本身以这些特权运行，因此不能让无特权的本地用户将其发布到网络上：
+
+```bash
+sudo netbird down
+sudo netbird up --enable-local-metrics --local-metrics-address 0.0.0.0:9191
+```
+
+守护进程会对每次非回环绑定记录一条警告。如果你这样做，请将端点置于防火墙规则或添加身份验证的反向代理之后。
+
+## 使用 Prometheus 抓取
+
+```yaml
+scrape_configs:
+  - job_name: netbird-client
+    static_configs:
+      - targets: ['127.0.0.1:9191']
+```
+
+## 指标参考
+
+### 连接状态
+
+这些指标在抓取时从守护进程读取，只要守护进程运行就始终存在。
+
+| 指标 | 类型 | 标签 | 描述 |
+| --- | --- | --- | --- |
+| `netbird_management_connected` | gauge | — | 连接到管理服务时为 `1`，否则为 `0`。 |
+| `netbird_signal_connected` | gauge | — | 连接到信令服务时为 `1`，否则为 `0`。 |
+| `netbird_peers` | gauge | — | 该客户端知晓的对等节点数量，与 `netbird status` 中的总数一致。包括当前离线的对等节点。 |
+| `netbird_peers_connected` | gauge | `connection_type` | 已连接的对等节点数量，按 `p2p` 和 `relay` 划分。 |
+| `netbird_peer_latency_seconds` | gauge | `peer` | 到直连对等节点的往返延迟，以其 FQDN 作为标签。中继连接没有延迟测量，因此不会产生序列。 |
+
+### 连接建立与管理交互
+
+这些指标在客户端运行过程中记录，因此只有在引擎启动且相应事件至少发生一次后才会出现。它们会在守护进程重启时重置。
+
+| 指标 | 类型 | 标签 | 描述 |
+| --- | --- | --- | --- |
+| `netbird_peer_connection_stage_duration_seconds` | histogram | `stage`、`connection_type`、`attempt_type` | 对等节点连接建立各阶段的耗时。 |
+| `netbird_sync_duration_seconds` | histogram | — | 处理来自管理服务的同步消息的耗时。 |
+| `netbird_sync_phase_duration_seconds` | histogram | `phase` | 单个同步处理阶段的耗时，例如 `routes_apply`、`filtering` 或 `added_peers`。 |
+| `netbird_login_duration_seconds` | histogram | `success` | 登录管理服务的耗时，按登录是否成功划分。 |
+
+`netbird_peer_connection_stage_duration_seconds` 的标签值：
+
+| 标签 | 值 |
+| --- | --- |
+| `stage` | `signaling_to_connection`、`connection_to_wg_handshake`、`total` |
+| `connection_type` | `ice_p2p`、`ice_turn`、`relay` |
+| `attempt_type` | 首次连接到对等节点为 `initial`，之后的为 `reconnection` |
+
+<Note>
+    除 `netbird_peer_latency_seconds` 上的 `peer` 外，每个标签都是有界枚举；`peer` 为每个直连对等节点产生一个序列。在具有大量直连的客户端上，这是唯一一个基数会随网络规模增长的指标。
+</Note>
+
+## Grafana 仪表盘
+
+NetBird 提供了一个 [客户端仪表盘](/selfhosted/observability/dashboards#client)，可绘制上述所有指标。将 [`client.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/client.json) 导入 Grafana，并将其指向抓取你客户端的 Prometheus 数据源。
+
+## MDM
+
+这两个设置都可以通过 [MDM](/client/mdm-integration) 强制实施：
+
+| 键 | 类型 | 描述 |
+| --- | --- | --- |
+| `enableLocalMetrics` | boolean | 开启或关闭本地 `/metrics` 端点。 |
+| `localMetricsAddress` | string | 端点的监听地址，例如 `127.0.0.1:9191`。 |
+
+MDM 提供的地址会按原样应用，不受特权检查的限制，因为策略本身来自管理员。

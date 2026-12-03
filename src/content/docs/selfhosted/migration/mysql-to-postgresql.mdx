@@ -1,0 +1,168 @@
+---
+title: "从 MySQL 迁移到 PostgreSQL"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '在升级到 v0.82.0 或更高版本之前，将自托管 NetBird 部署从 MySQL 迁移到 PostgreSQL。'
+
+# 从 MySQL 迁移到 PostgreSQL
+
+管理服务存储对 MySQL 的支持已在 `v0.82.0` 中移除。配置为使用 MySQL 的管理服务无法在 `v0.82.0` 或更高版本上启动。本指南介绍如何在升级前使用 `netbird-mysql-migrate` 工具将现有 MySQL 部署迁移到 PostgreSQL。
+
+该工具会将以下内容复制到 PostgreSQL：
+- 管理服务存储，来自 MySQL
+- 活动事件（`events.db`）和内置 IdP（`idp.db`）存储，来自它们各自的 SQLite 文件
+
+该工具只读取你的 MySQL 数据库，不会对其进行更改。
+
+## 开始之前
+
+- 在升级或启动 `v0.81.5` 之前，请停止管理服务，并备份 MySQL 和整个 `/var/lib/netbird` 数据目录。请按照[步骤 2](#step-2-stop-the-management-server-and-back-up)中的命令操作，但将 `backup` 替换为 `backup-before-upgrade`。将配置文件与此备份一起保存，并记录当前服务器版本，以便在 schema 更新失败时恢复原始状态。请将此备份与架构更新后在步骤 2 中创建的备份分开保存。
+- 将管理服务升级到 `v0.81.5` 并在 MySQL 上启动一次，使数据库 schema 与迁移工具匹配。在完成迁移之前，请保持服务器运行在 `v0.81.5`。这里指的是 `netbird-server` 服务（在较旧的多容器部署中为 `management`），而不是 NetBird 客户端。请使用 [v0.81.5 版本](https://github.com/netbirdio/netbird/releases/tag/v0.81.5)中的工具；`v0.82.0` 或更高版本中不再包含该工具。
+- 准备一个空的 PostgreSQL 数据库。要在 Docker 中运行 PostgreSQL，请参阅[设置 PostgreSQL](/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql#set-up-postgre-sql)。本指南中的示例使用 `sslmode=require` 连接；使用 `verify-full` 还会验证服务器证书。仅当 PostgreSQL 与管理服务运行在同一主机或同一 Docker 网络上时，才使用 `sslmode=disable`。
+- 在一台能够同时访问 MySQL 和 PostgreSQL 的 Linux 机器上运行该工具。该工具仅支持 Linux，提供 `amd64`、`arm64` 和 `arm` 架构的构建版本。
+
+## 步骤 1：获取迁移工具
+
+```bash
+VERSION=0.81.5
+curl -L -o netbird-mysql-migrate.tar.gz \
+  https://github.com/netbirdio/netbird/releases/download/v${VERSION}/netbird-mysql-migrate_${VERSION}_linux_amd64.tar.gz
+tar xzf netbird-mysql-migrate.tar.gz
+chmod +x netbird-mysql-migrate
+```
+
+在 `arm64` 或 `arm` 上，请将 `linux_amd64` 替换为 `linux_arm64` 或 `linux_arm`。
+
+## 步骤 2：停止管理服务并备份
+
+停止管理服务，并复制其数据目录（其中包含 `events.db` 和 `idp.db`）：
+
+```bash
+docker compose stop netbird-server
+mkdir backup
+docker compose cp -a netbird-server:/var/lib/netbird/. backup/
+chmod 700 backup
+```
+
+在较旧的多容器部署中，请使用 `management` 服务代替 `netbird-server`。
+
+同时备份 MySQL：
+
+```bash
+mysqldump --no-tablespaces -h <MYSQL_HOST> -u <MYSQL_USER> -p <MYSQL_DB> > backup/netbird-mysql.sql
+```
+
+该备份包含来自 `idp.db` 的密码哈希和完整的数据库转储，因此使用 `chmod 700` 可确保只有你能读取它。以 NetBird 数据库用户身份执行转储时，`--no-tablespaces` 可避免 `PROCESS` 权限错误。
+
+## 步骤 3：运行迁移
+
+```bash
+./netbird-mysql-migrate \
+  --mysql-dsn '<MYSQL_USER>:<MYSQL_PASSWORD>@tcp(<MYSQL_HOST>:3306)/<MYSQL_DB>' \
+  --postgres-dsn 'host=<PG_HOST> port=5432 user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB> sslmode=require' \
+  --events-db backup/events.db \
+  --auth-db backup/idp.db
+```
+
+完成后，你会看到：
+
+```
+management: 1520 rows from 39 tables
+activity: 8230 rows from 2 tables
+auth: 41 rows from 12 tables
+Done. Point the store, activity and auth store settings at Postgres before starting the server.
+```
+
+<Note>
+- 所有存储都会写入 `--postgres-dsn` 指定的数据库。若要让活动存储或身份验证存储保留在单独的数据库中，请添加 `--events-postgres-dsn` 或 `--auth-postgres-dsn`。
+- 缺少的 `events.db` 或 `idp.db` 会被跳过。例如，使用外部 IdP 的部署没有 `idp.db`。
+- MySQL 时间戳按 UTC 读取。如果你的管理服务运行在另一个时区（例如在容器上设置了 `TZ`），请添加 `--mysql-timezone`，例如 `--mysql-timezone Europe/Berlin`。
+- 如果 PostgreSQL 数据库中已有 NetBird 数据，该工具会停止。
+</Note>
+
+## 步骤 4：将管理服务指向 PostgreSQL
+
+只更改存储设置。保持加密密钥（`config.yaml` 中的 `server.store.encryptionKey`、`management.json` 中的 `DataStoreEncryptionKey`）不变：工具会原样复制加密值，因此管理服务需要使用相同的密钥才能读取它们。
+
+### 组合部署（config.yaml）
+
+在 `config.yaml` 中将三个存储都设置为 PostgreSQL，并使用你迁移到的 DSN：
+
+```yaml
+server:
+  store:
+    engine: "postgres"
+    dsn: "host=<PG_HOST> port=5432 user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB> sslmode=require"
+  activityStore:
+    engine: "postgres"
+    dsn: "host=<PG_HOST> port=5432 user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB> sslmode=require"
+  authStore:
+    engine: "postgres"
+    dsn: "host=<PG_HOST> port=5432 user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB> sslmode=require"
+```
+
+从 `docker-compose.yml` 中移除任何 `NETBIRD_STORE_ENGINE_MYSQL_DSN` 或 `NB_STORE_ENGINE_MYSQL_DSN` 变量。
+
+### 较旧的多容器部署（management.json）
+
+在 `management.json` 中设置存储引擎；如果文件包含 `EmbeddedIdP` 部分，还要设置其存储：
+
+```json
+"StoreConfig": {
+    "Engine": "postgres"
+},
+"EmbeddedIdP": {
+    "Storage": {
+        "Type": "postgres",
+        "Config": {
+            "DSN": "host=<PG_HOST> port=5432 user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB> sslmode=require"
+        }
+    }
+}
+```
+
+然后，在 `docker-compose.yml` 的 `management` 服务中，将 `NETBIRD_STORE_ENGINE_MYSQL_DSN` 替换为：
+
+```yaml
+environment:
+  - NETBIRD_STORE_ENGINE_POSTGRES_DSN=host=<PG_HOST> port=5432 user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB> sslmode=require
+  - NB_ACTIVITY_EVENT_STORE_ENGINE=postgres
+  - NB_ACTIVITY_EVENT_POSTGRES_DSN=host=<PG_HOST> port=5432 user=<PG_USER> password=<PG_PASSWORD> dbname=<PG_DB> sslmode=require
+```
+
+## 步骤 5：启动并验证
+
+```bash
+docker compose up -d
+```
+
+登录控制面板，确认你的对等节点、用户和活动事件都在。在 `v0.81.x` 上验证迁移成功后，你可以[升级管理服务](/selfhosted/maintenance/upgrade)到 `v0.82.0` 或更高版本。在升级也验证完成之前，请保留 `backup` 目录。
+
+## 回滚
+
+该工具不会更改 MySQL，因此若要在升级到 `v0.81.x` 之后的版本之前回滚，只需还原步骤 4 中的存储设置并重启管理服务。在 PostgreSQL 上运行时所做的更改不会回写到 MySQL。
+
+运行失败不会在 PostgreSQL 中留下任何数据，因此你可以修复问题后重新运行该工具。
+
+## 故障排查
+
+### 工具退出并提示 "target already holds data"
+
+错误中提到的存储所对应的 PostgreSQL 数据库已经包含 NetBird 数据。如果该工具的某次较早运行已完成，那么你的数据已在其中，请继续执行[步骤 4](#step-4-point-the-management-server-at-postgre-sql)。否则，请将工具指向一个空数据库。
+
+### 工具退出并提示 "tls error: server refused TLS connection"
+
+DSN 要求 TLS（`sslmode=require` 或 `verify-full`），但 PostgreSQL 不接受 TLS 连接。请在 PostgreSQL 上启用 TLS。如果 PostgreSQL 与管理服务运行在同一主机或同一 Docker 网络上，你可以在工具的 DSN 以及步骤 4 的设置中改用 `sslmode=disable`。
+
+### 工具退出并提示 "source lacks columns"
+
+你的数据最后一次写入是由比该工具更旧的版本完成的。请在与该工具相同版本下针对 MySQL 启动一次管理服务，然后重复[步骤 2](#step-2-stop-the-management-server-and-back-up)，使备份中包含更新后的 `events.db` 和 `idp.db`，再重新运行该工具。
+
+### 工具退出并提示 "no NetBird tables found in the source"
+
+错误中会指出来自哪个存储。对于 `management`，请检查 `--mysql-dsn` 中的数据库名称。对于 `activity` 或 `auth`，请检查 `--events-db` 或 `--auth-db` 是否指向备份中的 `events.db` 或 `idp.db`。
+
+### 管理服务无法启动："activityStore.dsn is required when activityStore.engine is postgres"
+
+`config.yaml` 中的 `activityStore` 块设置了 `engine: "postgres"` 但没有 `dsn`。请按[步骤 4](#step-4-point-the-management-server-at-postgre-sql)所示添加 DSN。你可以使用 `docker compose logs netbird-server` 查看此错误。

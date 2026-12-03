@@ -1,0 +1,16 @@
+---
+const { tag, label, title } = Astro.props;
+---
+
+<div class="nb-code-group my-5 overflow-hidden rounded-xl border border-border">
+  {(tag || label || title) && (
+    <div class="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs">
+      {tag && <span class="rounded bg-primary/10 px-1.5 py-0.5 font-bold text-primary">{tag}</span>}
+      {label && <code class="font-mono text-foreground">{label}</code>}
+      {title && <span class="text-muted-foreground">{title}</span>}
+    </div>
+  )}
+  <div class="nb-code-group-body [&>div]:my-0 [&_pre]:my-0 [&_pre]:rounded-none [&_pre]:border-0">
+    <slot />
+  </div>
+</div>

@@ -1,0 +1,84 @@
+---
+title: "MSP API 访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '使用 account 查询参数将 NetBird API 调用限定到您的 MSP 账户下的特定租户，使单个 PAT 即可驱动您管理的所有租户的自动化操作。'
+
+# MSP API 访问
+
+如果您在 MSP 账户下管理多个租户，NetBird API 接受 `account` 查询参数，用于将请求限定到特定租户。单个个人访问令牌（PAT）即可驱动您 MSP 账户下所有租户的自动化操作——无需切换令牌，也无需单独登录。 {{ className: 'lead' }}
+
+## 适用对象
+
+通过单个 NetBird 账户管理多个客户租户的 MSP 和 MSSP 账户持有者。`account` 查询参数仅在 MSP 账户内有意义；对独立账户不起作用。
+
+如果您还不是 MSP，请参阅 [MSP 门户指南](/manage/for-partners/msp-portal)了解如何申请。
+
+## 设置自动化用户
+
+在进行跨租户 API 调用之前，您需要一个签发给您 MSP 账户内真实用户的 PAT。
+
+1. **选择一个用户**，该用户位于您的 MSP 账户内。任何有权访问您要自动化的租户的真实用户均可，包括现有的管理员。如果您希望审计归属清晰、PAT 轮换节奏独立，或不受任何员工账户生命周期的影响，可以考虑创建一个专用的自动化用户。服务用户不支持跨租户调用——但它们仍可用于单租户 API 自动化。
+2. **将该用户添加到权限组**，该权限组需具有访问您要自动化的所有租户的权限。
+3. **为该用户生成 PAT**，在控制台中操作。前往**用户**，打开该用户，然后进入**访问令牌** → **创建访问令牌**。请妥善保存令牌——它只会显示一次。
+
+<Note>
+    `account` 查询参数要求 PAT 签发自真实用户（即具有电子邮件绑定身份的用户）。对于签发自服务用户的 PAT，该参数不会生效——这些 PAT 仍可用于限定在单一租户范围内的 API 调用。
+</Note>
+
+## 工作原理
+
+在任何支持跨租户的端点后追加 `?account=<tenant_id>`，即可在该租户内执行请求。省略该参数则对 MSP 账户本身进行操作。
+
+### 查找租户 ID
+
+列出您 MSP 账户下的租户以获取其 ID。使用同一个 PAT（不带 `account` 参数——此调用针对 MSP）：
+
+```bash {{ title: '列出您 MSP 账户下的租户' }}
+curl https://api.netbird.io/api/integrations/msp/tenants \
+  -H "Authorization: Token {token}"
+```
+
+响应中的每个租户对象都包含一个 `id` 字段——这就是要作为 `?account=<tenant_id>` 传入的值。完整架构请参阅 [MSP API 参考文档](/api/resources/msp)。
+
+### 在租户内调用端点
+
+```bash {{ title: '列出租户内的安装密钥' }}
+curl https://api.netbird.io/api/setup-keys?account=<tenant_id> \
+  -H "Authorization: Token {token}"
+```
+
+同样的模式也适用于写操作：
+
+```bash {{ title: '在租户内创建安装密钥' }}
+curl -X POST https://api.netbird.io/api/setup-keys?account=<tenant_id> \
+  -H "Authorization: Token {token}" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"bootstrap","type":"reusable"}'
+```
+
+## 常见自动化流程
+
+典型的 MSP 入职脚本如下所示：
+
+- 通过 MSP API 创建租户（不带 `account` 参数——此操作针对 MSP 本身）。
+- 在新租户中引导创建安装密钥：`POST /api/setup-keys?account=<tenant_id>`。
+- 在租户内创建网络、组、策略和用户：`POST /api/networks?account=<tenant_id>`、`POST /api/users?account=<tenant_id>` 等。
+
+每一步都使用同一个 PAT，只有 `account` 参数发生变化。
+
+## 审计与安全
+
+- 跨租户调用产生的活动会出现在每个目标租户的审计日志中，并标记为**外部（External）**，与 MSP 用户在 UI 中的操作方式相同。
+- 对 MSP 下所有租户具有写权限的 PAT 影响范围很大，请审慎对待——对底层 SSO 身份启用 MFA、定期轮换 PAT，并在调用方使用密钥管理器。
+- 跨租户调用与其他 PAT 共享相同的速率限制（NetBird 云版为每分钟 120 个请求，突发 1200 个）。配额是按 PAT 计算的，而非按租户。
+
+<Note>
+    同样的 `account` 查询参数也适用于 [NetBird MCP 服务器](/manage/mcp-server)：`https://api.netbird.io/api/mcp?account=<tenant_id>`。当凭据无法访问该租户时，MCP 服务器会返回 `403`，而不是在 MSP 账户中运行工具。请参阅[连接到 MSP 租户](/manage/mcp-server/connect-clients#connect-to-an-msp-tenant)。
+</Note>
+
+<div className="not-prose mb-16 mt-6 flex gap-3">
+    <Button href="/api/resources/msp" arrow="right" children="MSP API 参考文档" />
+</div>

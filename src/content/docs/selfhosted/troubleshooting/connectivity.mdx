@@ -1,0 +1,71 @@
+---
+title: "连接问题"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "自托管 NetBird 连接故障排查：检查中继服务、点对点连接失败以及无法访问的管理服务。"
+
+# 连接问题
+
+自托管部署中的对等节点连接和中继服务问题。有关其他方面，请从[故障排查](/selfhosted/troubleshooting)开始。
+
+## 排查中继连接
+
+当对等节点无法建立直连时，它们会回退到 NetBird 中继服务。在组合式设置中，netbird-server 自身运行中继服务，并通过您的反向代理在 TCP/443 的 `/relay` 路径上提供服务。它还在 UDP/3478 上运行 STUN。没有 TURN 服务器。
+
+要检查中继服务，请在客户端上运行 `netbird status -d` 并查看 `Relays:` 列表。正常工作的配置会将您的 STUN 服务器和中继服务列为可用：
+
+```text
+Relays:
+  [stun:netbird.example.com:3478] is Available
+  [rels://netbird.example.com:443] is Available via ws
+```
+
+如果显示 `Unavailable, reason: ...`，原因会指明故障。最常见的原因是反向代理没有将 `/relay` 路由到 netbird-server，或者不允许 WebSocket 升级。请将您的代理与[外部反向代理设置](/selfhosted/external-reverse-proxy)中的路由进行比较。
+
+## 排查 TURN 连接
+
+本节适用于运行 Coturn 的旧版多容器部署，其配置位于 `management.json` 的 `TURNConfig` 部分。组合式设置没有 TURN 服务器；请改用[排查中继连接](#debugging-relay-connections)。
+
+要测试它，请打开 [Trickle ICE 测试工具](https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice)。在 **ICE servers** 框中，移除默认服务器并添加您的 TURN 服务器。将 <b>netbird.DOMAIN.com</b> 和 <b>PASSWORD</b> 替换为 `management.json` 中 `TURNConfig` 部分的 STUN/TURN 详细信息，然后点击 <b>Add server</b>。
+
+<p>
+    <img src="/docs-static/img/selfhosted/troubleshooting/turn.png" alt="Trickle ICE 测试工具，ICE 服务器列表中已添加 NetBird STUN/TURN 服务器" width="700" className="imagewrapper"/>
+</p>
+
+*在 ICE servers 框中添加您的 STUN/TURN 服务器，然后点击 Add server。*
+
+收集候选地址并查看结果：
+
+<p>
+    <img src="/docs-static/img/selfhosted/troubleshooting/turn-test-out.png" alt="Trickle ICE 测试输出，列出了 host、srflx 和 relay 候选类型" width="700" className="imagewrapper"/>
+</p>
+
+*正常工作的 TURN 服务器会返回 `srflx` 和 `relay` 候选地址。*
+
+候选类型包括 `host`（本地地址）、`srflx`（STUN 反射地址）和 `relay`（TURN 中继地址）。如果缺少 `srflx` 和 `relay`，说明 TURN 服务器无法工作或不可达。请查看[要求部分](/selfhosted/selfhosted-guide#requirements)中所需的端口。
+
+## 对等节点无法相互连接
+
+**症状**：对等节点已注册并显示在控制台中，但彼此无法建立连接。
+
+**可能的原因和修复方法**（按常见程度排序）：
+
+1. **STUN 或中继服务不可达。** 确认 UDP/3478（STUN）和 TCP/443 已开放，然后使用[排查中继连接](#debugging-relay-connections)检查中继服务。
+2. **主机防火墙丢弃流量**，发生在一个或两个对等节点上。请检查每个对等节点上的本地防火墙规则。
+3. **对等节点本身不健康。** 在两个对等节点上运行 `netbird status -d`，检查连接类型和最后一次握手。
+
+**确认**：两个对等节点上的 `netbird status -d` 均显示 `Status: Connected` 和最近的 WireGuard 握手。
+
+## 管理服务不可达
+
+**症状**：客户端无法注册或保持连接，报告管理服务不可达。
+
+**可能的原因和修复方法**（按常见程度排序）：
+
+1. **客户端与服务器之间的 TCP/443 被阻止。** 请确认该端口端到端开放。
+2. **DNS 未将您的域名解析**到服务器的公网 IP。请从客户端检查解析。
+3. **管理服务宕机或出错。** 查看 `docker compose logs netbird-server`（v0.65.0 之前安装的版本中为 `management`），并通过您的代理测试端点：`curl -s https://YOUR_DOMAIN/api/instance`。
+
+**确认**：`curl -s https://YOUR_DOMAIN/api/instance` 返回包含 `setup_required` 字段的 JSON，且 `netbird status` 显示 `Management: Connected`。

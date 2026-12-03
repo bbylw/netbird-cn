@@ -1,0 +1,197 @@
+---
+title: "站点到站点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 站点到站点
+
+站点到站点通过两端的路由对等节点连接两个网络。两端设备都无需安装 NetBird——路由对等节点通过 NetBird 隧道转发流量。
+
+<Warning>
+路由已被弃用。对于新的站点到站点设置，请改用[网络站点到站点](/use-cases/remote-access/site-to-site)——它具有按资源的访问控制，并且是持续开发的系统。
+
+当您需要站点到站点且没有任何策略门控流量时，路由仍是唯一选择——即使用空访问控制组的旧版“完全开放”模式。网络要求每个资源至少有一条策略，没有等效方式。
+</Warning>
+
+## 架构
+
+<div className="not-prose w-fit max-w-full">
+
+```
+站点 A 设备 ──► 路由对等节点 ──► NetBird 隧道 ──► 路由对等节点 ──► 站点 B 设备
+ (未安装 NetBird)    (对等节点)                      (对等节点)      (未安装 NetBird)
+```
+
+</div>
+
+<Note>
+反之——站点中无客户端设备主动连接到 NetBird 对等节点——请参阅[站点到 VPN](/use-cases/remote-access/site-to-vpn)。
+</Note>
+
+## 前提条件
+
+- 一个 NetBird 账户（[云版](https://app.netbird.io/)或[自托管](/selfhosted/selfhosted-quickstart)）
+- 每个站点有一台常开设备充当路由对等节点（服务器、VM、Raspberry Pi、带 Docker 的 NAS）
+- 每个站点使用不同的子网。如果两个站点使用相同范围（例如 `192.168.1.0/24`），请参阅[重叠路由](/manage/network-routes/overlapping-routes)
+
+## 示例
+
+两个站点，A 和 B：
+- 站点 A：`10.0.0.0/24`，路由对等节点组 `site-a-routers`
+- 站点 B：`10.1.0.0/24`，路由对等节点组 `site-b-routers`
+
+## 第 1 步：为每个站点创建安装密钥
+
+为每个站点创建一个安装密钥，并为其路由对等节点自动分配组。
+
+1. **设置** → **安装密钥** → **创建安装密钥**
+2. 对于站点 A：命名为“Site A Routing Peer”，自动分配组 `site-a-routers`
+3. 对站点 B 重复操作，使用组 `site-b-routers`
+
+<Note>
+您也可以在对等节点连接后手动分配组，位置在 **对等节点** → **服务器** → 选择对等节点 → **已分配的组**。
+</Note>
+
+## 第 2 步：在路由对等节点上安装 NetBird
+
+在每个站点的路由对等节点上：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+sudo netbird up --setup-key YOUR_SETUP_KEY
+```
+
+## 第 3 步：创建网络路由
+
+在 **网络** → **网络路由** → **路由** → **添加路由** 下为每个站点添加一条路由：
+
+**站点 A：**
+- 网络范围：`10.0.0.0/24`
+- 路由对等节点：`site-a-routers` 组（或特定对等节点）
+- 分发组：`site-b-routers`
+- 访问控制组：`site-a-routers`（可选——请参阅[访问控制](/manage/network-routes/access-control)）
+- 网络标识符：`site-a`
+- 在“其他设置”下启用 **伪装**（推荐——禁用情况请参阅[高级配置](/manage/network-routes/advanced-configuration)）
+
+**站点 B：** 交换数值——`10.1.0.0/24`、`site-b-routers` 作为路由对等节点、`site-a-routers` 作为分发组。
+
+## 第 4 步：创建双向策略
+
+站点到站点需要两条策略——每个方向一条：
+
+```
+site-a-routers → site-b-routers (All protocols)
+site-b-routers → site-a-routers (All protocols)
+```
+
+如有需要，可按协议/端口收紧。
+
+## 第 5 步：告知无客户端设备远程子网信息
+
+未安装 NetBird 的设备需要一条指向本地路由对等节点的静态路由。
+
+**路由器级别（推荐）**——在站点路由器上添加静态路由，使所有设备继承：
+
+```
+Destination: 10.1.0.0/24       # 远程网络
+Gateway:     10.0.0.50         # 本地路由对等节点
+```
+
+**逐设备备用方案**——如果无法操作路由器，请在每台设备上添加路由。
+
+**Windows**（以管理员身份运行 PowerShell）——`-p` 使其持久化：
+
+```powershell
+route -p add 10.1.0.0 mask 255.255.255.0 10.0.0.50
+```
+
+**Linux**——先测试路由（此形式在下次重启时消失）：
+
+```bash
+sudo ip route add 10.1.0.0/24 via 10.0.0.50
+```
+
+一旦另一站点的对等节点可达，就将其永久化。具体方法取决于设备使用的网络管理器——通过以下命令查看：
+
+```bash
+ls /etc/netplan/
+```
+
+**只**按照下面两种方法中的**一种**操作——与 `ls` 显示结果相符的那种。它们是备选方案，而非连续步骤：如果看到 `.yaml` 文件，使用 Netplan（大多数 Ubuntu 主机）；如果目录为空或不存在，使用 systemd-networkd（Debian、最小化安装）。不要混用——在 Netplan 主机上，您手动添加的 systemd-networkd 配置会被静默忽略。
+
+两种方法都需要您的 LAN 接口名称——用 `ip -br addr` 查找（查找承载设备本地 IP 的连接，例如 `eth0` 或 `ens18`）。在下面步骤显示 `<IFACE>` 的地方替换它。
+
+**选项 A — Netplan**（您看到了 `.yaml` 文件）——在文本编辑器中打开 `ls` 显示的文件（例如 `50-cloud-init.yaml`）。`nano` 最简单；此命令会在其中打开文件（如果未安装，请先运行 `sudo apt install nano`）：
+
+```bash
+sudo nano /etc/netplan/50-cloud-init.yaml
+```
+
+在 `ethernets:` 下找到您的接口并添加路由。如果已有 `routes:` 列表，请将 `- to:` 行添加到其中——不要创建第二个 `routes:` 键：
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    <IFACE>:                         # 您的接口，来自 ip -br addr
+      dhcp4: true                    # 原本就在此处的任何内容
+      routes:                        # 添加此块（或复用现有的 routes: 列表）
+        - to: 10.1.0.0/24            #   远程网络
+          via: 10.0.0.50             #   本地路由对等节点
+```
+
+保存并退出。在 nano 中：按 `Ctrl+O` 然后按 `Enter` 写入文件，然后按 `Ctrl+X` 退出。然后应用更改：
+
+```bash
+sudo netplan apply
+```
+
+<Note>
+较新的 Netplan 要求 `/etc/netplan/` 下的文件具有 `0600` 权限。如果 `netplan apply` 发出警告，请运行 `sudo chmod 0600 /etc/netplan/*.yaml`。
+</Note>
+
+**选项 B — systemd-networkd**（`/etc/netplan/` 目录为空）——为您的接口创建一个 drop-in 文件。将下面两个 `<IFACE>` 都替换为您的接口名称，然后粘贴该代码块——它会一次性创建文件并重新加载：
+
+```bash
+sudo mkdir -p /etc/systemd/network/<IFACE>.network.d
+sudo tee /etc/systemd/network/<IFACE>.network.d/100-netbird.conf > /dev/null <<'EOF'
+[Route]
+Destination=10.1.0.0/24
+Gateway=10.0.0.50
+EOF
+sudo networkctl reload
+```
+
+## 第 6 步：验证
+
+从站点 A ping 站点 B 的一台设备：
+
+```bash
+ping 10.1.0.100
+```
+
+仅 ping 通过而其他流量被阻止的情况也可能发生，因此还要连接该设备上的服务，例如 Web 服务器：
+
+```bash
+curl http://10.1.0.100
+```
+
+从站点 B 反向验证，确认两个方向都正常。
+
+<Note>
+如果路由对等节点可以访问另一站点，但其 LAN 上的设备不能，请检查路由对等节点的转发策略。请参阅[当流量在路由对等节点处停止](/use-cases/remote-access/site-to-site#if-traffic-stops-at-the-routing-peer)。
+</Note>
+
+## 云路由对等节点
+
+当路由对等节点是云实例时，VPC 需要允许它代表其他地址转发流量：
+
+- **AWS**：在路由对等节点的 ENI 上禁用源/目标检查。添加一条 VPC 路由表条目，目标为远程 CIDR，下一跳为路由对等节点的 ENI。安全组必须允许来自路由对等节点的流量。
+- **GCP**：在实例上启用 IP 转发。在 VPC 中添加一条自定义路由，目标为远程 CIDR，下一跳为路由对等节点实例。防火墙规则必须允许来自路由对等节点内部 IP 的流量。
+- **Azure**：在路由对等节点的 NIC 上启用 IP 转发。添加一条路由表条目，将远程 CIDR 指向路由对等节点。网络安全组必须允许该流量。
+
+## 后续步骤
+
+- [访问控制](/manage/network-routes/access-control) — 通过 ACL 组限制谁可以使用路由
+- [重叠路由](/manage/network-routes/overlapping-routes) — 处理具有相同 CIDR 的站点
+- [高级配置](/manage/network-routes/advanced-configuration) — 伪装权衡、故障排除以及与网络的比较

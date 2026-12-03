@@ -1,0 +1,263 @@
+---
+title: "gRPC 守护进程套接字"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '通过本地 gRPC 套接字将应用程序和开发工具连接到 NetBird 守护进程。'
+
+# gRPC 守护进程套接字
+
+NetBird 守护进程暴露了一个本地 gRPC API，NetBird CLI 和桌面应用都使用它。你的集成也可以使用同一个套接字来检查状态、管理连接、查看配置、使用配置文件和网络，以及调用其他本地守护进程操作。
+
+gRPC 套接字是主要的本地守护进程 API。如果你的集成无法使用 gRPC 或生成的 Protocol Buffer 绑定，请改用 [HTTP/JSON 守护进程套接字](/client/json-socket)。
+
+<Note>
+  gRPC 套接字控制的是 **本地 NetBird 守护进程**。它与 NetBird 管理服务是分开的，不能替代管理服务。
+</Note>
+
+## 默认地址
+
+HTTP/JSON 网关是可选的。只要 NetBird 守护进程在运行，gRPC 套接字就可用。
+
+| 平台        | 默认地址                |
+| --------------- | ------------------------------ |
+| Linux 和 macOS | `unix:///var/run/netbird.sock` |
+| Windows         | `npipe://netbird`              |
+
+在 Windows 上，守护进程提供一个命名管道。具体路径取决于守护进程可以创建什么：以服务或提权方式运行时，它提供 `\\.\pipe\ProtectedPrefix\Administrators\netbird`，这是只有管理员才能创建的命名空间；否则回退到 `\\.\pipe\netbird`。客户端会尝试两者，并在使用普通名称前检查管道的所有者，因此传入 `npipe://netbird` 就足够了。早于命名管道时代的 Windows 安装会自动从 `tcp://127.0.0.1:41731` 迁移过来。
+
+<Warning>
+  **安全警告：** 默认的 Unix 套接字允许本地用户读写。每个本地用户都可以读取基本状态并使用自己拥有的配置文件。决定谁可以在机器上获得 shell 的操作会被拒绝，除非调用者是 root 或 Windows 上的管理员：参见 [特权操作](#privileged-operations)。要只允许某一个组连接，参见 [将守护进程访问限制到某个组](/client/profile-ownership#restrict-daemon-access-to-a-group)。
+</Warning>
+
+在使用实例专属 systemd 服务的 Linux 安装中，套接字可能位于 `/var/run/netbird/<instance>.sock`。当默认套接字不存在时，NetBird CLI 会自动使用该目录中唯一的套接字。如果存在多个实例套接字，请使用 `--daemon-addr` 显式传入目标地址。
+
+你可以在 CLI 帮助中查看地址选项：
+
+```shell
+netbird --help
+```
+
+## 配置地址
+
+在安装或重新配置服务时，使用全局 `--daemon-addr` 选项。地址必须使用以下格式之一：
+
+```text
+unix:///path/to/netbird.sock
+npipe://name
+```
+
+`tcp://host:port` 格式已弃用。参见 [TCP 套接字（已弃用）](#tcp-sockets-deprecated)。
+
+<Warning>
+  **连接性警告：** 重新配置服务会重启 NetBird，并可能短暂中断隧道连接、路由和 DNS。
+</Warning>
+
+### 使用自定义 Unix 套接字
+
+```shell
+sudo netbird service reconfigure \
+  --daemon-addr unix:///var/run/netbird-integration-grpc.sock
+```
+
+父目录必须已经存在且可由 NetBird 服务写入。如果你使用专用目录来限制访问，请配置 systemd 或 tmpfiles 以安全地重建该目录，因为 `/run` 下的目录不会在重启后保留。
+
+更改套接字后，将相同的地址传给需要联系守护进程的 NetBird CLI 命令：
+
+```shell
+netbird --daemon-addr unix:///var/run/netbird-integration-grpc.sock status
+```
+
+<Note>
+  此 `--daemon-addr` 命令仅在按上述方式配置了自定义 gRPC 监听器之后才有效。如果守护进程使用默认监听器，请改为运行 `netbird status`。不要将 HTTP/JSON 套接字传给 `--daemon-addr`。
+</Note>
+
+### TCP 套接字（已弃用）
+
+<Warning>
+  TCP 套接字已弃用。未来版本会将其移除。
+</Warning>
+
+TCP 连接不携带调用者身份。守护进程无法识别调用者，因此会拒绝 TCP 套接字上的所有请求。在 Linux 和 macOS 上使用 Unix 套接字，在 Windows 上使用命名管道。
+
+如果你的服务使用 TCP 套接字，请将其改为默认地址：
+
+```shell
+sudo netbird service reconfigure --daemon-addr unix:///var/run/netbird.sock
+```
+
+在 Windows 上，使用 `--daemon-addr npipe://netbird`。
+
+## 特权操作
+
+在默认套接字上，任何本地用户都可以连接，因此守护进程根据调用者的身份（从内核读取，而非由客户端提供）来授权操作：Linux 上是 `SO_PEERCRED`，macOS 上是 `LOCAL_PEERCRED`，Windows 上是命名管道客户端令牌。无法建立身份的调用者会被拒绝。
+
+大多数操作还要求调用者拥有配置文件，或持有活动连接。参见 [配置文件所有权与守护进程访问](/client/profile-ownership)。要只允许某一个组连接套接字，参见 [将守护进程访问限制到某个组](/client/profile-ownership#restrict-daemon-access-to-a-group)。
+
+自 0.76.0 起，以下操作需要 root 或 Windows 上的管理员权限，因为它们决定谁可以在机器上获得 shell，或访问当前登录者的桌面。VNC 条目自 0.84.0 起适用：
+
+| 更改 | 拒绝条件 |
+| --- | --- |
+| 启用 NetBird SSH 服务器 | 调用者没有特权 |
+| 启用 SSH root 登录 | 调用者没有特权 |
+| 禁用 SSH 身份验证 | 调用者没有特权 |
+| 启用 NetBird VNC 服务器 | 调用者没有特权 |
+| 禁用 VNC 连接批准 | 调用者没有特权 |
+| 更改管理 URL | 调用者没有特权且该配置文件启用了 SSH 或 VNC 服务器 |
+| 注销对等节点（登出） | 调用者没有特权且该配置文件启用了 SSH 或 VNC 服务器 |
+
+管理 URL 和注销条目仅在其中一个服务器启用时才受保护，因为此时配置文件指向的管理身份决定了谁可以打开 shell 或连接到桌面。重新指向配置文件，以及注销对等节点使其密钥可以在别处注册，都是把这一决定权交给别人的方式。
+
+只有 *创建* 能力的方向受到保护。关闭 SSH 服务器、root 登录或 VNC 服务器，重新启用 SSH 身份验证，以及重新打开 VNC 连接批准始终允许；重复陈述一个已设置的值不算更改，因此提交整个设置表单的集成在管理员启用 SSH 或 VNC 后不会开始失败。
+
+移除配置文件不会被拒绝。无特权的调用者会在本地移除它，守护进程会跳过注销，这会使对等节点仍然在管理服务上保持注册，而不是与之脱离。
+
+在 SSH 服务器标志出现之前写入的配置文件会被视为已启用该标志，因为守护进程读取未设置标志的方式与引擎相同。因此即使没有人显式启用 SSH，这些安装上的管理 URL 和注销保护仍然适用。VNC 服务器标志的读取方式相反：没有该标志的配置文件被视为 VNC 服务器关闭，因为服务器与该标志是一起发布的。
+
+拒绝会以 gRPC `PermissionDenied` 返回，并携带 `google.rpc.ErrorInfo` 详情，因此集成无需解析消息即可识别：
+
+```text
+reason:   PRIVILEGE_REQUIRED
+domain:   daemon.netbird.io
+metadata: summary = "Enabling the NetBird SSH server requires root."
+          command = "sudo netbird down; sudo netbird up --allow-server-ssh"
+```
+
+请渲染 `summary` 和 `command`，而不是原始错误：`command` 是带有所需特权的相同操作，可直接运行。
+
+<Note>
+  当守护进程本身以非特权方式运行时（例如在 rootless 容器或 Windows 的 netstack 模式下），以守护进程自身用户身份运行的调用者会被视为特权用户。这样的调用者本就可以改写守护进程读取的配置，因此拒绝它并不能提供任何保护。
+</Note>
+
+## 服务定义
+
+该套接字提供 `daemon.DaemonService`。NetBird 的
+[`client/proto/daemon.proto`](https://github.com/netbirdio/netbird/blob/main/client/proto/daemon.proto)
+文件列出了可用的方法、流类型以及请求和响应结构。
+
+以下是一些常用方法。完整列表请查看 `daemon.proto`。
+
+| 方法            | 类型             | 用途                                                   |
+| ----------------- | ---------------- | --------------------------------------------------------- |
+| `Status`          | 一元             | 读取连接状态和对等节点信息。              |
+| `SubscribeStatus` | 服务端流         | 接收当前状态及后续状态变化。 |
+| `GetConfig`       | 一元             | 读取当前生效的守护进程配置。                     |
+| `ListNetworks`    | 一元             | 列出客户端可用的网络。                    |
+| `Up`              | 一元             | 启动 NetBird 连接。                             |
+| `Down`            | 一元             | 停止 NetBird 连接。                              |
+| `ListProfiles`    | 一元             | 列出已配置的客户端配置文件。                          |
+| `SubscribeEvents` | 服务端流         | 接收守护进程系统事件。                             |
+
+该服务还包含更改配置、配置文件、网络选择、日志和其他守护进程状态的方法。只应将套接字访问权限授予你信任其控制本地 NetBird 客户端的进程。
+
+<Note>
+  守护进程不启用 gRPC 服务器反射。工具和集成必须使用 `daemon.proto`、生成的客户端绑定或编译好的描述符集来了解服务结构。
+</Note>
+
+## 用 grpcurl 测试套接字
+
+[`grpcurl`](https://github.com/fullstorydev/grpcurl) 是一个用于调用 gRPC 方法的命令行工具。由于它需要访问 `.proto` 文件才能发起请求，我们需要下载与守护进程相同版本的仓库，以免 Protocol Buffer 定义不匹配。
+
+```shell
+export NETBIRD_VERSION=v$(netbird version)
+git clone --depth 1 \
+  --branch "$NETBIRD_VERSION" \
+  https://github.com/netbirdio/netbird.git
+cd netbird
+```
+
+从克隆的 `netbird` 仓库根目录运行以下示例。
+
+### 通过 Unix 套接字查询状态
+
+```shell
+grpcurl \
+  -plaintext \
+  -unix \
+  -import-path ./client/proto \
+  -proto daemon.proto \
+  -d '{}' \
+  unix:///var/run/netbird.sock \
+  daemon.DaemonService/Status
+```
+
+要请求完整的对等节点状态，请在 JSON 请求体中填写 `StatusRequest` 的字段：
+
+**敏感输出：** 完整的对等节点状态可能包含网络拓扑、端点、路由和对等节点信息。在分享输出之前请检查或脱敏。
+
+```shell
+grpcurl \
+  -plaintext \
+  -unix \
+  -import-path ./client/proto \
+  -proto daemon.proto \
+  -d '{"getFullPeerStatus": true}' \
+  unix:///var/run/netbird.sock \
+  daemon.DaemonService/Status
+```
+
+### 在 Windows 上查询状态
+
+`grpcurl` 无法连接到 Windows 命名管道。请使用能够打开命名管道的客户端。不要使用 TCP 套接字，因为守护进程会拒绝其上的所有请求。
+
+`-plaintext` 是必需的，因为本地守护进程套接字不使用 TLS。对于 Unix 套接字，请传入完整的 `unix:///...` URI 并包含 `-unix`。这种 URI 形式还能避免某些 `grpcurl` 1.9.x 版本中的 Unix 套接字回归问题。
+
+### 订阅状态变化
+
+服务端流方法会保持连接，并在每条响应到达时打印。例如：
+
+```shell
+grpcurl \
+  -plaintext \
+  -unix \
+  -import-path ./client/proto \
+  -proto daemon.proto \
+  -d '{}' \
+  unix:///var/run/netbird.sock \
+  daemon.DaemonService/SubscribeStatus
+```
+
+按 `Ctrl+C` 结束流。
+
+## 构建集成
+
+对于长期运行的集成，请使用与已安装 NetBird 客户端相同的 `daemon.proto` 版本生成 gRPC 客户端：
+
+1. 从 NetBird 仓库下载或引入 `client/proto/daemon.proto`。
+2. 使用适用于你所用语言的 Protocol Buffer 和 gRPC 工具生成客户端绑定。
+3. 创建一条指向已配置 Unix 套接字或命名管道的本地 gRPC 通道，不使用 TLS。
+4. 从该通道创建 `daemon.DaemonService` 客户端。
+5. 使用生成的请求和响应类型调用一元方法或消费服务端流。
+
+请使用与已部署 NetBird 版本匹配的 protobuf 定义和生成的绑定。较新的客户端可能会调用较旧守护进程不支持的方法或使用其不支持的字段。
+
+对于无法使用生成的 gRPC 客户端的环境，HTTP/JSON 网关会暴露该服务。参见 [HTTP/JSON 守护进程套接字](/client/json-socket) 了解设置和 HTTP 示例。
+
+## 故障排查
+
+### Unix 套接字不存在
+
+检查服务是否正在运行：
+
+```shell
+sudo netbird service status
+```
+
+如果你使用实例专属服务，请检查 `/var/run/netbird/` 中的套接字，或使用 `--daemon-addr` 传入配置的地址。
+
+### 工具报告不支持反射
+
+这是预期行为。请使用工具中相当于 `grpcurl -proto` 和 `-import-path` 的选项提供 `daemon.proto`，或使用从该文件生成的描述符集。
+
+### 客户端收到不可用或连接被拒绝错误
+
+确认守护进程正在运行，并且集成使用的套接字地址与服务相同。对于 Unix 套接字，还要验证对套接字及其每个父目录的访问权限。如果地址使用 `tcp://`，请改为 Unix 套接字或命名管道。守护进程会拒绝 TCP 套接字上的所有请求。
+
+### 调用被 PermissionDenied 拒绝
+
+该操作属于 [特权操作](#privileged-operations) 之一，且调用者不是 root 或 Windows 上的管理员。检查错误上的 `ErrorInfo` 详情：域 `daemon.netbird.io` 中的 `PRIVILEGE_REQUIRED` 表示守护进程识别出了调用者并拒绝了该更改，而不是无法联系到它。在 TCP 套接字上，守护进程会拒绝所有请求，因为 TCP 不携带调用者身份。TCP 套接字已弃用。
+
+### 某个方法或字段未实现
+
+集成生成的绑定可能比已安装的 NetBird 守护进程更新。将已安装客户端的版本与用于生成绑定的 `daemon.proto` 版本进行比较，然后使用兼容的结构或升级 NetBird。

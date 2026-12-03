@@ -1,0 +1,223 @@
+---
+title: "快速开始"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+sidebar:
+  group:
+    label: "快速开始"
+---
+
+# 快速开始
+
+欢迎使用 NetBird！本指南将引导您完成全新的入门流程：创建账户、连接您的第一批设备，并在不到十分钟的时间内构建一个安全的对等覆盖网络。
+
+<Note>
+    本指南介绍的是云版 NetBird，即 NetBird 的托管版本。如果您希望在自己的基础设施上运行 NetBird，请改用[自托管快速入门](/selfhosted/selfhosted-quickstart)。
+</Note>
+
+<YouTube videoId="dr0u-u9uD84" />
+
+## 创建您的账户
+
+首先，让我们创建您的 NetBird 账户。
+
+![NetBird IdP、SSO 与 MFA](/docs-static/img/get-started/onboarding/01_netbird-sso.jpeg)
+
+1. 访问 [netbird.io](https://netbird.io/) 并点击右上角的开始使用。或者直接点击[这里](https://app.netbird.io/)。
+2. 您将被重定向到登录页面，NetBird 会使用您的身份提供者（IdP）进行安全认证。它支持任何符合 OIDC 标准的提供者，包括用于个人用途的 Gmail 和 GitHub 等社交登录。
+3. 按照您所选提供者的认证步骤操作。如果您在 IdP 账户上启用了多因素认证（MFA），它会自动生效。
+
+首次登录时，您会看到一份简短的入门调查问卷。这有助于我们为您量身定制使用体验。
+
+## 对等网络
+
+使用 NetBird 的一种方式是对等网络，即您在设备上运行 NetBird 客户端，将它们直接连接起来。
+![选择入门方式](/docs-static/img/get-started/onboarding/02_p2p-network.jpeg)
+
+入门流程现在会引导您连接第一台设备，也称为对等节点。
+在本指南中，我们将选择对等网络。如果您选择远程网络访问选项，可以在[这里](#remote-network-access)查看该流程。
+
+### 安装您的第一个对等节点
+
+![下载 NetBird](/docs-static/img/get-started/onboarding/03_download-netbird.jpeg)
+
+1. 在"让我们让第一台设备上线"界面，点击 Install NetBird（安装 NetBird）按钮。
+2. 将出现一个[安装弹窗](https://app.netbird.io/install)。选择您的操作系统（例如 macOS、Windows、Linux）。在本示例中，我们在 macOS 机器上安装。
+3. 下载安装程序并运行，按照屏幕提示完成安装。
+
+### 连接您的第一个对等节点
+客户端安装完成后，您需要将其连接到您的网络。
+
+![连接 NetBird 客户端](/docs-static/img/get-started/onboarding/04_connect-client.jpeg)
+
+1. 启动 NetBird 桌面应用。首次启动时，欢迎界面会指引您查看 Windows 和 Linux 上的系统托盘或 macOS 上的菜单栏，然后询问您使用的是云版 NetBird 还是自托管部署。
+2. 在主窗口或托盘/菜单栏菜单中点击 **Connect（连接）**。
+3. NetBird 会打开一个浏览器标签页，以便您使用注册时相同的身份提供者授权该设备。
+4. 授权后，应用会显示已连接状态和分配的 NetBird IP 地址。入门界面也会更新，显示您的第一个对等节点已连接。
+
+### 添加第二个对等节点（无界面的 Linux 服务器）
+接下来，让我们添加第二个无界面的对等节点，例如 Linux 服务器或树莓派。对于没有图形界面的设备，我们使用[安装密钥](/manage/peers/register-machines-using-setup-keys)。
+
+![以无界面方式安装 NetBird](/docs-static/img/get-started/onboarding/05_headless-installed.jpeg)
+
+1. 在 Web 界面中，入门流程现在会提示您"添加第二台设备"。点击"使用安装密钥安装"的链接。
+2. 会弹出一个窗口，说明将创建一次性安装密钥，您也可以在此处了解更多信息。点击 Continue（继续）。
+3. 入门界面现在会提供两条要在 Linux 服务器上运行的命令：
+
+* **安装 NetBird**：一条 curl 命令，用于下载并运行安装脚本。
+* **运行 NetBird**：一条 [netbird up 命令](/get-started/cli)，其中包含您专属的安装密钥。
+
+4. 通过 SSH 登录您的 Linux 服务器并运行以下命令：
+
+首先，复制 curl 命令，粘贴到服务器的终端中，然后按 **Enter**。系统可能会提示您输入 sudo 密码。
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+```
+
+接下来，复制 netbird up --setup-key ... 命令并粘贴到终端中。在命令前加上 `sudo`。
+
+```bash
+sudo netbird up --setup-key <YOUR_SETUP_KEY>
+```
+
+
+<Note>
+    在没有控制台的机器（如服务器）上，请使用 `sudo` 或以 root 身份运行 `netbird up`。如果管理员通过 `netbird profile claim default --owner <user>` 将默认配置文件分配给了某个用户，请以该用户身份运行 `netbird up`，无需 `sudo`。参见[设置无界面机器](/client/profile-ownership#set-up-a-headless-machine)。
+</Note>
+
+运行第二条命令后，终端会确认：
+
+```text
+Connected
+```
+
+您的无界面设备现在是 NetBird 网络的一部分。
+
+### 验证连接
+入门界面现在会显示您已连接的两个对等节点。入门向导提供了一种简单的方法来测试它们能否直接通信。
+
+![在 NetBird 中测试 ping](/docs-static/img/get-started/onboarding/07_ping-test.jpeg)
+
+1. 从入门界面复制提供的 ping 命令。该命令使用您第二个对等节点（Ubuntu 服务器）的 NetBird IP 地址。
+2. 在第一个对等节点上打开终端并粘贴该命令。将下面的示例替换为您机器的 NetBird IP。
+
+```bash
+ping 100.74.76.17
+```
+
+3. 您应该会看到成功的 ping 回复，确认两台设备已通过 NetBird 网络连接。在入门界面中点击 It works! - Continue（成功了！- 继续）。
+
+### 了解访问控制
+入门的最后一步介绍 NetBird 强大的访问控制策略。
+
+![已禁用 NetBird 策略](/docs-static/img/get-started/onboarding/08_policy-disabled-example.jpeg)
+1. 默认情况下，有一条策略处于活动状态，允许您的所有设备之间相互连接。这就是上一步中 ping 命令能够成功的原因。
+2. 向导通过允许您切换策略来演示这一点。如果禁用"默认策略"，设备之间的 ping 会立即失败，并出现"请求超时"错误。
+3. 重新启用策略后，连接会立即恢复。这让您基本了解如何控制网络内的流量。您可以在[这里](/manage/access-control/manage-network-access)详细了解策略。
+4. 点击 Continue（继续）完成。
+
+![策略示例](/docs-static/img/get-started/onboarding/09_policy-example.jpeg)
+在上面的策略示例中，我们允许 _IT Admins_ 对 _AWS Servers_ 组下的对等节点进行特定端口的访问。策略是 NetBird 中实现访问控制的关键组成部分。您可以在[这里](/manage/access-control/manage-network-access)进一步了解策略的强大功能。
+
+<Note>
+    如果您使用身份提供者管理用户和组，可以将它们与 NetBird 进行配置和同步。在[这里](/manage/team/idp-sync)了解更多信息，包括支持的平台。
+</Note>
+
+## 远程网络访问
+
+使用 NetBird 的第二种方式是远程网络访问，即在您的私有网络中的一台机器上运行 NetBird。
+这台机器充当路由对等节点，将流量路由到未安装 NetBird 客户端的内部资源。
+
+入门流程现在会引导您构建第一个网络资源。
+在本指南中，我们将选择远程网络访问。
+
+### 定义您的网络资源
+接下来，您将定义希望用户能够访问的私有网络。
+1. 入门界面会提示您"添加第一个资源"。这里有若干选项，但最简单的入门方式是授予对整个网络的完全访问权限。选择 Entire Subnet（整个子网）选项。
+2. 输入您的私有网络的 CIDR 范围。例如 `10.0.0.0/32`。
+3. 点击 Create Resource（创建资源）。您的控制台中将创建一个"网络"，用于容纳该资源及其访问规则。
+
+![NetBird 子网设置](/docs-static/img/get-started/onboarding/11_entire-subnet.jpeg)
+
+### 添加并配置路由对等节点
+[路由对等节点](/manage/network-routes)是位于您私有网络内部的 NetBird 对等节点，充当网关，在远程用户和内部资源之间转发流量。
+
+![添加路由对等节点](/docs-static/img/get-started/onboarding/12_add-routing-peer.jpeg)
+
+1. 控制台现在会提示您"添加路由对等节点"。首先，点击 Generate Setup Key（生成安装密钥）。这会创建一次性密钥，用于将网关机器注册到您的 NetBird 账户。
+2. 接下来，点击 Install Routing Peer（安装路由对等节点）。选择网关机器的操作系统（视频中使用的是 Linux）。
+3. 安装弹窗会提供两条命令：一条用于安装 NetBird 客户端的 curl 脚本，以及一条包含安装密钥的 netbird up 命令。
+4. 通过 SSH 登录网关机器（必须位于 10.0.0.0/24 子网内）并运行以下命令：
+5. 通过 SSH 登录 Linux 服务器并运行以下命令：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+```
+
+接下来，复制 netbird up --setup-key ... 命令并粘贴到终端中。在命令前加上 `sudo`。
+
+```bash
+sudo netbird up --setup-key <YOUR_SETUP_KEY>
+```
+
+
+<Note>
+    在没有控制台的机器（如服务器）上，请使用 `sudo` 或以 root 身份运行 `netbird up`。如果管理员通过 `netbird profile claim default --owner <user>` 将默认配置文件分配给了某个用户，请以该用户身份运行 `netbird up`，无需 `sudo`。参见[设置无界面机器](/client/profile-ownership#set-up-a-headless-machine)。
+</Note>
+
+运行第二条命令后，终端会确认 Connected。您的无界面设备现在是 NetBird 网络的一部分。
+
+### 连接客户端设备
+现在，设置您将用于连接私有网络的设备。
+1. 返回 Web 界面，向导会提示您"是时候添加客户端设备了"。点击 Install NetBird（安装 NetBird）。
+2. 下载并运行适用于客户端机器操作系统的安装程序（例如 macOS）。
+3. 安装完成后，启动桌面应用，并在主窗口或托盘/菜单栏菜单中点击 **Connect（连接）**。
+4. 在打开的浏览器标签页中授权这台新设备。
+
+### 测试连接
+路由对等节点和客户端设备都上线后，您现在可以测试与私有网络的连接。为了正确测试连通性，应将客户端设备移到其他网络中，例如使用手机热点连接设备。
+
+1. 在客户端设备上打开终端并运行测试命令（例如 `ping 10.0.0.100`）。请注意，您 ping 的 IP 必须是与路由对等节点所安装网络处于同一网络的设备。
+2. 您应该会看到成功的回复，确认客户端设备可以通过路由对等节点访问内部资源。
+3. 在界面中点击 It works! - Continue（成功了！- 继续）。
+
+### 了解您的访问策略
+入门向导的最后一步会解释为您自动创建的访问规则。
+
+![测试成功](/docs-static/img/get-started/onboarding/14_it-worked.jpeg)
+
+1. 名为"Users to My Subnet"（用户到我的子网）的策略默认处于启用状态。该策略允许所有已认证用户访问您所定义子网内的资源。
+2. 为了演示这一点，您可以关闭该策略。禁用后，来自客户端设备的 ping 会开始失败并出现"请求超时"错误，表明连接已被阻止。
+3. 重新启用策略后，访问权限会立即恢复。
+4. 点击 Continue（继续）完成设置。
+
+![了解您的访问策略](/docs-static/img/get-started/onboarding/16_onboarding-policies.jpeg)
+
+点击 **Go to Dashboard（前往控制台）** 打开 NetBird 主管理面板。
+
+## 浏览控制台
+
+**控制中心**、**对等节点**、**用户**和**组**位于侧边栏顶部。使用[控制中心](/manage/control-center)可视化访问关系，使用[对等节点](/manage/peers/add-machines-to-your-network)管理设备，使用[用户](/manage/team/add-users-to-your-network)管理人员，使用[组](/manage/access-control/manage-network-access#managing-groups)为策略组织用户、对等节点和资源。
+
+其余页面按以下分组组织：
+
+| 分组 | 页面 |
+| --- | --- |
+| **网络** | **访问控制**（策略和姿态检查）、**网络路由**（网络和路由）、**反向代理**、**DNS** 和 **流量事件** |
+| **智能体网络** | **智能体**（连接智能体、提供者及智能体策略）、**用量与日志** 以及 **配置** |
+| 底部的 **账户** 标题 | **设置**、MSP 账户用的 **租户**、**集成** 以及 **审计事件** |
+
+点击 **网络** 或 **智能体网络** 标题可展开或折叠。控制台会记住您的选择，并打开包含您所导航页面的分组。可用的分组和页面取决于您的权限以及为您的账户启用的功能。
+
+**账户** 标记侧边栏底部的选项。可直接在其下方打开 **设置**、**租户**、**集成** 或 **审计事件**。
+
+要管理[服务用户](/manage/public-api)，请打开 **用户** 并选择 **服务用户** 标签页。要创建[安装密钥](/manage/peers/register-machines-using-setup-keys)，请前往 **设置 → 安装密钥**。
+
+如需查看文档，请点击控制台顶部的问号帮助按钮，然后选择 **文档**。
+
+## 支持我们
+
+- 在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
+- 在 [X](https://x.com/netbird) 上关注我们
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- NetBird 在 GitHub 上的发布页面：[releases](https://github.com/netbirdio/netbird/releases/latest)

@@ -1,0 +1,228 @@
+---
+title: "身份验证与身份提供者 (IdP)"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 身份验证与身份提供者（IdP）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/idp-main.png" alt="身份提供者列表" className="imagewrapper-big"/>
+</p>
+
+NetBird 的自托管实现使用 OpenID Connect (OIDC) 协议进行身份验证，这是构建在 OAuth 2.0 之上的行业标准身份层。OIDC 既用于用户身份验证以访问管理服务 Dashboard，也用于用户设备访问内部资源时的授权。
+
+<Note>
+虽然我们维护了一份"受支持的"（经过测试的）IdP 列表，但**任何 OIDC 提供者都应该能与 NetBird 的"OIDC（通用）"连接器一起工作**。
+</Note>
+
+## NetBird 中的身份验证如何工作
+
+当用户尝试从 Web 浏览器访问 NetBird Dashboard，或从设备访问内部资源时，身份验证由配置的身份提供者处理。身份验证成功后，身份提供者会签发一个 [JSON Web Token (JWT)](https://en.wikipedia.org/wiki/JSON_Web_Token)，其中包含用户的身份和声明。管理服务验证此令牌以确认用户身份并授予访问权限。
+
+默认情况下，NetBird 不需要外部身份提供者。新安装包含一个内置身份验证系统，使你可以通过本地用户名和密码身份验证直接在 Dashboard 中创建和管理用户。外部身份提供者完全是可选的。当你需要与 Google、Microsoft、Okta 或自托管身份提供者（如 Keycloak 或 Authentik）等 SSO 集成时，再添加它们。
+
+## 本地用户管理
+
+有关使用本地用户身份验证的详细说明，请参阅[本地用户管理](/selfhosted/identity-providers/local)页面。
+
+## 外部身份提供者
+
+NetBird 支持[与本地用户管理一起](/selfhosted/identity-providers/local)连接**多个外部身份提供者**。这允许用户使用他们在 Google、Microsoft 等服务中的现有账户，或你的公司或自托管身份提供者登录，同时仍保留本地用户名/密码身份验证选项。
+
+NetBird 支持任何符合 OIDC 的身份提供者。以下是一些流行的提供者及其设置说明：
+
+| 提供者 | 类型 | 最适合 |
+|----------|------|----------|
+| [**通用 OIDC**](/selfhosted/identity-providers/generic-oidc) | `oidc` | 任何符合 OIDC 的提供者（自定义/不受支持的 IdP） |
+| [**Google**](/selfhosted/identity-providers/managed/google-workspace) | `google` | Google Workspace、个人 Google 账户 |
+| [**Microsoft**](/selfhosted/identity-providers/managed/microsoft-entra-id) | `microsoft` / `entra` | 个人账户、Azure AD / Entra ID |
+| [**Okta**](/selfhosted/identity-providers/managed/okta) | `okta` | 企业 SSO |
+| [**Zitadel**](/selfhosted/identity-providers/zitadel) | `zitadel` | 具有多租户和无密码身份验证的开源 IAM |
+| [**Keycloak**](/selfhosted/identity-providers/keycloak) | `keycloak` | 功能丰富的流行开源 IAM |
+| [**Authentik**](/selfhosted/identity-providers/authentik) | `authentik` | 灵活的开源 IdP，具有 SSO、MFA 和策略引擎 |
+| [**Pocket ID**](/selfhosted/identity-providers/pocketid) | `pocketid` | 支持通行密钥身份验证的轻量级 OIDC 提供者 |
+| [**Duo SSO**](/selfhosted/identity-providers/managed/duo) | `oidc` | 通过 MFA 提供安全的单次登录访问 |
+
+<Note>
+任何支持 OpenID Connect 的身份提供者都可以与 NetBird 集成。如果你的提供者未在上面列出，请使用通用 OIDC 配置。
+</Note>
+
+<Note>
+通过 [MCP 服务器](/selfhosted/maintenance/mcp-server)为 AI agent 登录无需更改此处连接的身份提供者。使用独立身份提供者的部署需要额外允许一个重定向 URI；请参阅[独立身份提供者](/selfhosted/maintenance/mcp-server#standalone-identity-provider-advanced)。
+</Note>
+
+### 添加身份提供者
+
+#### 通过 Dashboard
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/idp-list.png" alt="身份提供者列表" className="imagewrapper-big"/>
+</p>
+
+1. 登录到你的 NetBird Dashboard
+2. 导航到 **Settings**（设置）→ **Identity Providers**（身份提供者）
+3. 点击 **Add Identity Provider**（添加身份提供者）
+4. 从下拉菜单中选择你的提供者类型
+5. 配置必填字段：
+   - **Name**（名称）——登录按钮的显示名称
+   - **Client ID**——来自你的身份提供者
+   - **Client Secret**——来自你的身份提供者
+   - **Issuer URL**——来自你的身份提供者（`google` 和 `microsoft` 提供者类型不显示；其他所有类型，包括 `entra`，都需要此项）
+6. 复制 **Redirect URL** 并在你的身份提供者中配置它。弹窗还显示一个 **Logout URL**（`https://netbird.example.com/oauth2/logout/callback`），你可以在身份提供者中注册它，尽管并非所有身份提供者都支持注销。
+7. 点击 **Add Provider**（添加提供者）
+
+编辑现有提供者时，**Provider Type**（提供者类型）在创建后无法更改。**Client Secret** 字段留空会保留现有密钥；如果你更改了 **Client ID**，则必须输入新密钥。点击 **Save Changes**（保存更改）以应用你的编辑。
+
+<Note>
+请确保你在身份提供者中创建的是机密 OIDC 客户端。密钥将私密地存储在你的 NetBird 安装中，永远不会暴露给公众。
+</Note>
+
+<Note>
+如果你计划将[反向代理](/manage/reverse-proxy) SSO 功能与外部身份提供者一起使用，还需要向你的 IdP 注册反向代理回调 URL。详情请参阅[为外部身份提供者配置 SSO](/selfhosted/migration/enable-reverse-proxy#configure-sso-for-external-identity-providers)。
+</Note>
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/add-idp.png" alt="身份提供者列表" className="imagewrapper-big"/>
+</p>
+
+#### 通过 API
+
+```bash
+curl -X POST "https://netbird.example.com/api/identity-providers" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "oidc",
+    "name": "My SSO Provider",
+    "client_id": "your-client-id",
+    "client_secret": "your-client-secret",
+    "issuer": "https://sso.example.com"
+  }'
+```
+
+有关实例设置端点，请参阅[账户 API](/api/resources/accounts)。有关使用嵌入式 IdP 创建用户，请参阅[用户 API](/api/resources/users)。
+
+### 通过 API 管理身份提供者
+
+```bash
+# List configured identity providers
+curl "https://netbird.example.com/api/identity-providers" \
+  -H "Authorization: Bearer ${TOKEN}"
+
+# Update an identity provider
+curl -X PUT "https://netbird.example.com/api/identity-providers/{id}" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Updated Name"
+  }'
+
+# Delete an identity providers
+curl -X DELETE "https://netbird.example.com/api/identity-providers/{id}" \
+  -H "Authorization: Bearer ${TOKEN}"
+```
+
+### 工作原理
+
+1. 用户点击登录页面上的提供者按钮
+2. 用户被重定向到身份提供者进行身份验证
+3. 身份验证成功后，用户被重定向回 NetBird
+4. NetBird 验证令牌并创建/更新用户账户
+5. 用户登录并可访问 Dashboard
+
+通过外部身份提供者进行身份验证的用户会出现在你的用户列表中，并带有显示其身份提供者的徽章。
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/user-list.png" alt="身份提供者列表" className="imagewrapper-big"/>
+</p>
+
+### 多个身份提供者
+
+你可以**同时配置多个身份提供者**：
+
+- 所有配置的提供者都会显示为登录页面上的按钮
+- "Continue with Email"（使用电子邮件继续，即本地身份验证）始终排在首位
+- 用户可以使用任何配置的提供者进行身份验证
+- 每个用户的提供者都会被跟踪并显示在 Dashboard 中
+
+这使你可以为不同的用户组支持不同的身份验证方法。
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/idp-login.png" alt="多个身份提供者" className="imagewrapper"/>
+</p>
+
+### 用户配置
+
+#### JWT 组同步
+
+如果你连接了外部 IdP，NetBird 可以选择通过 JWT 声明获取用户的组。这些组会在 NetBird 中自动获得表示，并应用于相应的 NetBird 用户。要启用 JWT 组同步，请导航到 **Settings → Groups** 并切换"Enable JWT group sync"（启用 JWT 组同步）。
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/jwt-group-sync.png" alt="JWT 组同步设置" className="imagewrapper"/>
+</p>
+
+指定要用作用户组列表的 JWT 声明（通常为"groups"）。你还可以指定"JWT allow groups"（JWT 允许的组）——该组必须存在于所选声明中，用户才会被授予访问 NetBird 的权限。你的 IdP 可能需要特定配置才能将组声明传递给 NetBird。有关各 IdP 的详细实施步骤，请参阅下文。如果你的 IdP 不在列表中，请参阅项目文档。
+
+- [Google](/selfhosted/identity-providers/managed/google-workspace#configuring-jwt-groups-claim)
+- [Microsoft Entra ID](/selfhosted/identity-providers/managed/microsoft-entra-id#configuring-jwt-groups-claim)
+- [Okta](/selfhosted/identity-providers/managed/okta#configuring-jwt-groups-claim)
+- [JumpCloud](/selfhosted/identity-providers/managed/jumpcloud#configuring-jwt-groups-claim)
+- [Zitadel](/selfhosted/identity-providers/zitadel#configuring-jwt-groups-claim)
+- [PocketID](/selfhosted/identity-providers/pocketid#configuring-jwt-groups-claim)
+- [Authentik](/selfhosted/identity-providers/authentik#configuring-jwt-groups-claim)
+- [Keycloak](/selfhosted/identity-providers/keycloak#configuring-jwt-groups-claim)
+
+<Note>
+在 NetBird 和你的 IdP 中具有匹配名称的组**不会**同步。要从 IdP 导入组，请先删除 NetBird 中同名的现有组。
+</Note>
+
+#### SCIM
+
+NetBird 支持通过 SCIM 配置用户和组。不过，此功能在开源社区版中不可用。它仅在云托管版 NetBird 中提供，或通过企业自托管部署的[商业许可证](https://netbird.io/pricing#on-prem)提供。
+
+### 最佳实践
+
+1. **从简单开始**——从本地用户开始，按需添加外部提供者
+2. **彻底测试**——在向用户宣布之前验证提供者是否正常工作
+3. **沟通变更**——让用户了解新的登录选项
+4. **保留后备**——如果外部提供者出现问题，本地身份验证仍然可用
+
+### 故障排查
+
+#### 提供者未出现在登录页面上
+
+- 验证提供者已在 **Settings → Identity Providers** 中成功保存
+- 检查提供者是否已启用
+- 清除浏览器缓存并重新加载登录页面
+
+#### "Invalid redirect URI"错误
+
+- 复制提供者对话框中显示的确切 Redirect URL（编辑提供者时也可获取）
+- 确保没有尾部斜杠或拼写错误
+- 有些提供者区分大小写
+
+#### 身份验证成功但未创建用户
+
+- 检查管理服务日志中的错误
+- 验证令牌包含必需的声明（email、name）
+- 确保用户的电子邮件域名未被你的 IdP 中的任何策略阻止。有些提供者（如 Pocket ID）默认阻止所有用户，除非你在 OIDC 客户端配置中取消对组的限制。
+
+#### 外部连接器不工作
+
+1. 验证 Client ID 和 Secret 正确
+2. 检查重定向 URI 是否在外部 IdP 中正确配置
+3. 查看管理服务日志中的 OIDC/SAML 错误
+
+有关特定提供者的故障排查，请参阅各个提供者页面。
+
+## 迁移指南和向后兼容性
+
+如果你有一个使用独立 IdP 的现有 NetBird 部署（例如来自之前快速启动的 Zitadel），你有几个选择：
+
+1. **继续使用独立 IdP**——无需更改，你的设置继续工作
+2. **将你的 IdP 添加为外部提供者**——保留你的 IdP，但将其作为 OIDC 提供者与本地用户一起添加。此选项需要迁移，因为用户 ID 的格式不同。见下文。
+
+<Note>
+我们正在开发一个迁移工具，以自动化从独立 IdP 切换到外部提供者的过程。
+如果你对此功能感兴趣，请通过 [](mailto:support@netbird.io) 联系我们。
+</Note>

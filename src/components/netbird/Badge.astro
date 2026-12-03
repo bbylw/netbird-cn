@@ -1,0 +1,7 @@
+---
+const { text, hoverText } = Astro.props;
+---
+
+<span class="mx-1 inline-block rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground" title={hoverText}>
+  {text ?? <slot />}
+</span>

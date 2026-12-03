@@ -1,0 +1,221 @@
+---
+title: "通过配置文件引导对等节点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '通过预填充的 default.json 文件引导 NetBird 对等节点：文件位置、设置内容、如何在运行时注入安装密钥、备份注意事项以及如何验证注册。'
+
+# 通过配置文件引导对等节点
+
+当您跨黄金镜像、基础设施即代码（Terraform、Ansible、cloud-init）、Docker 或 Kubernetes 部署 NetBird 时，您希望每个对等节点在首次启动时就带有正确的设置，向您的账户注册，并在无人干预的情况下报告成功。
+
+本页介绍该工作流的三个部分：使用 `default.json` 文件预配置客户端、在运行时传递安装密钥，以及验证注册是否成功。
+
+关于凭据方面 &mdash; 安装密钥是什么、一次性与可重复使用、临时对等节点、自动分配组 &mdash; 请参阅[使用安装密钥大规模将机器添加到您的网络](/manage/peers/register-machines-using-setup-keys)。
+
+<Warning>
+此工作流适用于**无人值守的工作负载** &mdash; 服务器、容器、自动扩缩容的 VM、IaC 配置的基础设施。**请勿使用安装密钥注册最终用户设备。** 零信任依赖于持续重新验证对等节点背后的用户；使用安装密钥注册的对等节点没有关联的用户身份，因此会话过期时无法重新认证，也无法按基于用户的策略限定范围。请改用 SSO 登录流程注册用户的笔记本和手机 &mdash; 请参阅[安装 NetBird](/get-started/install)。
+</Warning>
+
+## 使用 `default.json` 预配置
+
+NetBird 守护进程将其系统默认配置文件存储在 JSON 文件中。如果守护进程首次启动时该文件已存在，它会采用您设置的值，而不是从空白状态开始。这使您可以将管理服务 URL、接口设置和功能开关烘焙到基础镜像中。
+
+### 文件位置
+
+| 平台 | 路径 |
+| --- | --- |
+| Linux / macOS（系统默认配置文件） | `/var/lib/netbird/default.json` |
+| Windows | `C:\ProgramData\Netbird\default.json` |
+| Docker（`netbirdio/netbird` 镜像） | 挂载在 `/var/lib/netbird/` 的 `netbird-client` 卷内 |
+
+### 常用键
+
+一个有代表性的 `default.json`：
+
+```json
+{
+  "ManagementURL": { "Scheme": "https", "Host": "api.netbird.io:443" },
+  "AdminURL": { "Scheme": "https", "Host": "app.netbird.io:443" },
+  "WgIface": "wt0",
+  "IFaceBlackList": ["docker", "br-", "veth"],
+  "BlockInbound": false,
+  "BlockLANAccess": false,
+  "RosenpassEnabled": false,
+  "PrivateKey": "",
+  "PreSharedKey": ""
+}
+```
+
+<Warning>
+`ManagementURL` 和 `AdminURL` 是对象，而非字符串。写成 `"ManagementURL": "https://api.netbird.io:443"` 会导致守护进程完全无法启动：
+
+```shell
+FATL failed to start daemon: failed to get config:
+     json: cannot unmarshal string into Go struct field Config.ManagementURL of type url.URL
+```
+
+这同样适用于每个字段：错误的 JSON 类型值会使整个文件失败，而不仅仅是该键，守护进程会退出而不是回退到默认值。写入文件后启动客户端并确认它正在运行。
+</Warning>
+
+值得注意的字段：
+
+- `ManagementURL` 和 `AdminURL` &mdash; 仅在指向自托管部署时需要。云版默认值为 `https://api.netbird.io:443` 和 `https://app.netbird.io:443`。`Scheme` 和 `Host` 就足够了；客户端会在首次启动时用其余的 URL 字段重写该对象。
+- `WgIface` &mdash; WireGuard 接口名称（默认为 `wt0`）。
+- `IFaceBlackList` &mdash; 客户端侦听连接时应忽略的接口。
+- `BlockInbound`、`BlockLANAccess`、`RosenpassEnabled`、`ForceRelay` &mdash; 与 [`netbird up` 标志](/get-started/cli#up)对应的功能开关。
+- `PrivateKey` &mdash; **留空。** 守护进程会在首次启动时生成唯一的 WireGuard 私钥。每个对等节点最终都必须拥有自己的密钥，因此切勿在基础镜像中附带已填充的 `PrivateKey`。
+- `PreSharedKey` &mdash; **可选。** WireGuard 预共享密钥不会自动生成。仅当您的部署需要 PSK 认证时才设置此项；否则留空或在运行时传递 `--preshared-key`。
+
+<Note>
+获得可用模板的最快方法是：在您计划部署的确切 NetBird 版本上手动引导一个对等节点，复制其 `default.json`，清除 `PrivateKey`，然后将其作为基础。schema 可能在不同版本之间变化，因此在主要版本升级后请重新生成模板，而不是重用旧模板。
+</Note>
+
+`default.json` 中的值处于[配置优先级](/get-started/cli#configuration-precedence)的最底层：`NB_*` 环境变量和 CLI 标志都会覆盖它们。
+
+## 在运行时传递安装密钥
+
+安装密钥**不**存储在 `default.json` 中。请按每次启动时传递，以便从密钥管理器获取并轮换，而无需重建镜像：
+
+- `NB_SETUP_KEY=<key>` 环境变量，或
+- `netbird up` 或 `netbird login` 上的 `--setup-key <key>` / `--setup-key-file <path>` 标志。
+
+### Docker
+
+将 `default.json` 放在一个目录中，并以**可写**方式将该**目录**挂载到 `/var/lib/netbird/`。它必须可写，因为守护进程在此保存状态：它会重写 `default.json` 并在旁边创建 `active_profile.json`。从您的 shell 或密钥存储注入安装密钥：
+
+```shell
+mkdir -p netbird-state
+cp default.json netbird-state/
+
+docker run -d --name netbird --cap-add=NET_ADMIN \
+  -v "$(pwd)/netbird-state:/var/lib/netbird" \
+  -e NB_SETUP_KEY="$NB_SETUP_KEY" \
+  netbirdio/netbird:latest
+```
+
+<Warning>
+不要绑定挂载单个文件（`-v "$(pwd)/default.json:/var/lib/netbird/default.json"`）。守护进程在首次启动时会重写 `default.json`，因为它要添加私钥和生成的 SSH 密钥，而它是通过创建临时文件然后重命名到位来写入的。重命名无法替换绑定挂载的文件，因此守护进程会退出：
+
+```shell
+FATL failed to start daemon: failed to get config:
+     move /var/lib/netbird/.1478389823default.json to /var/lib/netbird/default.json:
+     device or resource busy
+```
+
+添加 `:ro` 也无济于事：它会在同一位置以同样的错误失败。
+</Warning>
+
+### Kubernetes
+
+`ConfigMap` 以只读方式挂载，因此不能作为状态目录：守护进程必须重写 `default.json` 并在旁边创建 `active_profile.json`。使用 init 容器将 `ConfigMap` 复制到可写的 `emptyDir`，然后将该 `emptyDir` 挂载到 `/var/lib/netbird/`。安装密钥从 `Secret` 获取。将其与[将路由对等节点部署到 Kubernetes 集群](/use-cases/kubernetes/routing-peers-and-kubernetes)中的存活性、就绪性和启动探针结合，即可获得完整部署。
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netbird-config
+data:
+  default.json: |
+    {
+      "ManagementURL": { "Scheme": "https", "Host": "api.netbird.io:443" },
+      "AdminURL": { "Scheme": "https", "Host": "app.netbird.io:443" },
+      "WgIface": "wt0",
+      "BlockInbound": false,
+      "BlockLANAccess": false,
+      "RosenpassEnabled": false,
+      "PrivateKey": ""
+    }
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: netbird-setup-key
+type: Opaque
+stringData:
+  NB_SETUP_KEY: "AAAA-BBB-CCC-DDDDDD"
+---
+# Pod 配置节选
+spec:
+  initContainers:
+    - name: seed-config
+      image: busybox:1.36
+      command: ["sh", "-c", "cp /config/default.json /state/default.json"]
+      volumeMounts:
+        - name: config
+          mountPath: /config
+        - name: state
+          mountPath: /state
+  containers:
+    - name: netbird
+      image: netbirdio/netbird:latest
+      env:
+        - name: NB_SETUP_KEY
+          valueFrom:
+            secretKeyRef:
+              name: netbird-setup-key
+              key: NB_SETUP_KEY
+      volumeMounts:
+        - name: state
+          mountPath: /var/lib/netbird
+  volumes:
+    - name: config
+      configMap:
+        name: netbird-config
+    - name: state
+      emptyDir: {}
+```
+
+<Note>
+`emptyDir` 随 Pod 的生命周期而生灭，因此每个新 Pod 都会从 `ConfigMap` 重新播种并注册一个新的对等节点。对于无状态工作负载，这是正确的行为：创建安装密钥时启用[临时对等节点](/manage/peers/register-machines-using-setup-keys#ephemeral-peers)，以便清理旧条目。如果您需要对等节点身份在重启后保留，请使用 `PersistentVolumeClaim` 代替 `emptyDir`，并且仅在 `default.json` 不存在时播种。
+</Note>
+
+使用 `subPath` 将 `ConfigMap` 直接挂载到 `/var/lib/netbird/default.json` 是行不通的：那是只读的单文件挂载，其失败方式与上面的 Docker 情况相同。
+
+## 备份 `default.json`
+
+<Warning>
+`default.json` 包含对等节点的 WireGuard 私钥。将其还原到另一台机器上会克隆对等节点身份，而当原始对等节点仍连接时，克隆的身份将无法连接 &mdash; 同一时间每个身份只能有一个对等节点在线。请勿将此文件视为可移植的备份。
+</Warning>
+
+干净的做法是将 `default.json` 视为临时的本地状态：当您需要重建对等节点时，使用安装密钥重新注册它，并让守护进程生成新的私钥。
+
+对于对等节点来来去去的工作负载 &mdash; 容器、自动扩缩容组、短期 VM &mdash; 创建安装密钥时启用**临时对等节点**。管理服务会自动移除离线超过 10 分钟的对等节点，因此您不会积累陈旧条目。详情请参阅[临时对等节点](/manage/peers/register-machines-using-setup-keys#ephemeral-peers)。
+
+## 验证注册
+
+### 单对等节点健康检查
+
+一旦守护进程连接到管理服务、信令服务以及（如果配置了）至少一个中继服务，`netbird status --check startup` 就会退出 `0`；否则退出 `1`。配套检查：
+
+- `--check live` &mdash; 守护进程进程有响应。
+- `--check ready` &mdash; 客户端未等待用户身份验证。
+
+```shell
+netbird status --check startup && echo "registered" || echo "not registered yet"
+```
+
+[将路由对等节点部署到 Kubernetes 集群](/use-cases/kubernetes/routing-peers-and-kubernetes#step-4-deploy-the-net-bird-client)中的 Kubernetes 示例使用 `ready` 作为存活性与就绪性探针，使用 `startup` 作为启动探针。
+
+### 可解析的输出
+
+`netbird status --json` 以 JSON 返回完整的状态块，适合脚本、CI 检查或发送到监控后端：
+
+```shell
+netbird status --json | jq '.management.connected'
+```
+
+### 通过 REST API 进行全舰队检查
+
+要在不逐一登录的情况下验证许多对等节点，请查询管理 API。`GET /api/peers` 返回每个对等节点及其 `connected` 标志和 `last_seen` 时间戳：
+
+```shell
+curl -H "Authorization: Token $NETBIRD_PAT" \
+  https://api.netbird.io/api/peers | jq '.[] | {name, connected, last_seen}'
+```
+
+这需要一个个人访问令牌；推荐的做法是将其颁发给[服务用户](/manage/public-api)而非真实用户，这样它能在人员变动后继续有效。请参阅：
+
+- [列出所有对等节点](/api/resources/peers) &mdash; 完整的端点参考和语言示例。
+- [公共 API](/manage/public-api) &mdash; 服务用户、令牌创建、速率限制。
+- [身份验证](/api/guides/authentication) &mdash; 如何发送 `Authorization: Token` 头。

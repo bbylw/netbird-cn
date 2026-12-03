@@ -1,0 +1,55 @@
+---
+title: "NetBird 支持"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "NetBird 支持，主要面向付费云版客户和商业许可的自托管部署：通过预填写的报告联系团队。"
+
+export const reportTemplate = `NetBird 问题报告
+=====================
+
+1) 描述问题
+   清晰、简洁地描述出了什么问题。
+
+2) 复现步骤
+   1.
+   2.
+   3.
+
+3) 预期行为
+   你原本期望发生的情况。
+
+4) 环境
+   - NetBird 云版，或自托管控制平面：
+   - NetBird 版本（运行：netbird version）：
+   - 已安装的其它 VPN 软件（如有）：
+
+5) 调试输出
+   - 匿名化状态（运行：netbird status -d）：
+   - 调试包，分享返回的文件密钥（运行：netbird debug for 1m -S -U）：
+     上传的文件将在 30 天后自动删除。
+
+6) 其它信息
+   截图、日志或其它任何相关内容。`
+
+export const supportMailto = `mailto:support@netbird.io?subject=${encodeURIComponent(
+  "NetBird 问题报告"
+)}&body=${encodeURIComponent(reportTemplate)}`
+
+# NetBird 支持
+
+<SupportBanner
+  tone="support"
+  badge="云版与商业版"
+  description="主要面向付费 NetBird 云版客户和使用商业许可的自托管部署。可用于云版控制台、托管控制平面、账单、订阅或商业自托管支持。开源自托管和一般客户端问题请前往社区支持。"
+  links={[
+    { label: "打开预填写的支持邮件", href: supportMailto },
+    { label: "附上调试包", href: "/help/troubleshooting-client#debug-bundle" },
+    { label: "录制 HAR 文件", href: "/help/recording-a-har-file" },
+  ]}
+/>
+
+通过打开一封<a href={supportMailto}>预填写的支持邮件</a>联系团队。它会在你的邮件客户端中放入一份待填写的报告，所需的字段都已列好，你只需填空即可。更愿意自己写？请发送邮件至 [support@netbird.io](mailto:support@netbird.io)，并附上[调试包](/help/troubleshooting-client#debug-bundle)、你的 NetBird 版本以及清晰的复现步骤。如果是控制台、登录或反向代理问题，还请[录制 HAR 文件](/help/recording-a-har-file)。
+
+不是云版或商业许可客户？[社区支持](/help/community-support)通过 Slack、Discord 和 GitHub 讨论提供帮助，是正确的去处。

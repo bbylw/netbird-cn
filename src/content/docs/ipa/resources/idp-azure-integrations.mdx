@@ -1,0 +1,1826 @@
+---
+title: "IdP Azure 集成.Mdx"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const title = 'IDP Azure 集成'
+
+
+
+## 创建 Azure IDP 集成  {{ tag: 'POST' , label: '/api/integrations/azure-idp' }}
+
+<Row>
+  <Col>
+    创建新的 Azure AD IDP 集成
+            
+    ### 请求体参数
+    
+    <Properties><Property name="group_prefixes" type="string[]" required={false}>
+        
+            要同步的组的 start_with 字符串模式列表
+        
+        </Property>
+    <Property name="user_group_prefixes" type="string[]" required={false}>
+        
+            要同步其用户的组的 start_with 字符串模式列表
+        
+        </Property>
+    <Property name="connector_id" type="string" required={false}>
+        
+            嵌入式 IdP 配置的 DEX 连接器 ID
+        
+        </Property>
+    <Property name="client_secret" type="string" required={true}>
+        
+            经过 Base64 编码的 Azure AD 客户端密钥
+        
+        </Property>
+    <Property name="client_id" type="string" required={true}>
+        
+            Azure AD 应用程序（客户端）ID
+        
+        </Property>
+    <Property name="tenant_id" type="string" required={true}>
+        
+            Azure AD 租户 ID
+        
+        </Property>
+    <Property name="sync_interval" type="integer" required={false} min={300}>
+        
+            同步间隔（秒，最小 300）。未指定时默认为 300。
+        
+        </Property>
+    <Property name="host" type="string" required={true} enumList={["microsoft.com","microsoft.us"]}>
+        
+            Graph API 的 Azure 主机域名
+        
+        </Property>
+    </Properties>
+
+    
+       </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="POST" label="/api/integrations/azure-idp">
+```bash {{ title: 'cURL' }}
+curl -X POST https://api.netbird.io/api/integrations/azure-idp \
+-H 'Accept: application/json' \
+-H 'Content-Type: application/json' \
+-H 'Authorization: Token <TOKEN>' \
+--data-raw '{
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": "c2VjcmV0...",
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com"
+}'
+```
+
+```js
+const axios = require('axios');
+let data = JSON.stringify({
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": "c2VjcmV0...",
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com"
+});
+let config = {
+  method: 'post',
+  maxBodyLength: Infinity,
+  url: '/api/integrations/azure-idp',
+  headers: {     
+    'Accept': 'application/json',    
+    'Content-Type': 'application/json',
+    'Authorization': 'Token <TOKEN>'
+  },  
+  data : data
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/integrations/azure-idp"
+payload = json.dumps({
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": "c2VjcmV0...",
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com"
+})
+headers = {   
+  'Content-Type': 'application/json',  
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("POST", url, headers=headers, data=payload)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/integrations/azure-idp"
+  method := "POST"
+  
+  payload := strings.NewReader(`{
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": "c2VjcmV0...",
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com"
+}`)
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, payload)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+  
+  req.Header.Add("Content-Type", "application/json")  
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/integrations/azure-idp")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Post.new(url)
+request["Content-Type"] = "application/json"
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+request.body = JSON.dump({
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": "c2VjcmV0...",
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com"
+})
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+MediaType mediaType = MediaType.parse("application/json");
+RequestBody body = RequestBody.create(mediaType, '{
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": "c2VjcmV0...",
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com"
+}');
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/integrations/azure-idp")
+  .method("POST", body)  
+  .addHeader("Content-Type", "application/json")  
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/integrations/azure-idp',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'POST',  
+  CURLOPT_POSTFIELDS => '{
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": "c2VjcmV0...",
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com"
+}',
+  CURLOPT_HTTPHEADER => array(    
+    'Content-Type: application/json',    
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "id": 1,
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com",
+  "last_synced_at": "2023-05-15T10:30:00Z"
+}
+```
+```json {{ title: '模式' }}
+{
+  "enabled": "boolean",
+  "group_prefixes": [
+    "string"
+  ],
+  "user_group_prefixes": [
+    "string"
+  ],
+  "connector_id": "string",
+  "id": "integer",
+  "client_id": "string",
+  "tenant_id": "string",
+  "sync_interval": "integer",
+  "host": "string",
+  "last_synced_at": "string"
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 获取所有 Azure IDP 集成  {{ tag: 'GET' , label: '/api/integrations/azure-idp' }}
+
+<Row>
+  <Col>
+    获取已认证账户的所有 Azure AD IDP 集成
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/integrations/azure-idp">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/integrations/azure-idp \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/integrations/azure-idp',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/integrations/azure-idp"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/integrations/azure-idp"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/integrations/azure-idp")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/integrations/azure-idp")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/integrations/azure-idp',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+[
+  {
+    "enabled": true,
+    "group_prefixes": [
+      "Engineering",
+      "Sales"
+    ],
+    "user_group_prefixes": [
+      "Users"
+    ],
+    "connector_id": {
+      "type": "string",
+      "description": "DEX connector ID for embedded IDP setups"
+    },
+    "id": 1,
+    "client_id": "12345678-1234-1234-1234-123456789012",
+    "tenant_id": "87654321-4321-4321-4321-210987654321",
+    "sync_interval": 300,
+    "host": "microsoft.com",
+    "last_synced_at": "2023-05-15T10:30:00Z"
+  }
+]
+```
+```json {{ title: '模式' }}
+[
+  {
+    "enabled": "boolean",
+    "group_prefixes": [
+      "string"
+    ],
+    "user_group_prefixes": [
+      "string"
+    ],
+    "connector_id": "string",
+    "id": "integer",
+    "client_id": "string",
+    "tenant_id": "string",
+    "sync_interval": "integer",
+    "host": "string",
+    "last_synced_at": "string"
+  }
+]
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 获取 Azure IDP 集成  {{ tag: 'GET' , label: '/api/integrations/azure-idp/{id}' }}
+
+<Row>
+  <Col>
+    按 ID 获取 Azure IDP 集成。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/integrations/azure-idp/{id}">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/integrations/azure-idp/{id} \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/integrations/azure-idp/{id}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/integrations/azure-idp/{id}"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/integrations/azure-idp/{id}"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/integrations/azure-idp/{id}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/integrations/azure-idp/{id}")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/integrations/azure-idp/{id}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "id": 1,
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com",
+  "last_synced_at": "2023-05-15T10:30:00Z"
+}
+```
+```json {{ title: '模式' }}
+{
+  "enabled": "boolean",
+  "group_prefixes": [
+    "string"
+  ],
+  "user_group_prefixes": [
+    "string"
+  ],
+  "connector_id": "string",
+  "id": "integer",
+  "client_id": "string",
+  "tenant_id": "string",
+  "sync_interval": "integer",
+  "host": "string",
+  "last_synced_at": "string"
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 更新 Azure IDP 集成  {{ tag: 'PUT' , label: '/api/integrations/azure-idp/{id}' }}
+
+<Row>
+  <Col>
+    更新现有 Azure AD IDP 集成。
+            
+    ### 请求体参数
+    
+    <Properties><Property name="enabled" type="boolean" required={false}>
+        
+            是否启用该集成
+        
+        </Property>
+    <Property name="group_prefixes" type="string[]" required={false}>
+        
+            要同步的组的 start_with 字符串模式列表
+        
+        </Property>
+    <Property name="user_group_prefixes" type="string[]" required={false}>
+        
+            要同步其用户的组的 start_with 字符串模式列表
+        
+        </Property>
+    <Property name="connector_id" type="string" required={false}>
+        
+            嵌入式 IdP 配置的 DEX 连接器 ID
+        
+        </Property>
+    <Property name="client_secret" type="string" required={false}>
+        
+            经过 Base64 编码的 Azure AD 客户端密钥
+        
+        </Property>
+    <Property name="client_id" type="string" required={false}>
+        
+            Azure AD 应用程序（客户端）ID
+        
+        </Property>
+    <Property name="tenant_id" type="string" required={false}>
+        
+            Azure AD 租户 ID
+        
+        </Property>
+    <Property name="sync_interval" type="integer" required={false} min={300}>
+        
+            同步间隔（秒，最小 300）
+        
+        </Property>
+    </Properties>
+
+    
+       </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="PUT" label="/api/integrations/azure-idp/{id}">
+```bash {{ title: 'cURL' }}
+curl -X PUT https://api.netbird.io/api/integrations/azure-idp/{id} \
+-H 'Accept: application/json' \
+-H 'Content-Type: application/json' \
+-H 'Authorization: Token <TOKEN>' \
+--data-raw '{
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": {
+    "type": "string",
+    "description": "Base64-encoded Azure AD client secret"
+  },
+  "client_id": {
+    "type": "string",
+    "description": "Azure AD application (client) ID"
+  },
+  "tenant_id": {
+    "type": "string",
+    "description": "Azure AD tenant ID"
+  },
+  "sync_interval": {
+    "type": "integer",
+    "description": "Sync interval in seconds (minimum 300)",
+    "minimum": 300
+  }
+}'
+```
+
+```js
+const axios = require('axios');
+let data = JSON.stringify({
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": {
+    "type": "string",
+    "description": "Base64-encoded Azure AD client secret"
+  },
+  "client_id": {
+    "type": "string",
+    "description": "Azure AD application (client) ID"
+  },
+  "tenant_id": {
+    "type": "string",
+    "description": "Azure AD tenant ID"
+  },
+  "sync_interval": {
+    "type": "integer",
+    "description": "Sync interval in seconds (minimum 300)",
+    "minimum": 300
+  }
+});
+let config = {
+  method: 'put',
+  maxBodyLength: Infinity,
+  url: '/api/integrations/azure-idp/{id}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Content-Type': 'application/json',
+    'Authorization': 'Token <TOKEN>'
+  },  
+  data : data
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/integrations/azure-idp/{id}"
+payload = json.dumps({
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": {
+    "type": "string",
+    "description": "Base64-encoded Azure AD client secret"
+  },
+  "client_id": {
+    "type": "string",
+    "description": "Azure AD application (client) ID"
+  },
+  "tenant_id": {
+    "type": "string",
+    "description": "Azure AD tenant ID"
+  },
+  "sync_interval": {
+    "type": "integer",
+    "description": "Sync interval in seconds (minimum 300)",
+    "minimum": 300
+  }
+})
+headers = {   
+  'Content-Type': 'application/json',  
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("PUT", url, headers=headers, data=payload)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/integrations/azure-idp/{id}"
+  method := "PUT"
+  
+  payload := strings.NewReader(`{
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": {
+    "type": "string",
+    "description": "Base64-encoded Azure AD client secret"
+  },
+  "client_id": {
+    "type": "string",
+    "description": "Azure AD application (client) ID"
+  },
+  "tenant_id": {
+    "type": "string",
+    "description": "Azure AD tenant ID"
+  },
+  "sync_interval": {
+    "type": "integer",
+    "description": "Sync interval in seconds (minimum 300)",
+    "minimum": 300
+  }
+}`)
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, payload)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+  
+  req.Header.Add("Content-Type", "application/json")  
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/integrations/azure-idp/{id}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Put.new(url)
+request["Content-Type"] = "application/json"
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+request.body = JSON.dump({
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": {
+    "type": "string",
+    "description": "Base64-encoded Azure AD client secret"
+  },
+  "client_id": {
+    "type": "string",
+    "description": "Azure AD application (client) ID"
+  },
+  "tenant_id": {
+    "type": "string",
+    "description": "Azure AD tenant ID"
+  },
+  "sync_interval": {
+    "type": "integer",
+    "description": "Sync interval in seconds (minimum 300)",
+    "minimum": 300
+  }
+})
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+MediaType mediaType = MediaType.parse("application/json");
+RequestBody body = RequestBody.create(mediaType, '{
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": {
+    "type": "string",
+    "description": "Base64-encoded Azure AD client secret"
+  },
+  "client_id": {
+    "type": "string",
+    "description": "Azure AD application (client) ID"
+  },
+  "tenant_id": {
+    "type": "string",
+    "description": "Azure AD tenant ID"
+  },
+  "sync_interval": {
+    "type": "integer",
+    "description": "Sync interval in seconds (minimum 300)",
+    "minimum": 300
+  }
+}');
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/integrations/azure-idp/{id}")
+  .method("PUT", body)  
+  .addHeader("Content-Type", "application/json")  
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/integrations/azure-idp/{id}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'PUT',  
+  CURLOPT_POSTFIELDS => '{
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "client_secret": {
+    "type": "string",
+    "description": "Base64-encoded Azure AD client secret"
+  },
+  "client_id": {
+    "type": "string",
+    "description": "Azure AD application (client) ID"
+  },
+  "tenant_id": {
+    "type": "string",
+    "description": "Azure AD tenant ID"
+  },
+  "sync_interval": {
+    "type": "integer",
+    "description": "Sync interval in seconds (minimum 300)",
+    "minimum": 300
+  }
+}',
+  CURLOPT_HTTPHEADER => array(    
+    'Content-Type: application/json',    
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "enabled": true,
+  "group_prefixes": [
+    "Engineering",
+    "Sales"
+  ],
+  "user_group_prefixes": [
+    "Users"
+  ],
+  "connector_id": {
+    "type": "string",
+    "description": "DEX connector ID for embedded IDP setups"
+  },
+  "id": 1,
+  "client_id": "12345678-1234-1234-1234-123456789012",
+  "tenant_id": "87654321-4321-4321-4321-210987654321",
+  "sync_interval": 300,
+  "host": "microsoft.com",
+  "last_synced_at": "2023-05-15T10:30:00Z"
+}
+```
+```json {{ title: '模式' }}
+{
+  "enabled": "boolean",
+  "group_prefixes": [
+    "string"
+  ],
+  "user_group_prefixes": [
+    "string"
+  ],
+  "connector_id": "string",
+  "id": "integer",
+  "client_id": "string",
+  "tenant_id": "string",
+  "sync_interval": "integer",
+  "host": "string",
+  "last_synced_at": "string"
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 删除 Azure IDP 集成  {{ tag: 'DELETE' , label: '/api/integrations/azure-idp/{id}' }}
+
+<Row>
+  <Col>
+    按 ID 删除 Azure IDP 集成。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="DELETE" label="/api/integrations/azure-idp/{id}">
+```bash {{ title: 'cURL' }}
+curl -X DELETE https://api.netbird.io/api/integrations/azure-idp/{id} \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'delete',
+  maxBodyLength: Infinity,
+  url: '/api/integrations/azure-idp/{id}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/integrations/azure-idp/{id}"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("DELETE", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/integrations/azure-idp/{id}"
+  method := "DELETE"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/integrations/azure-idp/{id}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Delete.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/integrations/azure-idp/{id}")
+  .method("DELETE")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/integrations/azure-idp/{id}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'DELETE',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{}
+```
+```json {{ title: '模式' }}
+{
+  "type": "object",
+  "example": {}
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 同步 Azure IDP 集成  {{ tag: 'POST' , label: '/api/integrations/azure-idp/{id}/sync' }}
+
+<Row>
+  <Col>
+    触发 Azure IDP 集成的手动同步。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="POST" label="/api/integrations/azure-idp/{id}/sync">
+```bash {{ title: 'cURL' }}
+curl -X POST https://api.netbird.io/api/integrations/azure-idp/{id}/sync \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'post',
+  maxBodyLength: Infinity,
+  url: '/api/integrations/azure-idp/{id}/sync',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/integrations/azure-idp/{id}/sync"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("POST", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/integrations/azure-idp/{id}/sync"
+  method := "POST"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/integrations/azure-idp/{id}/sync")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Post.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/integrations/azure-idp/{id}/sync")
+  .method("POST")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/integrations/azure-idp/{id}/sync',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'POST',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "result": "ok"
+}
+```
+```json {{ title: '模式' }}
+{
+  "result": "string"
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 获取 Azure 集成同步日志  {{ tag: 'GET' , label: '/api/integrations/azure-idp/{id}/logs' }}
+
+<Row>
+  <Col>
+    获取 Azure IDP 集成的同步日志。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/integrations/azure-idp/{id}/logs">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/integrations/azure-idp/{id}/logs \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/integrations/azure-idp/{id}/logs',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/integrations/azure-idp/{id}/logs"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/integrations/azure-idp/{id}/logs"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/integrations/azure-idp/{id}/logs")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/integrations/azure-idp/{id}/logs")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/integrations/azure-idp/{id}/logs',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+[
+  {
+    "id": 123,
+    "level": "info",
+    "timestamp": "2023-05-15T10:30:00Z",
+    "message": "Successfully synchronized users and groups"
+  }
+]
+```
+```json {{ title: '模式' }}
+[
+  {
+    "id": "integer",
+    "level": "string",
+    "timestamp": "string",
+    "message": "string"
+  }
+]
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---

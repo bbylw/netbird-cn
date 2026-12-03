@@ -1,0 +1,121 @@
+---
+title: "为本地用户启用 MFA"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '在自托管 NetBird 部署中为本地用户启用 MFA，使所有用户都必须完成 TOTP 验证才能登录。'
+
+# 为本地用户启用 MFA
+
+NetBird 支持对由嵌入式身份提供者管理的本地用户使用多因素身份验证 (MFA)。启用后，所有本地用户都必须使用身份验证器应用设置并验证基于时间的一次性密码 (TOTP) 才能登录。
+
+当你想为本地用户增加一层额外安全性时，这很有用，因为它会要求**所有**本地用户在每次登录时使用 TOTP 代码进行身份验证。
+
+<Note>
+MFA 强制仅适用于通过嵌入式 IdP 进行身份验证的本地用户。通过外部身份提供者（Google、Microsoft、Okta 等）登录的用户不受影响，因为这些用户的 MFA 应在相应的 IdP 中配置。
+</Note>
+
+## 先决条件
+
+- 使用[嵌入式身份提供者](/selfhosted/identity-providers/local)的自托管 NetBird 部署
+- 本地身份验证必须处于启用状态（未[禁用](/selfhosted/identity-providers/disable-local-authentication)）
+- 具有 NetBird Dashboard 的管理员或所有者访问权限
+
+## 启用 MFA
+
+1. 以管理员或所有者身份登录 NetBird Dashboard
+2. 导航到 **Settings**（设置）→ **Authentication**（身份验证）
+3. 将 **Local MFA** 切换为开启
+4. 点击 **Save**（保存）
+
+启用后，所有本地用户将在下次登录时被要求设置 TOTP。
+
+<Note>
+服务器管理员还可以通过命令行使用 `admin mfa status`、`admin mfa enable` 和 `admin mfa disable` 管理本地 MFA。请参阅[自托管管理 CLI](/selfhosted/maintenance/admin-cli#manage-local-mfa)参考。
+</Note>
+
+## 用户体验
+
+### 启用 MFA 后的首次登录
+
+当本地用户在启用 MFA 后首次登录时，会看到 TOTP 设置界面：
+
+1. 用户看到二维码，并被要求使用身份验证器应用（例如 Google Authenticator、Authy、1Password）扫描它
+2. 扫描后，用户输入其身份验证器应用生成的一次性代码
+3. 用户点击 **Verify**（验证）以完成设置
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/local-mfa/totp-setup.png" alt="TOTP 设置——使用身份验证器应用扫描二维码" className="imagewrapper"/>
+</p>
+
+### 后续登录
+
+初始设置完成后，每次登录都需要 TOTP 验证步骤：
+
+1. 用户照常输入电子邮件和密码
+2. 第二个界面提示输入其身份验证器应用中的一次性代码
+3. 用户输入代码并点击 **Verify** 以完成登录
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/local-mfa/totp-verify.png" alt="TOTP 验证——输入身份验证器应用中的代码" className="imagewrapper"/>
+</p>
+
+## MFA 会话配置
+
+用户完成整个身份验证流程后，NetBird 会保持一个 MFA 会话，只要该会话处于活动状态，用户就可以跳过 MFA 身份验证流程。
+
+默认情况下，MFA 会话最长持续 24 小时，并在 1 小时不活动后过期。你可以根据部署类型自定义这些值。
+
+| 设置 | 描述 | 默认值 |
+|---------|-------------|---------|
+| `mfaSessionMaxLifetime` | 从创建起的最大会话时长。超过此时间后，无论活动情况如何，用户都必须重新进行 MFA 身份验证。 | `24h` |
+| `mfaSessionIdleTimeout` | 空闲超时。如果用户在此期间处于不活动状态，MFA 会话将过期，他们必须重新进行身份验证。 | `1h` |
+
+### 组合式设置（config.yaml）
+
+```yaml
+server:
+  auth:
+    mfaSessionMaxLifetime: "24h"
+    mfaSessionIdleTimeout: "1h"
+```
+
+更改这些值后重启服务器：
+
+```bash
+docker compose restart netbird-server
+```
+
+### 较旧的多容器设置（management.json）
+
+<Note>
+本节适用于使用较旧多容器架构的部署。如果你使用 `getting-started.sh` 部署，你使用的是组合式设置，应使用上面的 `config.yaml` 说明。请参阅[迁移指南](/selfhosted/migration/combined-container)进行升级。
+</Note>
+
+```json
+{
+  "EmbeddedIdP": {
+    "Enabled": true,
+    "MfaSessionMaxLifetime": "24h",
+    "MfaSessionIdleTimeout": "1h"
+  }
+}
+```
+
+更改这些值后重启管理服务：
+
+```bash
+docker compose restart management
+```
+
+## 禁用 MFA
+
+要为本地用户禁用 MFA：
+
+1. 导航到 **Settings** → **Authentication**
+2. 将 **Local MFA** 切换为关闭
+3. 点击 **Save**
+
+<Warning>
+禁用 MFA 会移除 TOTP 要求，但**不会**移除已存储的 TOTP 身份验证器信息。如果你再次启用 MFA，之前已注册的用户将被要求使用他们之前注册的同一身份验证器。
+</Warning>

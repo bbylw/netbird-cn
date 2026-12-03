@@ -1,0 +1,174 @@
+---
+title: "为不合规的对等节点绕过合规检查"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 为不合规的对等节点绕过合规检查
+
+在某些情况下，你可能需要向未通过 EDR 或 MDM 合规检查的对等节点授予网络访问权限。NetBird 提供了**合规绕过**机制，允许管理员逐个对等节点地覆盖合规拒绝。
+
+## 何时使用合规绕过
+
+合规绕过适用于以下场景：
+
+- **临时例外**：在解决合规问题的同时，某设备需要立即获得网络访问权限。
+- **测试与开发**：可能未安装 EDR 代理的测试设备。
+- **旧设备**：无法运行所需 EDR 代理但仍需要有限网络访问的旧设备。
+- **误报**：EDR 平台错误地将合规设备标记为不合规。
+
+<Note>
+    合规绕过应谨慎使用，且仅在必要时使用。它会绕过旨在保护网络安全的安全控制。
+</Note>
+
+对于仅错过最近一次签到的设备（例如长时间离线后），可以通过[宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)让它们在有限时间内保持连接，而无需手动覆盖。宽限期默认关闭，每次离线每台设备可获得一次。
+
+## 合规绕过的工作原理
+
+当你为某个对等节点绕过合规检查时：
+
+1. 该对等节点立即获得网络访问权限，无论其合规状态如何。
+2. 绕过保持有效，直到：
+   - 管理员手动撤销它，或者
+   - 设备在 EDR 系统中自然变为合规状态（绕过会自动移除）
+3. 所有绕过操作都会记录在**[审计事件](/manage/activity)**中，以供审计。
+
+## 为对等节点绕过合规检查
+
+要为不合规的对等节点绕过合规检查：
+
+1. 导航到 NetBird 控制台中的[对等节点](https://app.netbird.io/peers)页面
+2. 找到显示 `Non-compliant`（不合规）状态的对等节点（红色徽章）
+3. 将鼠标悬停在 **Bypass**（绕过）按钮上，查看将绕过哪个集成的合规检查
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/general-view.png" alt="绕过视图" className="imagewrapper-big"/>
+</p>
+4. 点击 **Bypass**（绕过）按钮，并在对话框中确认该操作
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/bypass-button.png" alt="绕过确认按钮" className="imagewrapper"/>
+</p>
+
+该对等节点将立即获得网络访问权限，不合规状态将替换为绿色的 `Bypassed`（已绕过）徽章。
+
+## 查看已绕过的对等节点
+
+要查看所有已绕过合规检查的对等节点：
+
+1. 导航到[对等节点](https://app.netbird.io/peers)页面
+2. 点击 **Bypassed**（已绕过）筛选按钮（显示带有已绕过对等节点数量的计数徽章）
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/bypassed-filter.png" alt="已绕过筛选按钮" className="imagewrapper-big"/>
+</p>
+
+该筛选器可以与连接状态筛选器组合使用：
+- 点击 **Online**（在线）+ **Bypassed**（已绕过）仅查看在线且已绕过的对等节点
+- 点击 **Offline**（离线）+ **Bypassed**（已绕过）仅查看离线且已绕过的对等节点
+
+将鼠标悬停在筛选按钮上会显示有用的提示：
+- **Non-Compliant**（不合规）："未通过合规检查且需要注意的对等节点"
+- **Bypassed**（已绕过）："合规检查已被管理员绕过的对等节点"
+
+## 撤销合规绕过
+
+要撤销绕过并使对等节点恢复正常合规验证：
+
+1. 导航到[对等节点](https://app.netbird.io/peers)页面
+2. 点击合规已被绕过的对等节点
+3. 点击 "Bypassed"（已绕过）徽章旁边的 **Revoke**（撤销）按钮
+4. 确认该操作
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/revoke-bypass.png" alt="撤销合规绕过" className="imagewrapper"/>
+</p>
+
+撤销后，该对等节点将重新接受正常的合规检查。如果设备仍然不合规，它将失去网络访问权限并再次显示 `Non-compliant`（不合规）状态。
+
+## 批量操作
+
+你可以一次为多个对等节点绕过合规检查或撤销绕过：
+
+### 批量绕过
+
+1. 导航到[对等节点](https://app.netbird.io/peers)页面
+2. 使用复选框选择多个对等节点（对等节点必须为不合规状态）
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/batch-bypass.png" alt="批量绕过" className="imagewrapper-big"/>
+</p>
+3. 在底部出现的操作栏中，点击 **Bypass Compliance**（绕过合规检查）按钮（盾牌图标）
+4. 在对话框中确认该操作
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/batch-bypass-button.png" alt="确认批量绕过" className="imagewrapper"/>
+</p>
+
+该按钮会显示有多少个选中的对等节点将被绕过合规检查的计数。
+
+### 批量撤销绕过
+
+1. 导航到[对等节点](https://app.netbird.io/peers)页面
+2. 使用复选框选择多个已绕过的对等节点
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/batch-revoke-bypass.png" alt="批量撤销绕过" className="imagewrapper-big"/>
+</p>
+3. 在底部出现的操作栏中，点击 **Revoke Compliance Bypass**（撤销合规绕过）按钮（关闭盾牌图标）
+4. 在对话框中确认该操作
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/bypass-compliance/batch-revoke-bypass-button.png" alt="确认批量撤销绕过" className="imagewrapper"/>
+</p>
+
+<Note>
+    只有当启用了 EDR 集成，并且选择了可绕过或可撤销绕过的对等节点时，批量操作按钮才会出现。
+</Note>
+
+## 自动移除绕过
+
+当设备在 EDR 平台中自然变为合规状态时，合规绕过会自动移除。这确保了：
+
+- 设备不会保留不必要的管理员覆盖
+- 随着设备变为合规状态，你的安全态势会随之提升
+- 你无需手动清理绕过
+
+例如，如果某个对等节点的 EDR 代理暂时离线，你为其绕过了合规检查，那么一旦代理重新连接且设备通过合规检查，绕过将被自动移除。
+
+## 活动日志
+
+所有合规绕过操作都会记录在活动日志中：
+
+| 事件 | 描述 |
+|-------|-------------|
+| `Peer compliance bypassed by admin` | 管理员为某个对等节点绕过了合规检查 |
+| `Peer compliance bypass revoked` | 管理员或系统移除了绕过 |
+
+你可以在控制台的**[审计事件](/manage/activity)**下查看这些事件，包括哪位管理员执行了操作以及原始拒绝原因等详细信息。
+
+## API 访问
+
+合规绕过也可以通过 NetBird API 管理：
+
+```bash
+# 为对等节点绕过合规检查
+curl -X POST "https://api.netbird.io/api/peers/{peer-id}/edr/bypass" \
+  -H "Authorization: Token <your-api-token>"
+
+# 撤销合规绕过
+curl -X DELETE "https://api.netbird.io/api/peers/{peer-id}/edr/bypass" \
+  -H "Authorization: Token <your-api-token>"
+
+# 列出所有已绕过的对等节点
+curl -X GET "https://api.netbird.io/api/peers/edr/bypassed" \
+  -H "Authorization: Token <your-api-token>"
+```
+
+## 最佳实践
+
+- **记录例外**：保留每次合规绕过授予原因的记录。
+- **定期审查**：定期审查已绕过的对等节点，并撤销不再需要的绕过。
+- **使用限时访问**：考虑在一段定义的时间后撤销绕过。
+- **监控活动**：关注绕过使用中的异常模式。
+- **优先合规**：始终以让设备变为合规为目标，而不是依赖绕过。
+
+<Note>
+    合规绕过需要 `EDR Update` 权限。只有具有相应角色的用户才能绕过合规检查或撤销绕过。
+</Note>

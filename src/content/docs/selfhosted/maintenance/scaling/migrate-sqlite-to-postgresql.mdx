@@ -1,0 +1,254 @@
+---
+title: "从 SQLite 迁移到 PostgreSQL"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 从 SQLite 迁移到 PostgreSQL
+
+
+本指南是[拆分自托管部署](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment)指南的一部分。它介绍如何将管理服务数据库从 SQLite 迁移到 PostgreSQL。
+
+默认的 NetBird 部署使用 SQLite，它将所有数据存储在单个文件中。这适用于较小的环境，但在以下情况下你可能希望迁移到 PostgreSQL：
+- 你希望数据库位于单独的专用机器上
+- 你需要更好的并发处理能力以应对更大规模的部署
+- 你更喜欢 PostgreSQL 提供的运维工具和备份选项
+
+对于较小的团队，SQLite 完全够用，无需迁移。
+
+## 设置 PostgreSQL
+
+如果你还没有 PostgreSQL 实例，可以在 Docker 中运行一个：
+
+```bash
+docker run -d \
+  --name postgres-server \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=password \
+  -p 5432:5432 \
+  -v postgres_data:/var/lib/postgresql/data \
+  postgres:16
+```
+
+<Warning>
+对于生产部署，请将默认的 `password` 替换为强且唯一的密码。
+</Warning>
+
+## 备份 SQLite 存储
+
+迁移前，请创建 SQLite 数据库的备份：
+
+```bash
+mkdir backup
+docker compose cp -a netbird-server:/var/lib/netbird/. backup/
+```
+
+## 安装 pgloader
+
+迁移使用 [pgloader](https://github.com/dimitri/pgloader) 将数据从 SQLite 转移到 PostgreSQL：
+
+```bash
+# Debian/Ubuntu
+sudo apt-get install pgloader sqlite3 postgresql-client
+
+# macOS
+brew install pgloader sqlite3 libpq
+# Export libpq to the PATH to allow using its command-line tools.
+export PATH="$(brew --prefix libpq)/bin:$PATH"
+```
+
+## 创建迁移文件
+
+创建一个名为 `sqlite.load` 的文件，内容如下：
+
+```
+LOAD DATABASE
+     FROM sqlite:///root/combined/backup/store.db
+     INTO postgresql://postgres:password@localhost:5432/postgres
+
+WITH include drop, create tables, create indexes, reset sequences
+
+CAST
+     column accounts.is_domain_primary_account                    to boolean,
+     column accounts.settings_peer_login_expiration_enabled       to boolean,
+     column accounts.settings_peer_inactivity_expiration_enabled  to boolean,
+     column accounts.settings_regular_users_view_blocked          to boolean,
+     column accounts.settings_groups_propagation_enabled          to boolean,
+     column accounts.settings_jwt_groups_enabled                  to boolean,
+     column accounts.settings_routing_peer_dns_resolution_enabled to boolean,
+     column accounts.settings_extra_peer_approval_enabled         to boolean,
+     column accounts.settings_extra_user_approval_required        to boolean,
+     column accounts.settings_lazy_connection_enabled             to boolean,
+     column accounts.settings_peer_expose_enabled                 to boolean,
+     column accounts.settings_auto_update_always                  to boolean,
+     column accounts.settings_metrics_push_enabled                to boolean,
+     column accounts.settings_agent_network_only                  to boolean,
+     column accounts.settings_local_mfa_enabled                   to boolean,
+     column accounts.settings_peer_hostname_collision_rejected    to boolean
+;
+```
+
+<Note>
+请更新 SQLite 路径和 PostgreSQL 连接字符串，使其与你的环境匹配。
+</Note>
+
+## 运行迁移
+
+```bash
+pgloader sqlite.load
+```
+
+## 更新 config.yaml
+
+在主服务器上，更新 `config.yaml` 中的 `store` 部分以使用 PostgreSQL：
+
+```yaml
+server:
+  # ... existing settings ...
+
+  store:
+    engine: "postgres"
+    dsn: "host=postgres-server user=postgres password=password dbname=postgres port=5432 sslmode=disable"
+```
+
+另外，你可以通过环境变量传递连接字符串，而不是把它放在配置文件中：
+
+```yaml
+  netbird-server:
+    environment:
+      - NETBIRD_STORE_ENGINE_POSTGRES_DSN=host=postgres-server user=postgres password=password dbname=postgres port=5432 sslmode=disable
+```
+
+## 重启并验证
+
+```bash
+docker compose up -d
+```
+
+检查日志以确认正在使用 PostgreSQL：
+
+```bash
+docker compose logs netbird-server | grep store
+```
+
+你应该看到：
+```
+using Postgres store engine
+```
+
+## 迁移认证存储
+
+嵌入式身份提供者（Dex）使用一个独立的 SQLite 数据库（`idp.db`）存储认证数据，例如用户、密码、连接器、会话和令牌。你也可以选择将其迁移到 PostgreSQL。
+
+### 创建认证数据库
+
+```bash
+docker exec postgres-server psql -U postgres -c "CREATE DATABASE netbird_auth;"
+```
+
+### 创建认证迁移文件
+
+创建一个名为 `auth-sqlite.load` 的文件，内容如下：
+
+```
+LOAD DATABASE
+     FROM sqlite:///root/combined/backup/idp.db
+     INTO postgresql://postgres:password@localhost:5432/netbird_auth
+
+WITH include drop, create tables, create indexes, reset sequences
+
+CAST
+     type blob                                       to bytea drop default using byte-vector-to-bytea,
+     column client.public                            to boolean,
+     column auth_request.force_approval_prompt       to boolean,
+     column auth_request.logged_in                   to boolean,
+     column auth_request.claims_email_verified       to boolean,
+     column auth_code.claims_email_verified          to boolean,
+     column refresh_token.claims_email_verified      to boolean,
+     column auth_request.mfa_validated               to boolean,
+     column password.email_verified                  to boolean,
+     column user_identity.claims_email_verified      to boolean
+;
+```
+
+<Note>
+请更新 SQLite 路径和 PostgreSQL 连接字符串，使其与你的环境匹配。
+</Note>
+
+### 运行认证迁移
+
+```bash
+pgloader auth-sqlite.load
+```
+
+### 更新 config.yaml
+
+在 `config.yaml` 中添加 `authStore` 部分：
+
+```yaml
+server:
+  # ... existing settings ...
+
+  authStore:
+    engine: "postgres"
+    dsn: "host=postgres-server port=5432 user=postgres password=password dbname=netbird_auth sslmode=disable"
+```
+
+### 重启并验证
+
+```bash
+docker compose up -d
+```
+
+## 迁移活动存储
+
+活动事件存储使用一个独立的 SQLite 数据库（`events.db`）记录用户和系统活动。你也可以选择将其迁移到 PostgreSQL。
+
+### 创建活动数据库
+
+```bash
+docker exec postgres-server psql -U postgres -c "CREATE DATABASE netbird_events;"
+```
+
+### 创建活动迁移文件
+
+创建一个名为 `activity-sqlite.load` 的文件，内容如下：
+
+```
+LOAD DATABASE
+     FROM sqlite:///root/combined/backup/events.db
+     INTO postgresql://postgres:password@localhost:5432/netbird_events
+
+WITH include drop, create tables, create indexes, reset sequences
+;
+```
+
+<Note>
+活动存储不需要布尔类型的 CAST 规则 —— 所有列都使用标准整数和文本类型。
+
+请更新 SQLite 路径和 PostgreSQL 连接字符串，使其与你的环境匹配。
+</Note>
+
+### 运行活动迁移
+
+```bash
+pgloader activity-sqlite.load
+```
+
+### 更新 config.yaml
+
+在 `config.yaml` 中添加 `activityStore` 部分：
+
+```yaml
+server:
+  # ... existing settings ...
+
+  activityStore:
+    engine: "postgres"
+    dsn: "host=postgres-server port=5432 user=postgres password=password dbname=netbird_events sslmode=disable"
+```
+
+### 重启并验证
+
+```bash
+docker compose up -d
+```

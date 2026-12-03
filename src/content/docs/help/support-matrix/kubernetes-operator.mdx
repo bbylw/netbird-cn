@@ -1,0 +1,37 @@
+---
+title: "Kubernetes Operator 支持矩阵"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  'NetBird Kubernetes Operator 支持的 Kubernetes 和 NetBird 控制平面版本。'
+
+# Kubernetes Operator 支持矩阵
+
+## Kubernetes 兼容性
+
+NetBird Kubernetes Operator 面向当前仍在上游接收补丁发布的 Kubernetes 次要版本。[Kubernetes 发布策略](https://kubernetes.io/releases/)将发布分支保持活跃于最近的三个次要版本，每个版本大约有一年的补丁支持期。Operator 遵循同样的支持窗口。
+
+实际上，这意味着 Operator 避免依赖那些尚未在所有受支持的次要版本中可用的 Kubernetes API 或功能。当上游停止对某个次要版本的补丁支持时，Operator 可能会开始采用在该版本生命周期内正式发布（GA）的能力。
+
+## NetBird 控制平面兼容性
+
+Operator 针对最新的 NetBird 控制平面版本开发。较旧的控制平面版本可能仍能工作，但在当前版本之外不会主动验证兼容性。
+
+## NetBird 客户端兼容性
+
+每个 Operator 版本都针对特定的 NetBird 版本构建和测试，并且默认部署该确切版本的 NetBird 客户端。当前的 Operator 版本 `v0.8.0` 已针对 NetBird `v0.72.4` 进行测试和支持。更新的 NetBird 客户端版本可能可用，但未针对 Operator 进行测试，也未获得官方支持。
+
+| NetBird Kubernetes Operator | 测试的 NetBird 客户端 |
+|---|---|
+| `v0.8.0` | `v0.72.4` |
+| `v0.7.0` | `v0.72.4` |
+| `v0.6.0` | `v0.71.4` |
+| `v0.5.0` | `v0.71.2` |
+| `v0.4.0`、`v0.4.1` | `v0.70.4` |
+
+每个版本都通过摘要（digest）将客户端镜像固定到其测试版本，因此默认安装即可运行受支持的组合。Operator `v0.8.0` 部署 `ghcr.io/netbirdio/netbird:0.72.4`。可以通过 Helm chart values 中的 `routingClientImage` 覆盖镜像，但这既不受支持也未经过测试。
+
+## 报告兼容性问题
+
+如果你在受支持的组合上遇到问题，请参阅[报告错误与问题](/help/report-bug-issues)。请附上你的 Operator 版本、Kubernetes 版本（`kubectl version`）、NetBird 控制平面版本和 NetBird 客户端版本，以及你设置的任何 `routingClientImage` 覆盖。

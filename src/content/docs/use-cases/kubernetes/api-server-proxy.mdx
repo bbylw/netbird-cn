@@ -1,0 +1,124 @@
+---
+title: "API Server 代理"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# API Server 代理
+
+管理 Kubernetes 集群的访问权限可能很有挑战性。安全要求可能禁止将 API Server 暴露到公共互联网，而与现有授权系统集成可能无法实现。NetBird API Server 代理通过一个解决方案同时解决访问和授权问题：通过 NetBird 网络暴露 API Server，同时使用 NetBird 身份为传入请求附加权限。这一切都无需在本地机器上存储任何凭据。
+
+## 部署代理
+
+代理需要一个具有模拟（impersonation）权限的 Service Account。这是为了在请求中附加正确的身份。这些 RBAC 资源不能由 Operator 创建，因为那将要求 Operator 自身拥有这些提升的权限。
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: clusterproxy-prod
+  namespace: netbird
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: clusterproxy-prod
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - users
+      - groups
+    verbs:
+      - impersonate
+  - apiGroups:
+      - authentication.k8s.io
+    resources:
+      - userextras/*
+      - uids
+    verbs:
+      - impersonate
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: clusterproxy-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: clusterproxy-prod
+subjects:
+  - kind: ServiceAccount
+    name: clusterproxy-prod
+    namespace: netbird
+```
+
+创建 RBAC 资源后，我们就可以创建集群代理。代理 Pod 就绪后即可访问集群。
+
+```yaml
+apiVersion: netbird.io/v1alpha1
+kind: ClusterProxy
+metadata:
+  name: prod
+  namespace: netbird
+spec:
+  clusterName: prod
+  serviceAccountName: clusterproxy-prod
+```
+
+## 分配权限
+
+代理使用[用户模拟](https://kubernetes.io/docs/reference/access-authn-authz/user-impersonation/)根据请求来源为每次调用授予权限。发往 API Server 的请求会被修改，以包含 NetBird 用户及其所属组。随后可在角色绑定中使用组名来分配权限。在本示例中，任何属于 kubernetes-read 组的 NetBird 用户都将获得对该集群的完整只读访问权限。
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: netbird-cluster-reader
+rules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: netbird-cluster-reader
+subjects:
+  - kind: Group
+    name: kubernetes-read
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: netbird-cluster-reader
+  apiGroup: rbac.authorization.k8s.io
+```
+
+## 访问集群
+
+可以通过 NetBird CLI 找到集群。
+
+```bash
+netbird kubernetes list
+```
+
+用户有权访问的所有集群都会显示出来。
+
+```bash
+Available Kubernetes clusters:
+
+  - Name: prod
+    FQDN: prod.netbird-kubeapi-proxy.netbird.cloud.
+    Version: v1.35.0
+```
+
+然后可以将访问集群的配置追加到本地 kubeconfig 文件中。
+
+```bash
+netbird kubernetes write-kubeconfig prod
+```
+
+我们现在应该无法列出集群中的所有 Pod。
+
+```bash
+kubectl --context prod get pods -A
+```

@@ -1,0 +1,59 @@
+---
+title: "在 NetBird Cloud 上使用 JumpCloud"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 NetBird Cloud 上使用 JumpCloud
+
+你可以将 JumpCloud 用作 NetBird 的身份提供者，但这需要一些额外的配置步骤。JumpCloud 是一个基于云的目录平台，在统一的解决方案中提供身份、访问和设备管理。它提供单点登录、多因素身份验证、目录服务、设备管理和网络访问控制，提供了一种从单一平台管理用户、设备和应用的全面方法。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。免费套餐支持 Google、Microsoft 和社交登录。
+</Note>
+
+1. 在 JumpCloud 管理控制台中，导航到 **Access** > **SSO Applications**
+
+2. 点击 + Add New Application，选择 Custom Application 并点击 Next
+
+3. 启用 Manage Single Sign-On (SSO)，选择 Configure SSO with OIDC 并点击 Next
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/jumpcloud-idp/jumpcloud-sso.png" alt="JumpCloud 自定义应用程序对话框，已选择使用 OIDC 配置 SSO" className="imagewrapper-big"/>
+</p>
+
+4. 添加 NetBird 作为 Display Label 并点击 Next。你可以选择输入 Description、调整 User Portal Image，并选择在 User Portal 中隐藏或显示。
+
+5. 查看应用程序设置并点击 Configure Application 继续
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/jumpcloud-idp/jumpcloud-sso-config.png" alt="配置应用程序前的 JumpCloud 应用程序查看屏幕" className="imagewrapper-big"/>
+</p>
+
+6. 在 New Application 屏幕上，进入 SSO 选项卡，在 Endpoint Configuration 下设置以下值：
+
+- **Redirect URIs**：`https://login.netbird.io/login/callback`
+
+- **Login URL**：`https://app.netbird.io`
+
+7. 在 Attribute Mapping 下启用 Email 和 Profile 范围
+
+<Note>
+  有时 JumpCloud 应用程序配置会添加重复的属性映射。请移除重复项，使每个声明只映射一次。
+</Note>
+
+8. 前往 User Groups 并选择你希望授予应用程序访问权限的组列表，然后点击 activate（激活）
+
+9. 记录 JumpCloud 为你的应用程序生成的 Client ID 和 Client Secret。
+
+<Note>
+  JumpCloud 仅在点击激活后显示一次 Client ID 和 Secret。请在关闭窗口前复制它们，否则必须重新生成密钥。
+</Note>
+
+
+10. 将你的 Client ID 和 Client Secret 连同 JumpCloud 控制台所在区域（US、EU 或 India）一起分享给我们的团队。请使用安全的方式分享这些信息。
+
+<Note>
+我们建议使用安全渠道分享客户端密钥。你可以发送单独的电子邮件，并使用类似以下的密钥分享服务：<br/>
+- https://onetimesecret.com/en/ <br/>
+- https://password.link/en <br/>
+</Note>

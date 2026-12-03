@@ -1,0 +1,120 @@
+---
+title: "在 Proxmox VE 上安装 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 Proxmox VE 上安装 NetBird
+
+Proxmox VE（Virtual Environment）是一个开源服务器虚拟化平台，结合了基于 KVM 的虚拟化和 LXC 容器化。它提供基于 Web 的管理界面，用于部署和管理虚拟机与容器，非常适合在容器化环境中运行 NetBird 客户端。
+
+## 在 LXC 中安装
+
+### 下载容器模板
+
+在创建 LXC 容器之前，需要下载一个容器模板。NetBird 可在大多数 Linux 发行版上运行，因此您可以选择任何熟悉的 Linux 模板。常见的选择包括 Ubuntu、Debian、CentOS、Alpine 等。
+
+要下载容器模板：
+
+1. 在 Proxmox Web 界面中，导航到您的**本地存储**（通常为 `local` 或 `local-lvm`）
+2. 点击左侧边栏中的 **CT Templates**
+3. 点击顶部的 **Templates** 按钮
+4. 浏览可用模板并选择您偏好的 Linux 发行版
+   - 为了稳定性，许多用户偏好 LTS 版本（例如 Ubuntu 22.04 LTS）
+   - 模板列表包含各种发行版和版本
+5. 点击所选模板旁边的 **Download**
+6. 等待下载完成（根据网络情况可能需要几分钟）
+
+模板下载完成后，即可创建 LXC 容器。
+
+### 容器设置
+
+准备好模板后，可以点击右上角的"Create CT"按钮，然后输入所有设置。如果此容器仅用于 NetBird，所需配置相对较低，日后也可以随时更改。
+
+1. **常规（General）标签页：**
+    - 设置 CT ID（例如 100）
+    - 输入主机名
+    - 设置密码或上传 SSH 密钥
+    - 设置为非特权（unprivileged）
+2. **模板（Template）标签页：**
+    - 选择已下载的模板
+3. **磁盘（Disks）标签页：**
+    - 将磁盘大小设置为 **8 GB** 或更高
+    - 选择存储位置（SSD/NVME 最佳）
+4. **CPU 标签页：**
+    - 按需设置核心数（1-2 核）
+5. **内存（Memory）标签页：**
+    - 将内存设置为 **1024 MB**（1GB）
+    - 按需设置 swap（建议 512 MB）
+6. **网络（Network）标签页：**
+    - 配置网络接口（通常为桥接 vmbr0）
+    - 将 IPv4 设为 DHCP 以便由路由器管理，或使用静态 IP。
+7. **DNS 标签页：**
+    - 按需配置 DNS 服务器
+8. **确认（Confirm）** — 检查设置并点击"Finish"
+
+容器将创建完成并可启动。进入此 LXC 的选项，启用开机启动选项，这样当 Proxmox 节点重启时该容器会自动运行。 
+
+### 启用 /dev/tun 直通
+
+TUN 为用户应用程序（如 NetBird）提供处理原始网络流量的接口。默认情况下，由于我们将此容器设置为非特权容器，无法访问该接口。要解决此问题，需要将宿主机的 TUN 设备绑定到容器中，并授予容器使用权限。以下几行将 Proxmox 宿主机的 /dev/net 和 /dev/net/tun 挂载到 LXC 中，并允许 TUN 字符设备（10:200），以便 NetBird 在容器内创建虚拟网络接口。
+
+在主节点下进入 shell。找到您的容器编号（例如我的为 100）。使用 nano 或其他文本编辑器打开配置。
+
+```bash
+nano /etc/pve/lxc/100.conf 
+```
+
+现在将这些行添加到底部。
+
+```bash
+lxc.cgroup2.devices.allow: c 10:200 rwm
+lxc.mount.entry: /dev/net dev/net none bind,create=dir
+lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
+```
+
+现在重启容器，然后可以在容器的 shell 中检查该接口是否可用。
+
+```bash
+ls /dev/net
+```
+
+### 安装 NetBird
+
+在安装 NetBird 之前，我们需要生成一次性安装密钥供 LXC 安装使用。[NetBird 文档对此过程提供了全面指导](/manage/peers/register-machines-using-setup-keys)，下面我们快速回顾关键步骤：
+
+- 访问您的 [NetBird 控制台](https://app.netbird.io/)
+- 导航到 `Settings` → `Setup Keys`
+- 点击右侧的 `Create Setup Key` 按钮
+- 为密钥命名（例如 "ProxmoxLXC"）
+- 设置过期时间（建议设置以提高安全性）
+- 按需配置自动分配的组（例如 "Homelab"）
+- 点击 `Create Setup Key` 生成安装密钥
+- 复制生成的密钥并妥善保存，后续步骤会用到
+
+进入容器的 shell。可以以 root 身份登录，使用初始设置向导中设定的密码。我们需要先更新系统并安装 curl，以便安装脚本能够运行。以下命令适用于 Ubuntu/Debian，如有需要请相应修改。
+
+```bash
+apt update && apt upgrade -y && apt install curl -y
+```
+
+系统更新完成后，可以用以下命令安装 NetBird。 
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+```
+
+NetBird 安装完成后，可以使用之前生成的安装密钥将对等节点连接到我们的账户。 
+
+```bash
+  netbird up --setup-key <SETUP KEY>
+```
+
+现在您应该会看到连接成功的消息，一切就绪！如果您想通过这台装有 NetBird 的 LXC 访问整个网络，请查看文档以了解更多关于 NetBird 网络的信息！
+
+## Proxmox 设置教程
+
+<YouTube videoId="KMNS_JoHFhg" />
+
+## 其他资源
+
+如果您想搭建自己的 Proxmox 机器，请查看我们的 [Knowledge Hub 中关于 Proxmox 的文章](https://netbird.io/knowledge-hub/proxmox-getting-started-guide)。这份全面的指南涵盖 Proxmox 的启动与运行基础、设置带 NetBird 的 LXC 容器以实现远程连接，以及一些更高级的技巧，例如设置 ZFS 池和启用 IOMMU 以进行 GPU 直通。

@@ -1,0 +1,170 @@
+---
+title: "Active Directory 与 Windows 文件共享"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Active Directory 与 Windows 文件共享
+
+远程且已加入域的用户期望他们的映射驱动器、DFS（分布式文件系统）路径和域登录能够*直接可用*，即使域控制器和文件服务器位于私有 LAN 上且没有暴露任何公网内容。本指南是通过 NetBird 实现这一点的端到端过程，在每台远程设备上安装 NetBird 客户端。它建立在两个基础内容之上：[路由对等节点的工作原理](/manage/networks/how-routing-peers-work)和[内部 DNS 服务器](/manage/dns/internal-dns-servers)，并将它们整合为一套配置。要了解为什么不通过反向代理发布共享，请参阅[Windows 文件共享（SMB）](/manage/reverse-proxy#windows-file-shares-smb)。
+
+<Note>
+**摘要** —— NetBird 上的 AD 只需[几个 NetBird 对象](#what-you-configure-in-net-bird)：一个路由对等节点、一条到文件服务器的路由、一条到域控制器的路由、针对两者的访问控制策略，以及一个指向 DC 的 DNS 名称服务器。
+</Note>
+
+核心思路：已加入域的客户端的日常操作悄悄依赖于**两类服务器**，两者都必须能通过 NetBird 访问：
+
+- **域控制器（DC）**，用于 DNS、Kerberos 身份认证和 DFS 命名空间引荐；
+- **文件服务器**，实际存放共享的机器。
+
+```
+远程用户 ──隧道──► 路由对等节点 ──LAN──► 域控制器   （DNS、Kerberos、DFS 引荐）
+ (NetBird)                              └─────► 文件服务器      （SMB/DFS 共享数据）
+```
+
+## 一个映射驱动器实际依赖什么
+
+当用户打开诸如 `\\corp.example.com\dfs\share` 的 DFS 路径时，Windows 会：
+
+1. 解析 `corp.example.com` 并找到**域控制器**（普通 DNS，加上特殊的 `SRV` 记录）；
+2. 询问 DC 哪个文件服务器实际持有该文件夹（DFS **引荐**）；
+3. 解析**文件服务器的**名称；
+4. 通过 SMB 连接到文件服务器，使用 **Kerberos** 认证（票据来自 DC）。
+
+几乎每一步都有域控制器的参与：DNS（第 1 步和第 3 步）、引荐（第 2 步）和 Kerberos（第 4 步）。文件服务器本身只在第 4 步出现。如果其中任何一个不可达——DC、文件服务器或连接它们的 DNS——驱动器就会失败，而且报错往往与真正原因相去甚远。下面的步骤使所有这些都可访问。
+
+## 第 1 步：决定 NetBird 客户端运行在哪里
+
+你很少会在每台服务器上都安装 NetBird 客户端。可从两种形态中选择：
+
+- **站点处的专用路由对等节点。** 一台单独的机器运行 NetBird 客户端，并通过 LAN 路由到 DC 和文件服务器。当共享分布在多台服务器上时，这是自然的选择。
+- **文件服务器作为路由对等节点。** NetBird 客户端运行在文件服务器本身；DC 保持无客户端，位于其后。节省一台机器，但在 Windows 服务器上会损失文件传输性能（见下方注释）。
+
+建议使用专用路由对等节点，并让它成为 **Linux 机器**：在服务器旁边放一台小 VM 就足够了。本指南其余部分基于此。如果文件服务器自身运行客户端，则只有第 2 步发生变化（改为通过[访问路由对等节点上的服务](/use-cases/remote-access/reach-services-on-the-routing-peer)访问它），而第 3–5 步（路由 DC、其端口和 DNS）无论哪种方式都适用。
+
+<Note>
+**为什么选 Linux：性能。** Linux 路由对等节点在内核中转发流量，几乎零开销；Windows 和 macOS 对等节点在用户空间处理每个数据包，这会将文件传输吞吐量限制在远低于 LAN 速度的水平，并增加机器负载（参见[路由对等节点的工作原理](/manage/networks/how-routing-peers-work)）。直接在 Windows 文件服务器上运行客户端还会额外增加一次内部交付步骤。如果远程用户反映通过 NetBird 打开文档比在办公室慢得多，首先应检查这一选择。
+</Note>
+
+## 第 2 步：使文件服务器可访问
+
+- **如果由单独的机器作为路由对等节点**，每台文件服务器都是其后面的普通主机。你需要：
+  - 一个网络资源——`/32`，或设置为其 FQDN 的域名资源（例如 `fileserver1.corp.example.com`）
+  - 一条从远程用户组到它的访问控制策略，作用于 **TCP 445**（或服务所需的端口）
+- **如果文件服务器就是路由对等节点**，客户端通过其自身的 LAN IP 访问它（*自访问*场景）——请遵循[访问路由对等节点上的服务](/use-cases/remote-access/reach-services-on-the-routing-peer)。
+
+如果 DFS 文件夹分布在多台文件服务器上，请为每一台配置路由。在安装了 DFS 管理工具（RSAT）的机器上查找目标：
+
+```powershell
+Get-DfsnFolderTarget '\\corp.example.com\dfs\share'
+```
+
+每个结果的 `TargetPath`（例如 `\\fileserver1.corp.example.com\share`）都会命名一台文件服务器——将服务器部分 `fileserver1.corp.example.com` 作为域名资源添加到你的 NetBird 网络中。
+
+## 第 3 步：路由域控制器
+
+DC 几乎总是无客户端的，通过路由对等节点*访问*。将其作为资源添加到 NetBird 网络中：
+
+- DC IP 的 `/32`，或
+- `corp.example.com` 的域名资源，其 A 记录指向各 DC（这样可按名称路由它们，且路由对等节点必须能够解析该域名）。
+
+保持精细粒度——最小权限是 NetBird 的默认原则，因此只路由你需要的内容。单个 `*.corp.example.com` 通配符可在一个资源中覆盖 DC、文件服务器和 DFS 目标，但会牺牲按主机控制的能力（见注释）。
+
+<Note>
+通配符是**一个策略作用域**的单一资源——你开放的端口适用于该域名下的*每一台*主机，因此不能给 DC 完整的 AD 端口集，同时把文件服务器限制在 `445`。当你需要这种按主机限定时，请使用单独的资源。
+</Note>
+
+通过单个路由对等节点路由 DC 是可行的：域登录、Kerberos 和 DFS 都能在其上运行。一个提醒：尽可能不要让单个对等节点成为到 DC 的*唯一*路径。它虽然可用，但为提升韧性可添加第二个路由对等节点实现高可用。
+
+<Note>
+*在* DC 上运行 NetBird 客户端是另一种模式，有其自身的注意事项。请参阅[域控制器作为路由对等节点](/manage/dns/internal-dns-servers#domain-controllers-as-routing-peers)和[WireGuard 端口冲突](/manage/dns/internal-dns-servers#wire-guard-port-conflict-on-domain-controllers)注释。
+</Note>
+
+## 第 4 步：允许 AD 端口
+
+从远程用户组到 DC 创建一条 TCP 策略和一条 UDP 策略，覆盖以下基础端口：
+
+| 端口 | 协议 | 用途 |
+|---|---|---|
+| 53 | TCP/UDP | DNS —— 定位 DC 并解析 AD `SRV` 记录 |
+| 88 | TCP/UDP | Kerberos —— 域登录 |
+| 123 | UDP | 时间同步（`w32time`）—— 时钟偏差超过约 5 分钟会破坏 Kerberos，因此这比看起来更重要 |
+| 135 | TCP | RPC 终结点映射器 —— netlogon 安全通道建立 |
+| 389 | TCP/UDP | LDAP / CLDAP —— 目录查询和 DC 定位 |
+| 445 | TCP | SMB —— SYSVOL（组策略）、文件共享和 DFS |
+| 464 | TCP/UDP | 密码修改和重置（kpasswd）—— 没有它，密码过期的远程用户无法设置新密码，会被锁定 |
+
+NetBird 每条访问控制策略只生成一条规则，因此单条策略不能混合协议。请建立**两条**策略，并将每个端口归入其中一条或两条：
+
+- **TCP 策略** —— `53`、`88`、`135`、`389`、`445`、`464`
+- **UDP 策略** —— `53`、`88`、`123`、`389`、`464`
+
+同时需要 TCP 和 UDP 的端口（`53`、`88`、`389`、`464`）要放入**两条**策略。
+
+### 进阶：额外的 DC 端口
+
+上述端口覆盖了日常 AD 体验：登录、Kerberos、DNS、时间同步、密码修改、SMB/DFS 和组策略。某些环境需要更多。根据你的部署需要将这些端口添加到 DC 策略中（保持每条策略一种协议，因此每个新的 TCP 端口加入 TCP 策略，每个新的 UDP 端口加入 UDP 策略）：
+
+| 端口 | 协议 | 用途 |
+|---|---|---|
+| 3268 / 3269 | TCP | **全局编录**（LDAP / LDAPS）。在多域林中，用于 UPN 形式的登录（`user@domain`）和许多支持目录的应用。 |
+| 636 | TCP | **LDAPS**，供通过 TLS 绑定到 AD 的应用使用。 |
+| 9389 | TCP | **AD Web Services**，RSAT Active Directory PowerShell 模块（`Get-ADUser` 等）的传输通道。 |
+| 动态 RPC | TCP | **复制、部分 MMC 控制台和深度安全通道检查。** 端口 135（RPC 终结点映射器）已在基础列表中，但它分配的高端口范围尚未包含。仅当你以此方式管理 AD 时才开放。 |
+
+这些都是独立的——只添加你需要的；遗漏其中一项只影响对应功能。
+
+## 第 5 步：为客户端提供公司 DNS
+
+已加入域的客户端必须解析许多 `corp.example.com` 名称：文件服务器、DFS 根目录，以及 Windows 用于定位 DC 的 `SRV` 记录。添加一个 **DNS 名称服务器**，以 `corp.example.com` 作为**匹配域**，指向 DC 的 IP 地址，并将其分发给远程用户组。请参阅[内部 DNS 服务器](/manage/dns/internal-dns-servers)。
+
+<Note>
+域名资源并不能消除这一需求：路由对等节点可以应答名称到 IP 的查询，但不能应答登录和 DFS 所需的 `SRV` / DC 定位记录，因此 AD 客户端始终需要这个名称服务器（而且只有在 DC 可达时才有效，见第 3 步）。
+</Note>
+
+## 验证
+
+请以实际使用该共享的日常域用户身份登录执行以下检查。该用户已通过登录获得 Kerberos 登录票据，这正是共享能干净连接的原因。
+
+**1. 检查文件服务器是否在文件共享端口上响应。** 文件共享（SMB）使用 TCP 端口 445，因此测试该确切端口：
+
+```powershell
+Test-NetConnection <fileserver> -Port 445
+```
+
+在 Linux 或 macOS 上，改用 `nc -z <fileserver> 445`。
+
+不要用 `ping` 做此检查。由于上述策略只允许特定端口而非所有流量，ICMP 不包含在内——因此即使文件共享完全正常，`ping` 也可能失败。端口 445 测试成功才是可靠的信号。
+
+**2. 按名称映射驱动器。** 运行：
+
+```
+net use G: \\corp.example.com\dfs\share
+```
+
+它应像在办公室一样连接。始终使用服务器的**名称**（完整的 `corp.example.com` 地址），绝不使用其 IP。Windows 按名称使用 Kerberos 完成登录——即域控制器提供的基于票据的登录。如果通过 IP（`\\<ip>\share`）连接，Windows 会回退到较旧的 NTLM 方式，这里通常会失败并提示*“指定的域不可用。”*
+
+<Note>
+这里有两个错误看起来像 NetBird 路由问题，实际上是 Windows 的特性：
+
+- **按 IP 地址**映射共享可能失败并报**系统错误 1311**。
+- **使用键入的用户名**连接（`net use ... /user:CORP\you`）可能失败并报**系统错误 1312**。
+
+两者都源于 Windows 处理 Kerberos 登录的方式，而非路由。按常规方式测试即可避免：以域用户身份登录，按名称连接。
+</Note>
+
+## 你在 NetBird 中配置的内容
+
+整套配置就是这些部分——逐一创建后，域登录、共享和 DFS 都能正常工作：
+
+- **一个路由对等节点** —— 站点处路由到 DC 和文件服务器的对等节点：专用 Linux 机器，或文件服务器本身。*（第 1 步）*
+- **到文件服务器的路由** —— 为每个共享主机配置一个网络资源（`/32` 或 FQDN，例如 `fileserver1.corp.example.com`）。*（第 2 步）*
+- **到域控制器的路由** —— 一个网络资源（`/32` 或 `corp.example.com`）。*（第 3 步）*
+- **到文件服务器的访问控制策略** —— 作用于 **TCP 445**（或服务所需端口）。*（第 2 步）*
+- **到域控制器的访问控制策略** —— 针对 AD 端口的一条 TCP 和一条 UDP 策略。*（第 4 步）*
+- **一个 DNS 名称服务器** —— 匹配域 `corp.example.com` 指向 DC 的 IP，并分发给远程用户组。*（第 5 步）*
+
+## 相关
+
+- [访问路由对等节点上的服务](/use-cases/remote-access/reach-services-on-the-routing-peer) —— 自访问配置，适用于文件服务器*就是*路由对等节点的情况。
+- [路由对等节点的工作原理](/manage/networks/how-routing-peers-work) —— 转发、两条策略链和伪装。
+- [内部 DNS 服务器](/manage/dns/internal-dns-servers) —— 名称服务器、路由对等节点 DNS 解析和域控制器。

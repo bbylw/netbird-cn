@@ -1,0 +1,76 @@
+---
+title: "入门指南"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 入门指南
+
+访问私有 Kubernetes 集群可能很有挑战性，尤其是在远程位置连接或需要管理多个集群时。NetBird Kubernetes Operator 通过自定义资源配置和注解在 NetBird 网络中暴露你的集群和服务，从而简化这一过程，实现对 Kubernetes 集群的安全访问。
+
+NetBird Kubernetes Operator 会在你的 NetBird 账户中自动创建[网络和资源](/manage/networks)，让你能够从 NetBird 网络无缝访问 Kubernetes 服务和控制平面。
+
+<Note>
+关于心智模型，请参阅[路由对等节点的工作原理——要求](/manage/networks/how-routing-peers-work#requirements)。
+</Note>
+
+## 前置条件
+
+- 有权访问 Kubernetes 集群。
+- 本地已安装 Kubectl 和 Helm。
+
+## 步骤
+
+安装 cert-manager，建议安装它以便 Kubernetes API 能与 Operator 的准入 Webhook 通信。如果你已安装 cert-manager，可跳过此步。
+
+```shell
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.17.0/cert-manager.yaml
+```
+
+创建 NetBird 命名空间和 API 密钥。Operator 需要一个 NetBird 个人访问令牌来向 NetBird 管理 API 进行身份验证。你可以按照[此处](/manage/public-api#creating-a-service-user)的步骤创建 PAT。
+
+```shell
+kubectl create namespace netbird
+kubectl -n netbird create secret generic netbird-mgmt-api-key --from-literal=NB_API_KEY=${NB_API_KEY}
+```
+
+安装 NetBird Operator。
+
+```shell
+helm upgrade --install --create-namespace -n netbird netbird-operator oci://ghcr.io/netbirdio/helm-charts/netbird-operator
+```
+
+通过检查 Operator Pod 验证安装。
+
+```shell
+kubectl get pods -n netbird
+```
+
+继续之前，所有 Pod 都应处于 `Running` 状态。
+
+```shell
+NAME                               READY   STATUS    RESTARTS   AGE
+netbird-operator-b74984867-d68c8   1/1     Running   0          98s
+```
+
+## 选择模式
+
+Operator 支持多种连接集群的方式，它们回答的是**不同的问题**，而非相互竞争。可根据**你要暴露的对象**以及**每个工作负载是否需要自己的身份**来选择。
+
+| 模式 | 暴露对象 | 身份 | 访问方式 | 最适合 |
+|---|---|---|---|---|
+| [NetworkRouter](/use-cases/kubernetes/routing-peer) | 一个 `ClusterIP` 服务 | 共享的路由对等节点 | NetworkRouter 区域中的 DNS 名称（`service.namespace.<zone>`） | 供许多对等节点访问的稳定内部服务（数据库、API） |
+| [客户端 Sidecar](/use-cases/kubernetes/client-sidecar) | Pod 本身 | Pod 成为自己的对等节点 | Pod 的 overlay IP | 需要自身身份或按 Pod 制定访问规则的工作负载（临时 CI 任务、按 Pod 审计） |
+| [API Server 代理](/use-cases/kubernetes/api-server-proxy) | Kubernetes API | 你的 NetBird 用户 | `netbird kubernetes` + `kubectl` | 使用 `kubectl` 管理远程集群 |
+| [Gateway API](/use-cases/kubernetes/gateway-api) <Badge status="experimental" text="Beta" /> | 通过 Gateway CRD 暴露服务 | 网关路由对等节点 | 路由主机名 / overlay | 正在统一采用 Gateway API CRD 的团队 |
+
+### 经验法则
+
+- **默认使用路由对等节点**来实现“让我的对等节点访问这个集群中的服务”。一个路由对等节点可面向多个服务，运维成本最低——参见[路由到 Kubernetes 服务](/use-cases/kubernetes/route-to-a-kubernetes-service)操作指南，其中包括如何以高可用方式运行它。
+- **仅在按 Pod 身份很重要时才使用客户端 Sidecar**。Pod 会成为一等对等节点：既可以直接被访问，也可以自己的身份主动向 NetBird 网络发起连接。因此，当工作负载需要*主动*向 overlay 发送流量时，答案是 sidecar 而非路由对等节点。代价是每个 Pod 占用一个对等节点，因此比共享网关需要管理更多对象。
+- **路由对等节点将集群内服务暴露给你的对等节点；它不会让集群中的其他 Pod 获得通往 overlay 的路径。** 如果集群内工作负载需要访问 NetBird 网络，请为该 Pod 配置 sidecar。
+- **API Server 代理是正交的** —— 它用于*运维*集群，而非访问其中的应用。它可以与任何其他模式组合使用。
+- **Gateway API 是未来的标准接口，但仍处于 Beta 阶段** —— 当前依赖的任何功能请优先使用路由对等节点或 sidecar。
+
+<Note>
+NetBird 默认拒绝访问，Operator **不会**编写你的访问策略。无论选择哪种模式，都要把对等节点放进一个专用组（绝不要使用 `All`），并创建允许所需访问的策略。
+</Note>

@@ -1,0 +1,55 @@
+---
+title: "快速开始"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '本指南将帮助您完成所有设置并准备好使用 NetBird API。我们将介绍如何入门以及如何发出第一个 API 请求。'
+
+
+# 快速开始
+
+本指南将帮助您完成所有设置并准备好使用 NetBird API。我们将介绍如何使用 cURL 入门以及如何发出第一个 API 请求。此外，我们还将介绍下一步去哪里查找所需的所有信息，以充分利用我们强大的 REST API。 {{ className: 'lead' }}
+
+## 安装 cURL
+
+在本指南中，我们将使用 cURL 发出第一个 API 请求。如果您尚未安装 cURL，可以从 [cURL 官网](https://curl.se/download.html)下载。
+
+## 获取访问令牌
+
+在发出第一个 API 请求之前，您需要创建一个访问令牌，用于对 API 请求进行身份验证。您可以在 [NetBird 控制台](https://app.netbird.io)的[用户 » 我](https://app.netbird.io/users)下创建访问令牌。
+令牌创建成功后，请务必妥善保存，因为下一步需要用到它。
+
+## 发出第一个 API 请求
+
+创建访问令牌后，您就可以首次调用 NetBird API 了。下面展示了如何向对等节点端点发送 GET 请求，以获取网络中的所有对等节点列表。
+
+<CodeGroup tag="GET" label="/api/peers">
+
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/peers \
+    -H 'Accept: application/json' \
+    -H 'Authorization: Token <TOKEN>'
+```
+
+</CodeGroup>
+
+注意：如果您自托管 NetBird 并使用了高级指南，则可能需要在管理 URL 中使用端口 33073。
+
+<div className="not-prose">
+  <Button
+    href="/api/resources/peers"
+    variant="text"
+    arrow="right"
+    children="阅读对等节点端点的文档"
+  />
+</div>
+
+
+## 下一步？
+
+太好了，您现在已经设置好 API 客户端并发出了第一个 API 请求。以下链接可能在您进一步探索 NetBird API 时派上用场：
+
+- [阅读如何正确对 NetBird API 进行身份验证](/api/guides/authentication)
+- [查看用户端点](/api/resources/users)
+- [了解不同的错误类型](/api/guides/errors)

@@ -1,0 +1,440 @@
+---
+title: "迁移指南：从外部 IdP 迁移到内置 IdP"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '将自托管 NetBird 部署从外部身份提供者迁移到 v0.62.0 引入的内置 IdP。'
+
+# 迁移指南：从外部 IdP 迁移到内置 IdP
+
+本指南介绍如何将自托管 NetBird 部署从外部身份提供者迁移到 v0.62.0 引入的内置 IdP。
+
+<Note>
+**本指南面向哪些用户？** 本迁移指南面向符合以下条件的用户：
+- 现有自托管部署使用**外部 IdP**
+- 希望迁移到**基于 Dex 的内置 IdP**，以获得更简单、自包含的身份验证设置
+</Note>
+
+## 概览
+
+
+<Note>
+迁移到内置 IdP 还会解锁[组合容器部署迁移](/selfhosted/migration/combined-container)，该迁移将管理、信令、中继和 STUN 整合到单个容器中。如果你计划简化部署，请先完成此 IdP 迁移，然后再按照组合容器指南操作。
+</Note>
+
+
+迁移工具会完成两项工作：
+1. 在数据库中**重新编码用户 ID**，使其包含外部连接器 ID，以便 Dex 能将回流用户路由到正确的外部提供者。
+2. **生成新的 `management.json`**，将 `IdpManagerConfig` 替换为 `EmbeddedIdP`，并将 OAuth2 端点更新为内置 Dex 颁发者。
+
+迁移后，现有用户仍通过同一个外部提供者登录 —— Dex 在其前面充当代理。密码和凭据均不会改变。
+
+---
+
+## 开始之前
+
+<Note>
+本指南假设你使用 Docker，且所有操作都在同一个 bash 会话中运行；如果你使用不同的设置，请相应调整命令。
+</Note>
+
+### 前置条件
+
+| 要求 | 详情 |
+|-------------|---------|
+| NetBird 版本 | v0.67.2 或更高版本 |
+| 配置访问权限 | 你可以读写 `management.json` |
+| 服务器停机 | 迁移期间**必须停止**管理服务 |
+| 备份 | 开始之前请备份数据库和配置 |
+
+
+### 标志与环境变量
+
+| 标志 | 环境变量 | 描述 | 预期格式 |
+|------|----------------------|-------------| --------------- |
+| `--domain` | `NETBIRD_DOMAIN` | 控制面板和 API 共用的域名 | example.com |
+| `--dashboard-url` | `NETBIRD_DASHBOARD_URL` | 控制面板域名（将覆盖 --domain） | example.com 或 example.com:33073 或 https://example.com |
+| `--api-url` | `NETBIRD_API_URL` | API 域名（将覆盖 --domain） | example.com 或 example.com:33073 或 https://example.com |
+| `--config` | `NETBIRD_CONFIG_PATH` | management.json 的路径（必需） | /path/to/management.json |
+| `--datadir` | `NETBIRD_DATA_DIR` | 覆盖配置中的数据目录（store.db 路径将由此推导） | /path/to/datadir |
+| `--idp-seed-info` | `NETBIRD_IDP_SEED_INFO` | Base64 编码的连接器 JSON | base64-encoded JSON string |
+| `--dry-run` | `NETBIRD_DRY_RUN` | 预览更改但不写入 | true 或 false |
+| `--force` | `NETBIRD_FORCE` | 跳过确认提示 | true 或 false |
+| `--skip-config` | `NETBIRD_SKIP_CONFIG` | 跳过配置生成（仅迁移数据库） | true 或 false |
+| `--skip-populate-user-info` | `NETBIRD_SKIP_POPULATE_USER_INFO` | 跳过填充用户信息（仅迁移用户 ID） | true 或 false |
+| `--log-level` | `NETBIRD_LOG_LEVEL` | 日志级别：debug、info、warn、error（默认 "info"） | debug、info、warn、error |
+
+
+<Note>
+何时使用 --domain、--dashboard-domain 与 --api-domain：
+- 如果控制面板和 API 使用同一个域名，请使用 --domain
+- 如果控制面板和 API 前面没有反向代理，请确保分别使用域名 + 端口的组合。
+  例如，`--dashboard-domain demo.netbird.io` 和 `--api-domain demo.netbird.io:33073`
+</Note>
+---
+
+## 步骤 1：准备管理服务
+
+请确保管理服务是最新版本，否则管理服务将无法正确解析此迁移工具生成的新 `management.json` 文件。
+
+```bash
+docker compose pull
+docker compose up -d management
+```
+
+<Warning>
+开始迁移前，最好先退出控制面板登录，因为你可能会从旧 IdP 获得“过期”令牌，从而导致 401 错误。
+</Warning>
+---
+
+## 步骤 2：获取迁移工具
+
+**方案 A —— 下载预编译二进制文件：**
+
+```bash
+# Replace VERSION with the release tag, and adjust the architecture as needed
+curl -L -o netbird-idp-migrate.tar.gz \
+  https://github.com/netbirdio/netbird/releases/download/v0.67.2/netbird-idp-migrate_0.67.2_linux_amd64.tar.gz
+tar xzf netbird-idp-migrate.tar.gz
+chmod +x netbird-idp-migrate
+```
+
+可用的架构：`linux_amd64`、`linux_arm64`、`linux_arm`。
+
+**方案 B —— 从源码构建**（需要 Go 1.25+ 以及用于 CGO/SQLite 的 C 编译器）：
+
+```bash
+go build -o netbird-idp-migrate ./tools/idp-migrate/
+```
+
+如果你在其他机器上构建了二进制文件，请将其复制到管理服务主机。
+
+---
+
+## 步骤 3：准备你的提供者
+
+新的内置 IdP 简化了 OIDC 连接器配置的生成，因此我们建议为你的提供者新建一个应用。
+
+按照指南创建应用时，请务必将客户端 ID 和客户端密钥存放在安全的地方。稍后你会用到它们。
+
+为避免本指南内容过于冗长，你可以使用以下指南为你的提供者创建 OIDC 连接器配置：
+- <a href="/selfhosted/identity-providers/managed/auth0" target="_blank">Auth0</a>
+- <a href="/selfhosted/identity-providers/managed/microsoft-entra-id" target="_blank">Azure AD</a>
+- <a href="/selfhosted/identity-providers/keycloak" target="_blank">Keycloak</a>
+- <a href="/selfhosted/identity-providers/managed/okta" target="_blank">Okta</a>
+- <a href="/selfhosted/identity-providers/authentik" target="_blank">Authentik</a>
+- <a href="/selfhosted/identity-providers/pocketid" target="_blank">PocketID</a>
+- <a href="/selfhosted/identity-providers/managed/google-workspace" target="_blank">Google Workspace</a>
+- <a href="/selfhosted/identity-providers/managed/jumpcloud" target="_blank">JumpCloud</a>
+- <a href="/selfhosted/identity-providers/zitadel" target="_blank">Zitadel</a>
+
+
+### 创建 IdP 种子信息
+
+使用上一步获得的客户端 ID 和客户端密钥，你可以为该工具创建 `idp-seed-info`，它将用于生成 OIDC 连接器配置。
+
+1. 我们将创建一个新文件 "connector.json"，内容如下，请务必记住它的保存位置：
+```json
+{
+  "type": "oidc",
+  "name": "My Provider",
+  "id": "my-provider",
+  "config": {
+    "issuer": "https://idp.example.com",
+    "clientID": "my-client-id",
+    "clientSecret": "my-client-secret"
+  }
+}
+```
+
+<Note>
+以 Zitadel 为例，JSON 应包含以下值：
+- "issuer" 是你的 zitadel 实例的根域名，请确保没有尾随斜杠（例如 https://zitadel.example.com）
+- "clientID" 和 "clientSecret" 是你在创建 OAuth 应用时复制的值
+</Note>
+
+<Note>
+对于 Google，请使用 `google` 连接器类型，它不需要 issuer。它使用与独立 Google 设置相同的 Google 账户 ID，因此现有用户会保留其 NetBird 账户：
+```json
+{
+  "type": "google",
+  "name": "Google",
+  "id": "google",
+  "config": {
+    "clientID": "my-client-id",
+    "clientSecret": "my-client-secret"
+  }
+}
+```
+在 Google Cloud Console 中，将 `https://<your-domain>/oauth2/callback` 添加到 OAuth 客户端的**已授权重定向 URI**中。
+</Note>
+
+
+2. 对其进行编码并存入 `NETBIRD_IDP_SEED_INFO` 环境变量：
+
+```bash
+export NETBIRD_IDP_SEED_INFO=$(base64 < connector.json | tr -d '\n') 
+```
+
+---
+
+## 步骤 4：停止管理服务
+
+```bash
+docker compose stop management
+```
+
+---
+
+## 步骤 5：备份你的数据
+
+该工具会自动创建 `management.json.bak`，但你仍应始终自行备份。
+
+<Warning>
+请勿跳过此步骤。迁移会修改数据库中的用户 ID。如果出现问题，手动备份是你唯一的恢复途径。
+</Warning>
+
+**Docker Compose（SQLite 位于命名卷中）：**
+
+```bash
+# Identify the volume name
+VOLUME_NAME=$(docker volume ls --format '{{ .Name }}' | grep -Ei 'management|mgmt')
+echo "Volume: $VOLUME_NAME"
+
+# Get the host path
+export NETBIRD_DATA_DIR=$(docker volume inspect "$VOLUME_NAME" --format '{{ .Mountpoint }}')
+echo "Path: $NETBIRD_DATA_DIR"
+
+# (SQLite only) Verify store.db exists, then back up
+sudo ls "$NETBIRD_DATA_DIR/store.db"
+sudo cp "$NETBIRD_DATA_DIR/store.db" "$NETBIRD_DATA_DIR/store.db.bak"
+
+# Verify management.json exists, the path will vary based on your setup, then back up
+export NETBIRD_CONFIG_PATH="<path-to-config>/management.json"
+cat "$NETBIRD_CONFIG_PATH"
+
+cp "$NETBIRD_CONFIG_PATH" "$NETBIRD_CONFIG_PATH.bak"
+```
+---
+
+## 步骤 6：运行迁移
+
+### 验证必需的环境变量 / 标志
+
+```bash
+echo $NETBIRD_CONFIG_PATH
+echo $NETBIRD_DATA_DIR
+echo $NETBIRD_IDP_SEED_INFO | base64 -d
+```
+
+你应该会看到类似如下的输出：
+```
+/etc/netbird/management.json
+/var/lib/docker/volumes/management_data/_data
+{
+  "type": "oidc",
+  "name": "my-provider",
+  "id": "my-provider",
+  "config": {
+    "issuer": "https://idp.example.com",
+    "clientID": "my-client-id",
+    "clientSecret": "my-client-secret",
+  }
+}
+```
+
+### （仅 PostgreSQL）验证数据库环境变量已设置
+
+PostgreSQL 存储引擎要求 postgres 容器向主机暴露端口，以便迁移工具能够连接。你可以在 shell 中设置该环境变量：
+
+```bash
+# This should match the same env var content that is passed to the management server
+export NB_STORE_ENGINE_POSTGRES_DSN="host=localhost port=5432 user=postgres password=postgres dbname=netbird sslmode=disable"
+```
+
+
+
+如果没有看到预期的输出，请确保你已按照本指南的步骤操作，或者运行工具时使用了正确的标志。
+
+### 试运行（务必先执行此操作）
+
+假设你已按照本指南的步骤操作，应该可以使用以下命令运行该工具：
+
+```bash
+./netbird-idp-migrate --domain mgmt.example.com --dry-run
+```
+
+<Note>
+如果未设置环境变量，你可以使用[标志与环境变量](#flags-and-environment-variables)部分列出的标志。
+</Note>
+
+
+运行试运行命令后，你应该会看到类似如下的输出：
+
+```
+INFO resolved connector: type=oidc, id=auth0, name=auth0
+INFO found 12 total users: 12 pending migration, 0 already migrated
+INFO [DRY RUN] would migrate user abc123 -> CgZhYmMxMjMSB3ppdGFkZWw (account: acct-1)
+...
+INFO [DRY RUN] migration summary: 12 users would be migrated, 0 already migrated
+INFO derived domain for embedded IdP: mgmt.example.com
+INFO [DRY RUN] new management.json would be:
+{ ... }
+```
+
+继续之前请确认：
+
+- 连接器类型和 ID 与你的提供者匹配。
+- 用户数量与你的预期一致。
+- 生成的配置包含正确的域名和端点。
+
+### 执行迁移
+
+运行相同的命令但去掉 `--dry-run`：
+
+```bash
+./netbird-idp-migrate --domain mgmt.example.com
+```
+
+该工具会显示摘要并提示确认：
+
+```
+About to migrate 12 users. This cannot be easily undone. Continue? [y/N]
+```
+
+输入 `y` 并按回车键。
+
+### 检查新配置
+
+你的 `management.json` 现在应该明显变小，OIDC 连接器配置应出现在 `StaticConnectors` 中。请确保检查以下内容：
+- `IdpManagerConfig` 已被**移除**。
+- `EmbeddedIdP` 存在且 `"Enabled": true`，你的连接器位于 `StaticConnectors` 中。
+
+---
+
+## 步骤 7：迁移后配置
+
+### 更新反向代理
+
+内置 Dex IdP 在 `/oauth2/` 路径下提供服务。你的反向代理必须将此路径路由到管理服务。
+
+**Caddy** —— 在你的 `Caddyfile` 中，针对管理域名的站点块内添加：
+
+```
+reverse_proxy /oauth2/* management:80
+```
+
+将其与现有的 `/api/*` 和 `/management.ManagementService/*` 路由放在一起，然后重新加载：
+
+```bash
+docker compose restart caddy
+```
+
+**Nginx：**
+
+```nginx
+location /oauth2/ {
+    proxy_pass http://management:80;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+添加路由后重新加载 nginx。
+
+**Traefik：** 添加一条匹配 `/oauth2/` 路径前缀的路由，转发到管理服务。
+
+**验证路由是否生效：**
+
+```bash
+curl -s https://<your-domain>/oauth2/.well-known/openid-configuration | head -5
+```
+
+预期结果：返回包含 `"issuer": "https://<your-domain>/oauth2"` 的 JSON 响应。
+
+### 更新控制面板环境变量
+
+你的控制面板也需要更新为使用内置 IdP 配置，为此请确保更新 `dashboard.env` 或环境变量（可参考 docker compose 文件）。
+
+你的环境变量应具有以下值：
+```bash
+AUTH_AUDIENCE=netbird-dashboard
+AUTH_CLIENT_ID=netbird-dashboard
+AUTH_AUTHORITY=https://<your-domain>/oauth2
+AUTH_SUPPORTED_SCOPES=openid profile email groups
+AUTH_REDIRECT_URI=/nb-auth
+AUTH_SILENT_REDIRECT_URI=/nb-silent-auth
+```
+
+如果你使用 Docker，请务必使用 `docker compose up -d dashboard` 重新创建控制面板容器，以应用新的环境变量。
+
+---
+
+## 步骤 8：启动并验证
+
+### 启动管理服务
+
+```bash
+docker compose up -d management
+```
+
+### 验证一切正常
+
+1. **OIDC 发现：** 打开 `https://<your-domain>/oauth2/.well-known/openid-configuration` —— 它应返回有效的 JSON。
+2. **控制面板登录：** 登录控制面板 —— 你应该会像以前一样被重定向到外部 IdP。
+3. **数据完整性：** 检查对等节点是否可见、策略是否完整。
+
+<Note>
+首次登录时请使用无痕/隐私浏览器窗口或清除 cookie。来自旧 IdP 的过期令牌将无法通过验证。
+</Note>
+
+---
+
+## 故障排查
+
+### "store does not support migration operations"
+
+存储实现缺少所需的 `ListUsers`/`UpdateUserID` 方法。请升级到 v0.67.2 或更高版本的二进制文件。
+
+### "could not open activity store"
+
+这是**警告**，不是错误。如果 `events.db` 不存在（例如全新安装），则会跳过活动事件迁移。主数据库中的用户 ID 迁移仍会正常进行。
+
+### "no connector configuration found"
+
+未检测到 IdP 配置。请使用 `--idp-seed-info` 显式提供，或设置 `IDP_SEED_INFO` 环境变量。
+
+### 迁移后 Zitadel 返回 "Errors.App.NotFound"
+
+控制面板仍在重定向到 Zitadel 的 `/oauth/v2/` 端点，而不是管理服务的 `/oauth2` 端点。请在控制面板环境中设置 `AUTH_AUTHORITY=https://<your-domain>/oauth2` —— 请参阅[更新控制面板环境变量](#update-dashboard-environment)。
+
+### OIDC 发现返回 404
+
+`/oauth2/` 路径未被路由到管理服务。请添加反向代理路由 —— 请参阅[更新反向代理](#update-your-reverse-proxy)。
+
+### "jumpcloud does not have a supported Dex connector type"
+
+JumpCloud 没有原生 Dex 连接器。请使用 `--idp-seed-info` 手动配置通用 OIDC 连接器 —— 请参阅步骤 3 中的[其他提供者](#other-providers-auth0-azure-ad-keycloak-okta-authentik-pocketid-google-jumpcloud-etc)。
+
+### "failed to create embedded IDP service: cannot disable local authentication..."
+
+在此配置版本中，内置 IdP 不支持 `StaticConnectors`。请升级到包含此修复的 v0.67.2 或更高版本。
+
+### 部分失败 / 重新运行
+
+迁移是**幂等的**。已迁移的用户会被检测并跳过。如果工具运行中途失败，请修复根本问题后重新运行 —— 它会从中断处继续。
+
+---
+
+## 回滚
+
+如果迁移后出现问题：
+
+1. **停止**管理服务：`docker compose stop management`
+2. **恢复数据库：**
+   - SQLite（Docker 卷）：`sudo cp $NETBIRD_DATA_DIR/store.db.bak $NETBIRD_DATA_DIR/store.db`
+   - PostgreSQL：从你的 `pg_dump` 备份中恢复
+3. **恢复配置：** `cp $NETBIRD_CONFIG_PATH.bak $NETBIRD_CONFIG_PATH`
+4. **还原**对反向代理或控制面板环境变量所做的任何更改。
+5. **启动**管理服务：`docker compose up -d management`

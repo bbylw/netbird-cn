@@ -1,0 +1,168 @@
+---
+title: "从 Okta 配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 从 Okta 配置用户和组
+
+Okta 是一个基于云的 identity 和访问管理 (IAM) 平台，集中管理用户和客户资料以增强
+安全性并简化访问。它提供多因素身份验证、单点登录和生命周期
+管理等功能，帮助组织有效管理用户身份。
+
+NetBird 的 Okta 集成通过允许你将 Okta 用作身份提供者来增强用户管理。
+此集成可自动执行网络中用户身份验证，增加 SSO 和 MFA 支持，并简化
+对应用程序和资源的网络访问管理。
+
+集成过程包括两个阶段：首先，你将设置 OpenID Connect (OIDC)，以使用 Okta 凭据从 NetBird 的登录页面启用单点登录 (SSO)。
+接下来，你将配置 SCIM（跨域身份管理系统，System for Cross-domain Identity Management）以顺畅地同步用户和组。
+
+## 开始使用 NetBird-Okta 集成
+
+要设置 SSO，请在 NetBird 管理控制台中打开 **Integrations**（集成）并选择 `Single Sign-On` 选项卡。在 Okta 卡片上，点击 `Connect Okta`。这将打开 `Connect NetBird with Okta SSO` 向导，引导你完成其余的 SSO 设置。其第一个屏幕列出了你需要的 Okta 权限，详见下面的先决条件。SCIM 稍后从 `Identity Provider Sync` 选项卡设置。
+
+## 先决条件
+
+在开始集成过程之前，请确保你具备 [Okta 中的必要权限](https://help.okta.com/en-us/content/topics/security/administrators-admin-comparison.htm)。你需要一个具有以下角色之一的 Okta 用户账户：
+
+* Super Admin（超级管理员）
+* Org Admin（组织管理员）
+* Group Admin（组管理员）
+
+要在 Okta 中检查你的用户权限：
+
+* 登录你的 Okta **admin** 控制台。
+* 展开左侧菜单中的 `People`。
+* 选择你的用户。
+* 导航到 `Admin roles` 选项卡。
+
+在继续集成之前，请确认你拥有其中一个必需的角色。
+
+## 安装 NetBird 集成
+
+获得必要权限后，你可以设置 NetBird 应用程序。在 NetBird 向导中，点击 `Get Started →`。向导会显示 `Install NetBird application for Okta` 步骤。
+
+让我们逐一查看：
+
+* 在 Okta 的管理控制台中，点击左侧菜单中的 `Applications`。
+* 从子菜单中选择 `Applications`。
+* 点击 `Browse App Catalog` 按钮。
+
+在应用目录中，在搜索栏输入 "NetBird"。然后，点击 `Add Integration` 按钮。
+
+接受默认应用程序名称并点击 `Done` 按钮。在下一个屏幕上，点击 `Assign` 下拉菜单并选择 `Assign to People`。
+
+你会看到一个用户列表。找到你的用户账户，点击 `Assign`，并保存更改。验证你的用户已分配给 NetBird 应用并点击 `Done`。你的用户现在会出现在 NetBird 应用程序的 `Assignments` 选项卡上。
+
+## 在 Okta 中配置 SSO
+
+下一步是收集 Okta 的 OpenID Connect 详细信息并将其输入 NetBird。SSO 设置是自助式的：你无需将这些详细信息发送给 NetBird 团队。
+
+在 NetBird 中，点击 `Continue →` 按钮。向导会显示 `Enter your Okta details` 表单。保持该表单打开，切换到 Okta 收集这些值。
+
+* 点击 Okta 上的 `Sign On` 选项卡。在 `Settings` 部分的 `Sign on methods` 下查找 `OpenID Connect`。
+* 复制 `Client ID` 值。
+* 复制 `Client Secret` 值。
+
+请将 `Client Secret` 当作密码对待。直接将其粘贴到 NetBird 向导中，不要通过电子邮件或聊天分享。
+
+![Okta 中 NetBird 应用的 Sign On 选项卡，显示 OpenID Connect 客户端 ID 和客户端密钥](/docs-static/img/manage/team/idp-sync/okta-sync/rl5Gelc.png)
+
+* 点击 `Settings` 部分中的 `Edit`。
+* 在 `Credential Details` 中，将 `Application username format` 从 `Okta username` 更改为 `Email`。
+* 点击 `Save` 按钮
+
+![Credential Details 部分，应用程序用户名格式设置为 Email](/docs-static/img/manage/team/idp-sync/okta-sync/FWPf0Cu.png)
+
+* 在右上角，点击你的用户名
+* 复制你的 [Okta 账户域名](https://developer.okta.com/docs/guides/find-your-domain/main/)，该域名在该菜单中你的电子邮件地址下方显示，例如 `trial-1234567.okta.com`。
+
+回到 NetBird 向导，用你收集到的值填写表单：
+
+* `Client ID` 和 `Client Secret`：来自 Okta `Sign On` 选项卡的值。
+* `Okta account domain`：例如 `trial-1234567.okta.com`。
+* `Primary E-Mail Domain`：你的用户用于登录的电子邮件地址的域名，例如 `mycompany.com`。
+
+<img src="/docs-static/img/manage/team/idp-sync/okta-sync/okta-sso-enter-details.png" alt="连接 NetBird 与 Okta SSO 向导的输入 Okta 详细信息步骤，包含客户端 ID、客户端密钥、Okta 账户域名和主电子邮件域名字段及连接按钮" className="imagewrapper-medium"/>
+
+点击 `Connect`。如果你的主电子邮件域名尚未验证，NetBird 会要求你证明拥有它。`Verify Domain Ownership`（验证域名所有权）对话框显示一条需要添加到 DNS 的 TXT 记录：
+
+* `Host`：你的主电子邮件域名，例如 `mycompany.com`。
+* `Value`：`nb-verification=` 后跟一个你的账户独有的令牌。从对话框中复制它。
+
+登录你的 DNS 提供商，添加 TXT 记录，然后点击 `Start Verification`（开始验证）。
+
+DNS 变更可能需要一段时间才能生效。如果 NetBird 没有立即找到记录，请点击 `Verify Later`（稍后验证），并在记录传播后重试：在 `Single Sign-On` 选项卡上，点击 Okta 卡片上的 `Settings`，打开 `Domains` 选项卡，然后点击域名旁边的 `Verify`。如果你无法编辑该域名的 DNS，可以改用该域名下的地址发送电子邮件至 [support@netbird.io](mailto:support@netbird.io) 来验证。
+
+当域名显示 `Ownership Verified`（所有权已验证）时，`Single Sign-On` 选项卡上的 Okta 卡片会显示 `Active`（活动）。
+
+这完成了第一阶段，即使用 Okta 凭据从 NetBird 登录页面启用单点登录 (SSO)。现在，你可以导航到 [app.netbird.io](https://app.netbird.io) 并使用你的 Okta 账户登录。
+
+## 在 NetBird 中启用 Okta SCIM
+
+在 NetBird 中，前往 `Integrations > Identity Provider Sync` 并再次点击 `Connect Okta` 按钮。第一个屏幕会提醒你的用户在 Okta 中需要的权限。点击 `Get Started →`。下一个屏幕涵盖上一节的 SSO 设置，因此点击 `Continue →` 跳过它。
+
+下一个屏幕将向你展示如何在 Okta 中启用 NetBird API 凭据。复制 `Authorization (Bearer)` 令牌的值。
+
+![NetBird 向导步骤，显示要复制到 Okta 的 Authorization (Bearer) 令牌](/docs-static/img/manage/team/idp-sync/okta-sync/aoPqKJR.png)
+
+在你的 Okta 管理控制台中导航到 NetBird 应用。点击 `Provisioning` 选项卡，然后选择 `Configure API Integration`。
+
+请按照以下步骤操作：
+
+* 勾选复选框以启用 API 集成。
+* 输入你的 NetBird API 令牌。
+* 点击 `Test API Credentials` 验证 SCIM 连接。
+
+![Okta API 集成表单，已勾选启用 API 集成并输入令牌](/docs-static/img/manage/team/idp-sync/okta-sync/Wn6f9Pj.png)
+
+如果一切正常，Okta 会显示消息 "NetBird was verified successfully!"（NetBird 验证成功！）。点击 `Save` 继续。
+
+## 配置到 NetBird 的 SCIM 配置
+
+在 NetBird 上，点击 `Continue →`。你会看到配置到 NetBird 的 SCIM 配置的说明。
+
+回到 Okta，保持在 `Provisioning` 选项卡上，在左侧 `Settings` 列表中选择 `To App`，然后点击 `Provisioning to App` 旁边的 `Edit`。
+
+通过勾选相应的复选框，启用 Okta 创建、更新和停用 NetBird 用户：
+
+* Create Users（创建用户）
+* Update User Attributes（更新用户属性）
+* Deactivate Users（停用用户）
+
+完成后，点击 `Save`。
+
+![配置到应用设置，已启用创建用户、更新用户属性和停用用户](/docs-static/img/manage/team/idp-sync/okta-sync/JD0EHVI.png)
+
+## 将 NetBird 应用程序分配给 Okta 组
+
+在 NetBird 中，点击 `Continue →`，你会看到将 NetBird 集成分配给 Okta 组的步骤。
+
+* 导航到 `Assignments` 选项卡。
+* 与之前将用户分配到 NetBird 应用类似，点击 `Assign` 按钮
+* 这次，选择 `Assign to Groups`。
+* 选择你希望分配给 NetBird 应用的 Okta 组。
+
+分配好所需的组后，点击 `Done`。所选组会出现在 `Assignments` 选项卡上。
+
+## 将 Okta 组推送到 NetBird
+
+再次前往 NetBird 并点击 `Continue →`。你会看到将 Okta 组推送到 NetBird 的最终说明。
+
+* 在 Okta 中，导航到 `Push Groups` 选项卡
+* 点击 `Push Groups` 按钮
+* 选择 `Find groups by name`
+* 搜索要推送到 NetBird 的特定组。
+
+![推送组选项卡，推送组下拉菜单在按名称查找组上展开](/docs-static/img/manage/team/idp-sync/okta-sync/uqUiTtg.png)
+
+完成后，返回 NetBird 并点击 `Finish Setup`（完成设置）。你可以通过导航到 `Users` 来验证同步。NetBird 中列出的用户应与 Okta 中分配给应用的用户一致。
+
+![NetBird 用户表格，列出从 Okta 推送的用户](/docs-static/img/manage/team/idp-sync/okta-sync/GPTzvut.png)
+
+<Note>
+    SCIM 配置仅管理通过 Okta 创建的资源。任何直接在 NetBird 中创建的资源都不会由 SCIM 管理。
+</Note>
+
+<Note>
+    同步的组仅可用于成员关系，不会更改 NetBird 中用户的角色。
+</Note>

@@ -1,0 +1,180 @@
+---
+title: "将活动事件流式传输到 Wazuh"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将活动事件流式传输到 Wazuh
+
+将 NetBird 的[事件流 → 通用 HTTP](/manage/activity/event-streaming/generic-http)集成连接到 Wazuh 管理器，使每条[审计事件](/manage/activity)和[流量事件](/manage/activity/traffic-events-logging)都以可搜索告警的形式进入 Wazuh。
+
+## 前置条件
+
+- 一个正在运行的 Wazuh 技术栈（4.14 或更高版本）：管理器、索引器和仪表板。
+- 一个 webhook 接收端：你在 NetBird 和 Wazuh 管理器之间运行的一个小服务。它需要：
+  - 提供一个 NetBird 云版可访问的公共 HTTPS 端点；
+  - 拒绝所有 `X-API-Key` 标头未携带你共享密钥的请求（生成一个长随机值，例如使用 `openssl rand -hex 32`）；
+  - 将每个事件写成一行 JSON，包裹在[模式参考](#schema-reference)中描述的信封内，写入一个由 Wazuh 管理器通过带有 `<log_format>json</log_format>` 的 `<localfile>` 块跟踪的文件。
+- 匹配这些事件的自定义 Wazuh 规则。下面的验证步骤使用规则组 `netbird`（审计事件）和 `traffic`（流量事件），显示的规则 ID 是入门规则集中的示例（审计为 `100100`–`100106`，流量为 `100200`–`100202`）。请根据你自己的规则集进行调整。
+- 账户上未启用其他事件流集成。NetBird 一次只允许启用一个集成。
+
+## 步骤 1：配置 NetBird 的通用 HTTP 集成
+
+在 **https://app.netbird.io** 中：
+
+1. 进入 **集成 → 事件流**，找到 **通用 HTTP**并点击 **连接**。
+2. 填写 **常规**选项卡：
+   - **端点 URL**：`https://YOUR-HOSTNAME/events`
+   - **身份验证**：**自定义身份验证**
+   - **HTTP 标头名称和值**：名称字段填 `X-API-Key`，值字段填前置条件中的共享密钥
+3. 点击 **继续**穿过 **标头**和 **请求体模板**，两者都保持默认。
+4. 点击 **连接**。
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/wazuh/netbird-generic-http-config.png" alt="NetBird 通用 HTTP 集成配置" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    不要使用自定义请求体模板。测试中，NetBird 的模板引擎会对字符串值进行 HTML 转义（因此 `+` 会变成 `&#43;`，破坏 ISO-8601 时间戳和带特殊字符的 URL），并且没有针对 `meta` 的 JSON 编码辅助函数。默认请求体是 Wazuh 的正确选择。
+</Note>
+
+当你点击 **连接**（或现有集成上的 **保存更改**）时，NetBird 会向端点 POST 一个合成测试事件，如果接收端未返回 `2xx`，则会以 `412` 拒绝更改。成功保存还会生成一条"集成已创建"审计事件，通过该集成*回传*；这是 NetBird 记录其自身的配置更改。后续编辑会以同样方式产生"集成已更新"。
+
+## 步骤 2：在 Wazuh 仪表板中验证
+
+打开 Wazuh 仪表板，登录后，点击 ☰ → **Explore → Discover**。
+
+### 审计事件
+
+将索引模式设为 `wazuh-alerts-*` 并运行以下 KQL：
+
+```text
+rule.groups : "netbird" and not data.nb.Message : TYPE_*
+```
+
+将时间选择器设为 **Last 15 minutes**（最近 15 分钟），并从字段选择器添加以下列：`rule.id`、`rule.level`、`rule.description`、`data.nb.InitiatorID`、`data.nb.target_id`。
+
+你应该会看到每条审计事件一行（对等节点添加/删除、策略更改、组创建等），其中 `rule.description` 显示为类似 `NetBird group event: group created` 的内容。
+
+如果 `data.nb.*` 没有出现在字段选择器中，说明索引模式的字段缓存已过时。前往 ☰ → **Stack Management → Index Patterns** → `wazuh-alerts-*` 并点击右上角的 **↻ Refresh fields** 图标，然后返回 Discover；所有 `data.nb.*` 字段都会出现。
+
+### 流量事件
+
+如果你还为一个或多个组启用了[流量事件日志](/manage/activity/traffic-events-logging)，请将 KQL 切换为：
+
+```text
+rule.groups : "traffic"
+```
+
+有用的列：`rule.id`、`rule.level`、`rule.description`、`data.nb.meta.source_name`、`data.nb.meta.destination_addr`、`data.nb.meta.num_of_drops`、`data.nb.meta.tx_bytes`。
+
+流式传输的流量事件是聚合的流记录：`Message` 始终为 `TYPE_UNKNOWN`，报告窗口内发生的情况体现在计数器 `num_of_starts`、`num_of_ends` 和 `num_of_drops` 中（参见[流式事件字段](/manage/activity/traffic-events-logging#streamed-event-fields)）。请针对这些计数器编写流量规则，而不是针对 `Message`。入门规则集会将任何带有丢弃尝试的记录提升到级别 7，使被拒绝的流量从正常流遥测中凸显出来：
+
+```xml
+<rule id="100202" level="7">
+  <if_sid>100200</if_sid>
+  <field name="nb.meta.num_of_drops" type="pcre2">^[1-9][0-9]*$</field>
+  <description>NetBird traffic dropped: $(nb.meta.num_of_drops) attempts from $(nb.meta.source_addr) to $(nb.meta.destination_addr)</description>
+  <group>traffic,</group>
+</rule>
+```
+
+保持 `type="pcre2"`：使用 Wazuh 默认的规则正则表达式时，`^[1-9]` 不会匹配，因此丢弃尝试会落到父规则上。
+
+## 模式参考
+
+NetBird 通过同一集成发出**两种不同的事件形态**。两者都包裹在一个小信封中到达，以免与 Wazuh 的索引模板冲突：
+
+```json
+{
+    "_stream":     "netbird-events",
+    "received_at": "<receiver-side ISO 8601 timestamp>",
+    "nb":          { "the NetBird payload": "..." }
+}
+```
+
+`received_at` 是接收端在 POST 被接受时的本地时间戳。将其与 `nb.Timestamp`（由 NetBird 云版设置）比较，可以发现流式传输路径中的时钟偏差或缓冲延迟。
+
+### 审计事件
+
+```json
+{
+    "ID":          22456950,
+    "Timestamp":   "2026-05-08T12:57:57.00483949Z",
+    "Message":     "integration created",
+    "InitiatorID": "oauth2|azure-oauth2|<user-uuid>",
+    "target_id":   "event_streaming:1172",
+    "meta":        { "platform": "generic_http" },
+    "reference":   "https://app.netbird.io/activity?id=22456950"
+}
+```
+
+- **线上大小写混合**：`ID`、`Timestamp`、`Message`、`InitiatorID` 为 PascalCase；`target_id`、`meta`、`reference` 为 snake_case。针对索引器的 KQL 查询区分大小写，因此要完全匹配线上形式：`data.nb.Message`、`data.nb.target_id` 等。
+- **`ID` 可能是数字或字符串**（测试事件使用字符串标识符；真实审计事件使用数字 ID）。Wazuh 在索引化的 `data.nb.ID` 中将两者都规范化为字符串，因此 KQL 查询无需处理混合类型。
+- **`Message`** 是最可靠的规则枢轴字段；它是一个稳定的英文短语，如 "peer added" 或 "policy created"。
+- **`reference`** 是指向 NetBird 活动日志的规范 URL；可用作从 Wazuh 告警回连到源事件的点击式枢轴。
+- **`meta` 因事件类型而异。** 对等节点事件携带 `meta.fqdn` 和 `meta.ip`，安装密钥事件携带 `meta.type`，集成事件携带 `meta.platform`。任何 `name` 或 `email` 键都会在流式传输前被移除。将未知键视为不透明内容。
+
+### 流量事件
+
+从对等节点 `client` 到对等节点 `server` 的一次 ping，由 `client` 报告：
+
+```json
+{
+    "ID":          "<event uuid>",
+    "Timestamp":   "2026-11-06T11:03:49.647637725Z",
+    "Message":     "TYPE_UNKNOWN",
+    "InitiatorID": "",
+    "target_id":   "",
+    "reference":   "",
+    "meta": {
+        "flow_id":                   "<uuid>",
+        "reporter_id":               "<peer-id-of-client>",
+        "direction":                 "EGRESS",
+        "protocol":                  1,
+        "icmp_type":                 8,
+        "icmp_code":                 0,
+        "source_id":                 "<peer-id-of-client>",
+        "source_name":               "client",
+        "source_dns_label":          "client",
+        "source_addr":               "100.85.134.48:0",
+        "source_connection_ip":      "203.0.113.10",
+        "source_geo_city":           "Stockholm",
+        "source_geo_country":        "SE",
+        "source_type":               "UNKNOWN",
+        "destination_id":            "<peer-id-of-server>",
+        "destination_name":          "server",
+        "destination_dns_label":     "server",
+        "destination_addr":          "100.85.232.180:0",
+        "destination_connection_ip": "203.0.113.20",
+        "destination_geo_city":      "Stockholm",
+        "destination_geo_country":   "SE",
+        "destination_type":          "UNKNOWN",
+        "num_of_starts":             0,
+        "num_of_ends":               2,
+        "num_of_drops":              0,
+        "tx_bytes":                  1008,
+        "tx_packets":                12,
+        "rx_bytes":                  0,
+        "rx_packets":                0,
+        "policy_id":                 "",
+        "policy_name":               "",
+        "user_id":                   "",
+        "received_timestamp":        "2026-11-06T11:04:40.54122069Z"
+    }
+}
+```
+
+流量事件与审计事件保持相同的信封：`ID` 和 `Timestamp` 有值；`InitiatorID`、`target_id` 和 `reference` 为空（参与者位于 `meta.user_id`，源和目的身份位于 `meta.source_*` 和 `meta.destination_*`）。
+
+- 每个事件都是来自一个报告对等节点（`reporter_id`）的一条聚合记录。连接的两个对等节点都可以报告它，因此一次连接可能以来自源的 `EGRESS` 记录和来自目的的 `INGRESS` 记录的形式到达。
+- `source_type` 和 `destination_type` 目前对聚合记录以 `UNKNOWN` 流式传输。需要终端类型时，请使用[流量事件 API 或控制台](/manage/activity/traffic-events-logging)。
+- `protocol` 是 IANA 编号（`1`=ICMP、`6`=TCP、`17`=UDP、`58`=ICMPv6）。
+- 在繁忙的网状网络中，流量比审计事件高一个数量级；请相应地调整保留和速率限制。
+
+<Note>
+    Wazuh 的 JSON 解码器在将事件提取到 `data.nb.*` 时会去掉空字符串和空对象字段。上面模式示例中显示为 `""` 或 `{}` 的字段（例如 `policy_name`、`user_id`，某些审计事件上的空 `meta`）不会出现在索引告警中，因此像 `data.nb.meta.policy_name : *` 这样的 KQL 查询会返回零结果。原始线上负载保留在 `full_log` 中，以备你需要原始形式；对于可查询字段，请改为对有值的字段进行筛选。
+</Note>
+
+## 后续步骤
+
+- 通过将外部正常运行时间监控器（UptimeRobot、Prometheus blackbox-exporter 等）指向接收端上的健康检查端点，监控接收端的可用性。通用 HTTP 在放弃事件之前只对失败的投递重试两次，间隔几秒（参见[投递](/manage/activity/event-streaming#delivery)），因此接收端停机较久会丢失这些进入 Wazuh 的事件，而外部监控是发现这一问题的最快方式。可用性检查只能显示接收端已启动：它无法检测到事件停止到达或停止进入 Wazuh 索引器，因此还要对 `rule.groups : "netbird"` 告警中的缺口发出告警。

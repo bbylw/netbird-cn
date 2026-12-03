@@ -1,0 +1,116 @@
+---
+title: "Google Vertex AI"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '使用 Google Cloud 服务账号将 Google Vertex AI 连接到 NetBird 智能体网络，为 Vertex AI 上的 Gemini 和 Claude 模型提供基于身份的无密钥访问。'
+
+# Google Vertex AI
+
+[Vertex AI](https://cloud.google.com/vertex-ai) 在 Google Cloud 上提供 Google 的 **Gemini** 模型和 Anthropic 的 **Claude** 模型。将它连接到 NetBird 之后，你的智能体可以通过隧道实现无密钥访问：NetBird 在服务端持有 Google 凭据，将每个请求与来自你的 IdP 的真实身份关联，并在通往 Vertex 的途中应用你的策略、限制和审计。
+
+与使用 API 密钥的提供者不同，Vertex AI 使用 Google Cloud **服务账号**而非单个密钥字符串进行身份验证。你在项目中创建服务账号，授予其 Vertex AI 角色，下载一个 JSON 密钥，并将该密钥交给 NetBird，NetBird 会在服务端加密存储它。
+
+## 前置条件
+
+- 一个已启用 **Vertex AI API** 的 Google Cloud 项目。
+- 已针对该项目完成身份验证的 [`gcloud` CLI](https://cloud.google.com/sdk/docs/install)。
+- 在项目中创建服务账号和授予 IAM 角色的权限。
+
+## 设置你的 Google Cloud 项目
+
+```bash
+gcloud config set project <your-project>
+```
+
+## 创建服务账号
+
+为 NetBird 创建一个专用服务账号，使其访问范围可控，并能与你自己的凭据分开审计：
+
+```bash
+gcloud iam service-accounts create netbird-vertex \
+  --display-name="NetBird Vertex AI"
+```
+
+## 授予 IAM 角色
+
+该服务账号需要两个角色：一个用于调用 Vertex AI 模型，另一个用于使用项目已启用的服务：
+
+```bash
+gcloud projects add-iam-policy-binding <your-project> \
+  --member="serviceAccount:netbird-vertex@<your-project>.iam.gserviceaccount.com" \
+  --role="roles/aiplatform.user"
+
+gcloud projects add-iam-policy-binding <your-project> \
+  --member="serviceAccount:netbird-vertex@<your-project>.iam.gserviceaccount.com" \
+  --role="roles/serviceusage.serviceUsageConsumer"
+```
+
+## 生成 JSON 密钥
+
+```bash
+gcloud iam service-accounts keys create netbird-vertex-key.json \
+  --iam-account=netbird-vertex@<your-project>.iam.gserviceaccount.com
+```
+
+<Warning>
+  该密钥文件授予对你的项目中 Vertex AI 的访问权限。请将其视为机密：安全存储，切勿提交到源代码控制，并在将其存入 NetBird 后删除本地副本。
+</Warning>
+
+如果你更希望以单行形式粘贴密钥，请先对其进行 base64 编码：
+
+<CodeGroup>
+```bash {{ title: 'macOS' }}
+cat netbird-vertex-key.json | base64 | pbcopy
+```
+
+```bash {{ title: 'Linux' }}
+cat netbird-vertex-key.json | base64 -w 0
+```
+
+```powershell {{ title: 'Windows (PowerShell)' }}
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("netbird-vertex-key.json")) | Set-Clipboard
+```
+</CodeGroup>
+
+## 连接提供者
+
+1. 前往 **智能体网络 → 智能体 → 提供者**，点击 **连接提供者**。
+2. 选择 **Google Vertex AI**。NetBird 会预填上游 URL（`https://aiplatform.googleapis.com`）以及针对 Vertex 的正确身份验证处理。
+3. 提供你生成的**服务账号密钥**（`netbird-vertex-key.json`）。NetBird 会在服务端加密存储它，且从不将其返回给调用者。
+4. _（可选）_ 限制**允许的模型**并设置按模型定价，例如 `gemini-2.5-pro`、`gemini-2.5-flash`、`claude-sonnet-4-6` 或 `claude-opus-4-7`。留空则允许目录中的任何模型。
+5. 保存该提供者。凭据现在保存在服务端，下一步是授权谁可以使用它。
+
+详见[提供者](/agent-network/providers)。
+
+## 创建策略
+
+默认情况下不允许任何请求：必须先由策略将来源组连接到 Vertex AI 提供者，任何人才可以通过它路由。
+
+1. 前往 **智能体网络 → 智能体 → 智能体策略**并添加一条策略。
+2. 将**来源**设置为应当能够访问 Vertex AI 的用户或智能体（例如来自你的 IdP 的 `Engineering` 组）。
+3. 将**提供者**设置为你刚刚连接的 Google Vertex AI 提供者。
+4. （可选）附加按用户或按组的[令牌与预算限制](/agent-network/policies/limits)和[护栏](/agent-network/policies/guardrails)（例如模型允许列表）。
+
+详见[策略](/agent-network/policies)。
+
+## 与 Claude Code 一起使用
+
+若要让 [Claude Code](/agent-network/integrations/claude-code) 通过这个 Vertex AI 提供者而非 Anthropic API 进行路由。请参阅 Claude Code 集成页面上的[在 Vertex AI 上使用 Claude](/agent-network/integrations/claude-code#use-claude-on-vertex-ai)。
+
+## 管理服务账号密钥
+
+列出该服务账号的密钥，并吊销你不再需要的密钥：
+
+```bash
+gcloud iam service-accounts keys list \
+  --iam-account=netbird-vertex@<your-project>.iam.gserviceaccount.com
+
+gcloud iam service-accounts keys delete <key-id> \
+  --iam-account=netbird-vertex@<your-project>.iam.gserviceaccount.com
+```
+
+<Note>
+  轮换密钥在 NetBird 中只需在服务端进行一次更改：生成新的 JSON 密钥，更新提供者的凭据，然后在 Google Cloud 中删除旧密钥。
+</Note>

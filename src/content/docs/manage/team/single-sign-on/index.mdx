@@ -1,0 +1,111 @@
+---
+title: "使用单点登录 SSO 向 NetBird 进行身份验证"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用单点登录 (SSO) 向 NetBird 进行身份验证
+
+NetBird 开箱即用地支持流行的身份提供者 (IdP)，例如 Google Workspace、Microsoft Entra ID 和 Okta，
+为你的用户提供无缝的单点登录 (SSO)。
+
+它还支持社交登录，包括 Google、GitHub 和 Microsoft 账户。
+
+对于其他符合 OIDC (OpenID Connect) 标准的 IdP，例如 Authentik、Keycloak、JumpCloud 等，NetBird 提供完整支持，
+不过完成集成需要一些额外配置。
+
+<Note>
+    本指南涵盖云托管 NetBird 的设置。如果你使用自托管版本，请参阅
+    [自托管文档](/selfhosted/identity-providers)。
+</Note>
+
+## Google、Microsoft 和 GitHub
+
+如果你使用 Google Workspace、Microsoft Entra ID 或受支持的社交登录，你可以直接登录，无需额外
+设置——只需点击[登录页面](https://app.netbird.io/)上的相应按钮：
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/netbird-login.png" alt="NetBird 登录页面，带有 Google、Microsoft 和 GitHub 登录按钮" className="imagewrapper"/>
+</p>
+
+## Okta
+
+[Okta](https://www.okta.com/) 是一种专为企业的基于云的 identity 和访问管理服务。它提供单点登录、多因素身份验证、用户管理和生命周期管理能力。Okta 提供广泛的集成选项，包括数千个预构建连接器、自适应身份验证和全面的 API 访问管理。
+
+<Note>
+    Okta 集成的详细设置步骤（包括 SSO 配置和用户/组配置）请参阅我们的[从 Okta 配置用户和组](/manage/team/idp-sync/okta-sync)文档。
+</Note>
+
+NetBird 的 Okta 集成通过允许你将 Okta 用作身份提供者来增强用户管理。此集成可自动执行网络中用户身份验证，增加 SSO 和 MFA 支持，并简化对应用程序和资源的网络访问管理。
+
+<Button href="/manage/team/idp-sync/okta-sync" variant="outline">设置 Okta</Button>
+
+## 符合 OIDC 标准的 IdP
+
+对于符合 OIDC 标准的身份提供者，例如 **Authentik**、**Keycloak**、**JumpCloud** 和 **Auth0**，你需要配置该 IdP
+以与 NetBird 集成。以下是在 NetBird 中设置不同 OIDC 标准 IdP 的步骤。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。
+    免费套餐支持 Google、Microsoft 和社交登录。
+    自托管部署在开源社区版和[企业商业许可证](/selfhosted/enterprise)中都支持符合 OIDC 标准的 IdP。请参阅[自托管身份提供者](/selfhosted/identity-providers)。
+</Note>
+
+### Authentik
+
+[Authentik](https://goauthentik.io/) 是一个专注于灵活性和安全性的开源身份提供者。它可作为 Okta 和 Auth0 等商业解决方案的自托管替代方案，提供单点登录 (SSO)、多因素身份验证 (MFA)、访问策略、用户管理，并支持 SAML 和 OIDC 协议。Authentik 包含审计日志、密码策略和用于自动化的完整 API 访问。
+
+<Button href="/manage/team/single-sign-on/authentik" variant="outline">设置 Authentik</Button>
+
+### Keycloak
+
+[Keycloak](https://www.keycloak.org/) 是一个面向现代应用和服务的开源身份和访问管理解决方案。它是最流行的自托管 IDP 解决方案之一，拥有丰富的文档和社区支持。Keycloak 提供单点登录、社交登录、用户联合、细粒度授权，并支持 OpenID Connect、OAuth 2.0 和 SAML 2.0 协议。
+
+<Button href="/manage/team/single-sign-on/keycloak" variant="outline">设置 Keycloak</Button>
+
+### JumpCloud
+
+[JumpCloud](https://jumpcloud.com/) 是一个基于云的目录平台，在统一的解决方案中提供身份、访问和设备管理。它提供单点登录、多因素身份验证、目录服务、设备管理和网络访问控制，提供了一种从单一平台管理用户、设备和应用的全面方法。
+
+<Button href="/manage/team/single-sign-on/jumpcloud" variant="outline">设置 JumpCloud</Button>
+
+### Auth0
+
+[Auth0](https://auth0.com/) 是一个灵活的、可直接接入的解决方案，可为你的应用程序添加身份验证和授权服务。它是一项托管服务，提供广泛的自定义选项、开发者友好的 API、通用登录、社交身份提供者，以及异常检测和泄露密码检测等高级安全功能。
+
+<Button href="/manage/team/single-sign-on/auth0" variant="outline">设置 Auth0</Button>
+
+### Duo Security
+
+[Duo Security](https://duo.com/) 是一个基于云的安全平台，通过单点登录 (SSO)、多因素身份验证 (MFA) 和设备信任提供安全访问。Duo 提供全面的身份验证和访问策略来保护应用和数据，专注于零信任安全架构。
+
+<Button href="/manage/team/single-sign-on/duo-security" variant="outline">设置 Duo Security</Button>
+
+### Zitadel
+
+[Zitadel](https://zitadel.com/) 是一个开源的、API 优先的 identity 基础设施平台，以多租户为核心构建。它提供单点登录、无密码身份验证、基于角色的访问控制，并支持 OpenID Connect、OAuth 2.0 和 SAML。
+
+<Button href="/manage/team/single-sign-on/zitadel" variant="outline">设置 Zitadel</Button>
+
+### cidaas
+
+[cidaas](https://www.cidaas.com/) 是一个云原生的身份和访问管理平台，支持 OpenID Connect、OAuth 2.0 和 SAML 2.0。它提供单点登录、多因素身份验证、用户自助服务和细粒度授权。
+
+<Button href="/manage/team/single-sign-on/cidaas" variant="outline">设置 cidaas</Button>
+
+### AWS Cognito
+
+[AWS Cognito](https://aws.amazon.com/cognito/) 是 Amazon Web Services 提供的完全托管的客户身份和访问管理 (CIAM) 服务。它为 Web 和移动应用提供身份验证、授权和用户管理，原生支持 OpenID Connect、OAuth 2.0 和 SAML 2.0。
+
+<Button href="/manage/team/single-sign-on/aws-cognito" variant="outline">设置 AWS Cognito</Button>
+
+### Zoho
+
+[Zoho Directory](https://www.zoho.com/directory/) 是一个基于云的 identity 和访问管理平台，提供单点登录、多因素身份验证和用户生命周期管理。它支持 OpenID Connect、OAuth 2.0 和 SAML，并允许你将 NetBird 注册为自定义 OIDC 应用程序。
+
+<Button href="/manage/team/single-sign-on/zoho" variant="outline">设置 Zoho</Button>
+
+### IIJ ID
+
+[IIJ ID](https://www.iij.ad.jp/biz/iid/) 是 Internet Initiative Japan 提供的基于云的 identity 和访问管理平台 (IDaaS)，提供单点登录、多因素身份验证和用户生命周期管理。它支持 OpenID Connect、SAML 和 SCIM，并允许你将 NetBird 注册为自定义 OIDC 应用程序。
+
+<Button href="/manage/team/single-sign-on/iij-id" variant="outline">设置 IIJ ID</Button>

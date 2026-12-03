@@ -1,0 +1,198 @@
+---
+title: "Okta SSO 与 NetBird 自托管"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Okta SSO 与 NetBird 自托管
+
+[Okta](https://www.okta.com/) 是一款面向企业的基于云的身份和访问管理服务，提供单点登录、多因素身份验证和生命周期管理。
+
+## 管理设置（推荐）
+
+直接在 NetBird 管理控制台中将 Okta 添加为外部身份提供者。这是最简单的方式，推荐用于大多数部署。
+
+### 前提条件
+
+- 已启用嵌入式身份提供者的 NetBird 自托管部署
+- Okta Workforce Identity Cloud 账户
+
+### 第 1 步：开始在 Okta 中创建 OIDC 应用
+
+1. 导航到 Okta 管理控制台
+2. 点击 **Applications** → **Applications**
+3. 点击 **Create App Integration**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/1_create-app-integration-okta.png" alt="创建应用集成" className="imagewrapper-big"/>
+</p>
+
+4. 选择：
+   - **Sign-in method**：`OIDC - OpenID Connect`
+   - **Application type**：`Web Application`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/2_oidc-web-app-okta.png" alt="OIDC Web 应用" className="imagewrapper-big"/>
+</p>
+
+5. 点击 **Next**
+6. 填写：
+   - **App integration name**：`NetBird`
+   - **Grant type**：`Authorization Code`
+   - 暂时将重定向 URI 留空（你将在第 3 步添加）
+7. 在**分配**下，选择一种受控访问方式：
+   - **允许组织内所有人访问**（推荐用于测试）
+   - **限制访问指定组**（用于生产环境）
+   - **暂时跳过组分配**（稍后再分配）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/3_assignments-okta.png" alt="分配" className="imagewrapper-big"/>
+</p>
+
+8. **暂时不要点击 Save**——保持此选项卡打开，继续执行第 2 步
+
+### 第 2 步：从 NetBird 获取重定向 URL
+
+1. 打开新的选项卡或窗口，登录你的 NetBird 控制台
+2. 导航到**设置** → **身份提供者**
+3. 点击 **Add Identity Provider**
+4. 填写以下字段：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | Okta |
+| 名称 | Okta（或你偏好的显示名称） |
+| Client ID | 来自 Okta 应用（第 3 步后填写） |
+| Client Secret | 来自 Okta 应用（第 3 步后填写） |
+| Issuer | 你的 Okta URL（例如 `https://your-org.okta.com`） |
+
+5. **复制 NetBird 显示的重定向 URL**（但先不要点击 **Add Provider**）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/4_redirect-url-okta.png" alt="复制重定向 URL" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：完成 Okta 应用设置
+
+1. 返回 Okta 选项卡
+2. 在**登录重定向 URI** 字段中，粘贴你从 NetBird 复制的重定向 URL
+   - *（可选）* 在**登出重定向 URI** 字段中，添加 `https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird 控制台域名），以便注销后干净地重定向回 NetBird
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/5_sign-in-uri-okta.png" alt="登录重定向 URI" className="imagewrapper-big"/>
+</p>
+
+3. 点击 **Save**
+4. 记下 **Client ID** 和 **Client Secret**——第 4 步会用到
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/6_client-id-okta.png" alt="客户端 ID" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：完成 NetBird 设置
+
+1. 返回 NetBird 选项卡
+2. 填入第 3 步中的 **Client ID** 和 **Client Secret**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/7_complte-config-okta.png" alt="完成配置" className="imagewrapper-big"/>
+</p>
+
+3. 点击 **Add Provider**
+
+### 第 5 步：测试连接
+
+1. 退出 NetBird 控制台登录
+2. 在登录页面上，你应该会看到一个“Okta”按钮
+3. 点击它并使用你的 Okta 凭据进行身份验证
+4. 你应该会被重定向回 NetBird 并登录。除非你更改了用户审批设置，否则你需要重新登录本地管理员账户来批准该用户。
+
+### 配置 JWT 'groups' 声明
+
+要将 Okta 组与 NetBird 同步，你需要将 Okta 配置为在 ID 令牌中包含 `groups` 声明。根据你的 Okta 配置，有两种方法。
+
+#### 方法 1：应用级配置（推荐）
+
+此方法适用于 Okta 的组织授权服务器，是最简单的方案：
+
+1. 在 Okta 管理控制台中，进入 **Applications** → **Applications**
+2. 选择你的 NetBird 应用
+3. 进入 **Sign On** 选项卡
+4. 在 **OpenID Connect ID Token** 部分点击 **Edit**
+5. 在**组声明类型**下，选择 **Filter**
+6. 在**组声明过滤器**中：
+   - **声明名称**：`groups`
+   - **过滤器**：选择 **Matches regex** 并输入 `.*`（包含所有组）
+7. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/8_add-groups-claim.png" alt="组声明配置" className="imagewrapper-big"/>
+</p>
+
+#### 方法 2：自定义授权服务器
+
+如果你使用的是自定义授权服务器（访问令牌声明所必需）：
+
+1. 在 Okta 管理控制台中，进入 **Security** → **API**
+2. 选择你的自定义授权服务器
+3. 进入 **Claims** 选项卡
+4. 点击 **Add Claim**
+5. 配置该声明：
+   - **Name**：`groups`
+   - **Include in token type**：`ID Token`（选择 **Always**）
+   - **Value type**：`Groups`
+   - **Filter**：选择 **Matches regex** 并输入 `.*`
+6. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/9_add-groups-claim-api.png" alt="自定义授权服务器组声明配置" className="imagewrapper-big"/>
+</p>
+
+<Note>
+组声明最多支持 100 个组。如果用户属于超过 100 个匹配过滤器的组，请求将失败。请使用更具体的过滤器（例如 `^NetBird-.*`）来限制所包含的组。
+</Note>
+
+#### 在 NetBird 中启用 JWT 组同步
+
+配置好 Okta 后：
+
+1. 在 NetBird 控制台中，进入**设置** → **组**
+2. 启用 **JWT group sync**
+3. 将 **JWT claim** 设置为 `groups`
+4. 可选：配置 **JWT allow groups** 以限制访问
+
+---
+
+## 独立设置（高级）
+
+使用 Okta 作为你的主要身份提供者，以替代 NetBird 的嵌入式身份提供者。此选项让你完全掌控身份验证和用户管理，推荐给经验丰富的 Okta 管理员，因为它还需要额外的设置和持续维护。
+
+对于大多数部署，[嵌入式身份提供者](/selfhosted/identity-providers/local)是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。如果采用此方案，请返回上方的[管理设置（推荐）](#management-setup-recommended)一节。
+
+有关独立设置的详细说明，请参阅 [Okta SSO 与 NetBird 自托管（旧版）](/selfhosted/identity-providers/managed/advanced/okta)文档。
+
+<Note>
+如果你希望对身份验证拥有完全控制权，可以考虑[PocketID](/selfhosted/identity-providers/pocketid)等自托管替代方案。
+</Note>
+
+---
+
+## 故障排查
+
+### “Invalid redirect URI”错误
+
+- 确保所有重定向 URI 都已在 Okta 中配置
+- 检查是否存在尾部斜杠
+- 确认应用类型与使用场景匹配
+
+### “Invalid issuer”错误
+
+- 确保 issuer 设置为使用 Okta URL（而非动态获取）
+- 验证 OIDC 配置端点返回有效的 JSON
+
+---
+
+## 相关资源
+
+- [Okta 开发者文档](https://developer.okta.com/docs/)
+- [Okta 管理控制台](https://help.okta.com/en/prod/Content/Topics/Apps/Apps_App_Integration_Wizard_OIDC.htm)
+- [嵌入式身份提供者概览](/selfhosted/identity-providers/local)

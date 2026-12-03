@@ -1,0 +1,346 @@
+---
+title: "自托管 NetBird 的 MCP 服务器"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '在自托管部署上启用 NetBird MCP 服务器，为内置或独立身份提供者设置 OAuth 登录，限制工具，并在反向代理之后或多个实例上运行它。'
+
+# 自托管 NetBird 的 MCP 服务器
+
+[NetBird MCP 服务器](/manage/mcp-server)让 AI 代理能够通过管理 API 管理您的 NetBird 账户。在自托管部署中，它默认关闭。启用它只需一个环境变量，并且使用内置身份提供者时，MCP 客户端的 OAuth 登录无需额外设置即可工作。
+
+## 开始之前
+
+- **包含 MCP 服务器的 NetBird 版本。** 请参阅[升级](/selfhosted/maintenance/upgrade)。
+- **您的身份提供者设置。** 下面的 OAuth 设置因两种情况而异：
+  - **内置身份提供者。** 您运行带 `config.yaml` 的组合式 `netbird-server` 容器，或者 `management.json` 中有一个 `EmbeddedIdP` 部分且 `"Enabled": true`。这包括 Google、Microsoft Entra ID、Okta、Keycloak 或通过**设置** → **身份提供者**或[迁移工具](/selfhosted/migration/external-to-embedded-idp)连接的其他提供者。
+  - **独立身份提供者。** `management.json` 中没有启用的 `EmbeddedIdP`，且 `PKCEAuthorizationFlow` → `ProviderConfig` → `AuthorizationEndpoint` 指向您的身份提供者。
+- **您的 NetBird 域名使用 HTTPS。** MCP 客户端连接到 `https://netbird.example.com/api/mcp`，即您的控制台用于 API 的同一主机。
+- **谁必须能访问服务器。** 运行在用户计算机上的客户端（如 Claude Code）从本机访问它。Claude Desktop 和 claude.ai 从 Anthropic 的云访问它，因此只有当服务器可从互联网访问时它们才能工作。
+- **有多个管理服务实例？** 在启用 MCP 之前，请按照[多个管理服务实例](#multiple-management-instances)设置共享 Redis 和密钥。
+
+## 启用 MCP 服务器
+
+在运行管理服务的容器上设置 `NB_MCP_ENABLED=true`。`config.yaml` 或 `management.json` 中没有对应的设置。
+
+<CodeGroup>
+```yaml {{ title: '组合式容器（docker-compose.yml）' }}
+netbird-server:
+  environment:
+    - NB_MCP_ENABLED=true
+```
+
+```yaml {{ title: '多容器（docker-compose.yml）' }}
+management:
+  environment:
+    - NB_MCP_ENABLED=true
+```
+</CodeGroup>
+
+重新创建容器以使更改生效：
+
+```bash
+docker compose up -d netbird-server
+```
+
+在多容器部署中，请改为运行 `docker compose up -d management`。
+`docker compose restart` 会保留旧的环境变量。
+
+该值按布尔值读取，因此 `true`、`1` 和 `TRUE` 都会启用服务器。未设置、`false` 或非布尔值则会保持关闭，而非布尔值会记录一条以 `failed to parse NB_MCP_ENABLED` 开头的警告。
+
+## 验证端点
+
+发送一个不带凭据的请求：
+
+```bash
+curl -i -X POST https://netbird.example.com/api/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+| 响应 | 含义 |
+|---|---|
+| `401` 且带有 `WWW-Authenticate: Bearer resource_metadata="https://netbird.example.com/api/mcp/.well-known/oauth-protected-resource"` | MCP 服务器和 OAuth 登录正在运行。 |
+| `401` 但没有 `WWW-Authenticate` 头 | MCP 服务器在运行，但 OAuth 登录未启动。客户端只能使用个人访问令牌连接。请参阅[故障排查](#troubleshooting)。 |
+| `404` | MCP 服务器已关闭。请检查 `NB_MCP_ENABLED` 并重新创建容器。 |
+
+当 OAuth 登录运行时，元数据文档会指明您的服务器：
+
+```bash
+curl -s https://netbird.example.com/api/mcp/.well-known/oauth-protected-resource
+```
+
+它返回的 JSON 中 `resource` 为 `https://netbird.example.com/api/mcp`，`authorization_servers` 条目为 `https://netbird.example.com/api/mcp/auth`。如果这些 URL 以 `http://` 开头，或指向的主机不是用户连接的主机，请参阅[反向代理](#reverse-proxy)。
+
+每个管理服务实例在启动时决定是否运行 OAuth 登录。在负载均衡器后面，请检查每个实例的启动日志中是否有 `MCP OAuth disabled`。
+
+## 设置登录
+
+MCP 客户端通过运行在管理服务内部的 OAuth 授权服务器让用户登录。管理服务自行处理客户端注册、授权同意和令牌。它只将用户发送到您的身份提供者进行登录，然后像控制台登录一样验证该登录并签发自己的令牌。身份提供者的令牌会被丢弃。
+
+### 内置身份提供者
+
+无需任何配置。管理服务启动时会将其登录回调地址 `https://netbird.example.com/api/mcp/auth/callback` 添加到内置身份提供者中。在**设置** → **身份提供者**中连接的外部提供者通过内置身份提供者登录，因此也无需更改。
+
+需满足两个条件：
+
+- **颁发者（issuer）必须采用 `https://netbird.example.com/oauth2` 的形式**，不带尾部斜杠，与安装脚本写入的一致。颁发者是 `config.yaml` 中的 `server.auth.issuer`，或 `management.json` 中的 `EmbeddedIdP.Issuer`。否则 OAuth 登录不会启动，管理服务会记录 `the MCP base URL "..." must be a scheme and host, such as https://netbird.example.com`。
+- **MCP 客户端必须在颁发者的主机上连接。** 登录绑定到 `https://<issuer host>/api/mcp`，且服务器的元数据指明该主机。在其他主机名或 IP 地址上连接的客户端无法完成登录。
+
+### 独立身份提供者（高级）
+
+如果您的部署使用在 `management.json` 中配置的独立身份提供者，MCP 登录会使用与 `netbird up` SSO 登录相同的应用程序：即 `PKCEAuthorizationFlow` 部分中的那个。请在该应用程序上允许 MCP 回调：
+
+1. 在 `management.json` 中，记下 `PKCEAuthorizationFlow` → `ProviderConfig` 下的 `ClientID`。
+2. 在您的身份提供者中，打开具有该客户端 ID 的应用程序，并在 `http://localhost:53000` 旁边添加以下重定向 URI：
+   ```text
+   https://netbird.example.com/api/mcp/auth/callback
+   ```
+   如果 MCP 客户端通过多个主机名访问管理服务，请为每个主机名添加回调。
+3. 确保您的反向代理在发送到 `/api/` 的请求上设置 `X-Forwarded-Proto` 和 `X-Forwarded-Host`。使用 nginx 时，请采用[反向代理中的 location 片段](#reverse-proxy)。
+4. 如果更改了代理配置，请重新加载代理，然后[验证端点](#verify-the-endpoint)。重定向 URI 和代理的更改无需重启管理服务。
+
+| 提供者 | 如果遵循了 NetBird 指南，需要做的更改 |
+|---|---|
+| [Keycloak](/selfhosted/identity-providers/advanced/keycloak) | 无需更改。`netbird-client` 客户端的 `https://YOUR_DOMAIN/*` 重定向 URI 已经匹配。 |
+| [Authentik](/selfhosted/identity-providers/advanced/authentik) | 无需更改。`https://<domain>/.*` 重定向 URI 模式已经匹配。 |
+| [Zitadel](/selfhosted/identity-providers/advanced/zitadel) | 将该回调添加到应用程序的重定向 URI 中。 |
+| [PocketID](/selfhosted/identity-providers/advanced/pocketid) | 将该回调添加到客户端的回调 URL 中。 |
+| [Okta](/selfhosted/identity-providers/managed/advanced/okta) | 将该回调添加到单页应用的登录重定向 URI 中。 |
+| [Microsoft Entra ID](/selfhosted/identity-providers/managed/advanced/microsoft-entra-id) | 在**身份验证** → **移动和桌面应用程序**中添加该回调，位于 `http://localhost:53000` 旁边。 |
+| [Google Workspace](/selfhosted/identity-providers/managed/advanced/google-workspace) | 将该回调添加到 OAuth 客户端的授权重定向 URI 中。 |
+| [JumpCloud](/selfhosted/identity-providers/managed/advanced/jumpcloud) | 将该回调添加到应用程序的重定向 URI 中。 |
+| [Auth0](/selfhosted/identity-providers/managed/advanced/auth0) | 将该回调添加到允许的回调 URL 中。 |
+
+管理服务会使用 `PKCEAuthorizationFlow` → `ProviderConfig` 中的以下字段：
+
+- `ClientID`、`AuthorizationEndpoint` 和 `TokenEndpoint`，这些是必需的。
+- `Audience`，作为 `audience` 参数发送给身份提供者。
+- `Scope`，要请求的权限范围。
+- `UseIDToken`，用于验证 ID 令牌而非访问令牌。
+- `ClientSecret`，用于机密客户端。
+
+`RedirectURLs`、`LoginFlag` 和 `DisablePromptLogin` 不适用于 MCP 登录。身份提供者返回的令牌必须带有管理服务接受的受众（audience），与 `netbird up` 的情况相同。管理服务不会向身份提供者提供客户端证书。
+
+只要允许了回调，适用于 `netbird up` 的流程同样适用于 MCP 客户端。
+
+### 不使用 OAuth 登录
+
+如果没有 `PKCEAuthorizationFlow` 且没有内置身份提供者，OAuth 登录不会启动。管理服务会记录 `MCP OAuth disabled: no PKCE authorization flow is configured, MCP clients must use a personal access token`，用户需使用[个人访问令牌](/manage/public-api)连接。
+
+## 限制可用工具
+
+默认情况下，服务器会暴露所有工具。要仅暴露部分工具，请在 `NB_MCP_TOOLS` 中以逗号分隔列出它们。例如，一个针对对等节点、组和策略的只读服务器：
+
+```yaml
+netbird-server:
+  environment:
+    - NB_MCP_ENABLED=true
+    - NB_MCP_TOOLS=list_peers,get_peer,list_groups,get_group,list_policies,get_policy
+```
+
+不在列表中的工具既不会向代理列出，也无法被调用，无论用户的角色或凭据如何。工具名称列在[代理可以做什么](/manage/mcp-server#what-agents-can-do)中。
+
+<Warning>
+    如果某个名称不是工具，管理服务会在启动时停止，并报 `failed to register MCP endpoints: NB_MCP_TOOLS names unknown tool "<name>"`。重启前请检查该列表。
+</Warning>
+
+## 密钥与重启
+
+管理服务使用密钥封装 OAuth 授权码和令牌，并将活动登录存储在会话存储中。这两者决定了用户在重启后是否保持登录状态。
+
+### 加密密钥
+
+- **保持数据存储加密密钥的持久性。** 它是 `config.yaml` 中的 `server.store.encryptionKey`，或 `management.json` 中的 `DataStoreEncryptionKey`。安装脚本会写入它。如果缺失，多容器部署的 `management` 命令会生成一个并保存到 `management.json`，因此请将该文件保存在持久卷上。组合式 `netbird-server` 容器则会在每次启动时生成一个新密钥，并记录 `DataStoreEncryptionKey generated (...); add it to your config file under 'server.store.encryptionKey' to persist across restarts`。这样，每次重启后每个 MCP 客户端都必须重新注册和登录，且用该密钥加密的其他数据无法读取。
+- **可选设置 `NB_MCP_OAUTH_KEY`**，这是用于 OAuth 授权码和令牌的独立密钥。它让您无需改动数据存储密钥即可让所有 MCP 客户端退出登录。它必须至少 32 字节。可使用以下命令生成：
+
+  ```bash
+  openssl rand -base64 32
+  ```
+
+  较短的值会导致 OAuth 登录无法启动，并出现日志消息 `NB_MCP_OAUTH_KEY must be at least 32 bytes, generate one with openssl rand -base64 32`。
+
+| 更改 | 对 MCP 客户端的影响 |
+|---|---|
+| 设置或更改 `NB_MCP_OAUTH_KEY` | 所有 OAuth 客户端都会退出登录。设置了数据存储密钥时，客户端注册仍然有效，因此用户只需重新登录。 |
+| 更改数据存储加密密钥 | 所有客户端注册都会失效，且如果没有 `NB_MCP_OAUTH_KEY`，所有客户端也会退出登录。用户需要在其客户端中移除服务器并重新添加。 |
+| 在没有 `server.store.encryptionKey` 的情况下重启组合式容器 | 与更改数据存储密钥相同。 |
+
+个人访问令牌不受 `NB_MCP_OAUTH_KEY` 影响。数据存储密钥还会加密其他数据，因此不要仅仅为了让 MCP 客户端退出登录而更改它；请参阅[存储设置](/selfhosted/maintenance/configuration-files#store-settings)。
+
+要让所有客户端退出登录，请更改 `NB_MCP_OAUTH_KEY` 而不是移除它。没有它时，管理服务会回退到数据存储密钥，用该密钥封装的未过期会话可能再次生效。
+
+### 会话存储
+
+除非配置了 Redis，否则活动登录保存在内存中。使用内存存储时，管理服务重启会让所有 MCP 客户端退出登录。随后用户需要从其客户端重新登录。
+
+要让登录状态在重启后保持，请通过 `NB_CACHE_REDIS_ADDRESS`（一个 Redis URL）将管理服务指向 Redis：
+
+```yaml
+netbird-server:
+  environment:
+    - NB_MCP_ENABLED=true
+    - NB_CACHE_REDIS_ADDRESS=redis://redis:6379
+```
+
+设置 `NB_CACHE_REDIS_ADDRESS` 还会将管理服务的其他缓存也迁移到 Redis。管理服务启动时会连接到 Redis。如果无法访问 Redis 或 URL 无法解析，管理服务将无法启动，并记录 `failed to create shared cache store`。使用 TLS 时请使用 `rediss://` URL。
+
+Redis 中的会话键以 `mcp-oauth:` 开头。删除 `mcp-oauth:session:*` 键会让所有 MCP 客户端退出登录。
+
+### 多个管理服务实例
+
+服务于同一域名的每个实例都需要：
+
+- `NB_CACHE_REDIS_ADDRESS` 中使用相同的 Redis。内存存储仅适用于单个实例。
+- 如果设置了 `NB_MCP_OAUTH_KEY`，各实例必须使用相同的值。
+- 相同的数据存储加密密钥。
+
+在[高可用部署](/selfhosted/maintenance/scaling/high-availability)中，管理服务将 MCP 登录存储在 `server.ha.redisAddr` 设置的 Redis 中，因此无需额外变量。如果设置了 `NB_MCP_OAUTH_KEY`，请为每个副本使用相同的值。
+
+## 反向代理
+
+- **路由。** MCP 使用 `/api/*`，内置身份提供者使用 `/oauth2/*`。标准的[反向代理配置](/selfhosted/external-reverse-proxy)已经将两者都路由到管理服务。
+- **根发现文档。** MCP 客户端首先在域名根目录查找发现文档，然后回退到 `/api` 下的副本。NetBird 控制台对根路径返回 `404`，因此客户端会回退。如果您的代理或其他前端对未知路径返回 `200` 和 HTML 页面，请将以下三个路径路由到管理服务：
+  - `/.well-known/oauth-protected-resource/api/mcp`
+  - `/.well-known/oauth-authorization-server/api/mcp/auth`
+  - `/.well-known/openid-configuration/api/mcp/auth`
+- **不使用内置身份提供者时的转发头。** 管理服务根据请求构建其登录 URL：协议来自 `X-Forwarded-Proto`，主机来自 `X-Forwarded-Host` 或 `Host`。管理服务接受来自任何调用方的这些头，因此请让代理设置或覆盖这两者，并且不要将管理服务直接暴露。如果没有 `X-Forwarded-Proto: https`，回调会变成 `http://` URL，身份提供者会拒绝它。使用内置身份提供者时，管理服务使用颁发者的主机并忽略这些头。
+- **受信任的代理。** 登录回调对每个客户端 IP 地址限制为每分钟 30 个请求。只有当请求来自受信任的代理时，管理服务才会从 `X-Forwarded-For` 获取客户端地址。如下所示，请将您的代理列入受信任代理列表，以便每个用户获得自己的限额。否则，代理后面的所有用户共用一个限额。安装脚本会为内置 Traefik 设置此项。`TrustedHTTPProxiesCount` 不用于此限制。
+
+<Warning>
+    在 nginx 中，设置了任何 `proxy_set_header` 的 `location` 不会继承 `server` 中设置的那些头。[外部反向代理设置](/selfhosted/external-reverse-proxy)中的 nginx 模板在处理 `/api/` 的 location 中设置了 `Host`，因此 `server` 中设置的转发头不会到达管理服务。请将它们添加到该 location 中。
+</Warning>
+
+<CodeGroup>
+```nginx {{ title: '组合式容器' }}
+location ~ ^/(api|oauth2)/ {
+    proxy_pass http://netbird_server;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+```
+
+```nginx {{ title: '多容器' }}
+location /api/ {
+    proxy_pass http://netbird_management;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+```
+</CodeGroup>
+
+要信任您的代理，请按管理服务看到的地址列出它，采用 CIDR 前缀形式，例如 `10.0.0.5/32`。仅列出您的代理：管理服务会信任列表中每个地址的 `X-Forwarded-For` 头。
+
+<CodeGroup>
+```yaml {{ title: 'config.yaml' }}
+server:
+  reverseProxy:
+    trustedHTTPProxies:
+      - "10.0.0.5/32"
+```
+
+```json {{ title: 'management.json' }}
+"ReverseProxy": {
+  "TrustedHTTPProxies": ["10.0.0.5/32"]
+}
+```
+</CodeGroup>
+
+## 速率限制
+
+当 `NB_API_RATE_LIMITING_ENABLED` 恰好为 `true` 时，[API 速率限制](/selfhosted/environment-variables#enable-api-rate-limiting)设置适用于 MCP：
+
+- 个人访问令牌按令牌限流，与 API 的其他部分相同。
+- OAuth 调用按用户限流。同一用户的所有 MCP 客户端共用一个限额。
+
+超过限额的调用会得到 `429`。即使 API 速率限制关闭，[反向代理](#reverse-proxy)中描述的登录回调限制仍然适用。
+
+## 撤销访问
+
+| 要切断 | 操作 | 生效时间 |
+|---|---|---|
+| 所有客户端上的某个用户 | 移除该用户，或封禁该用户并保持封禁状态 | 下一次调用 |
+| 每个用户的所有 OAuth 客户端 | 设置或更改 `NB_MCP_OAUTH_KEY` 并重新创建每个管理服务容器 | 管理服务重启时 |
+| 在身份提供者中禁用或从 JWT 允许组中移除的用户 | 在 NetBird 中封禁该用户以立即生效 | 否则在其下次登录时生效，最多 30 天后 |
+
+在服务器上让客户端退出登录（通过更改 `NB_MCP_OAUTH_KEY`、删除 Redis 中的会话键或使用内存存储重启管理服务）不会在审计日志中留下任何条目。封禁或移除用户会记录**用户已封禁**或**用户已删除**。
+
+有关用户可以自行撤销的内容，请参阅[撤销访问](/manage/mcp-server#revoke-access)；有关 MCP 登录记录的条目，请参阅[审计日志](/manage/mcp-server#audit-log)。
+
+## 匿名指标
+
+当[匿名指标](/selfhosted/environment-variables#disable-anonymous-metrics)开启时，管理服务会在其使用情况报告中添加以下属性：
+
+| 属性 | 含义 |
+|---|---|
+| `mcp_enabled` | `NB_MCP_ENABLED` 已开启。 |
+| `mcp_oauth_enabled` | OAuth 登录正在运行。 |
+| `mcp_tool_calls_last_day` | 过去 24 小时内的工具调用，包括返回错误的调用。 |
+| `mcp_active_users_last_day` | 发起这些调用的不同用户数量。 |
+
+计数由每个管理服务实例保存在内存中，并在重启时重置。用户 ID 仅用于统计用户数量，绝不会上报。要关闭指标，请在 `config.yaml` 中设置 `server.disableAnonymousMetrics: true`，或向 `management` 命令传递 `--disable-anonymous-metrics`。
+
+## 故障排查
+
+### 没有 `WWW-Authenticate` 头的 `401`
+
+MCP 服务器在运行，但 OAuth 登录未启动。管理服务会在启动时以 `MCP OAuth disabled` 开头的一行记录原因：
+
+| 日志中的原因 | 修复方法 |
+|---|---|
+| `no PKCE authorization flow is configured` | 添加 `PKCEAuthorizationFlow`，或让用户使用个人访问令牌连接。 |
+| `the PKCE flow needs a client id, an authorization endpoint and a token endpoint` | 补全 `PKCEAuthorizationFlow` → `ProviderConfig`。 |
+| `NB_MCP_OAUTH_KEY must be at least 32 bytes` | 使用 `openssl rand -base64 32` 生成更长的密钥。 |
+| `the MCP base URL "..." must be a scheme and host` | 将内置身份提供者的颁发者设置为 `https://netbird.example.com/oauth2`。 |
+
+### 管理服务无法启动
+
+| 日志中的消息 | 修复方法 |
+|---|---|
+| `failed to register MCP endpoints` | `NB_MCP_TOOLS` 中的某个名称不是工具。请更正该列表。 |
+| `failed to create shared cache store` | 管理服务无法访问 Redis，或 `NB_CACHE_REDIS_ADDRESS` 无法解析。请检查 URL 以及管理服务能否访问 Redis。 |
+
+### 身份提供者拒绝重定向 URI
+
+身份提供者会显示错误，例如 Keycloak 的 `Invalid parameter: redirect_uri`。使用独立身份提供者时，请将 `https://netbird.example.com/api/mcp/auth/callback` 添加到应用程序的重定向 URI 中。如果错误显示 `http://` 回调或错误的主机，请按照[反向代理](#reverse-proxy)中的说明修复代理上的 `X-Forwarded-Proto` 和 `X-Forwarded-Host` 头。
+
+### 用户看到 `the login could not be verified`
+
+管理服务无法验证身份提供者的登录。用户可能被封禁、等待审批、不在 JWT 允许组中，或者令牌的受众可能不是管理服务接受的受众。管理服务也可能未能在 `TokenEndpoint` 兑换授权码。管理服务会自行调用该端点，因此它必须能从管理服务容器访问，且机密客户端还需要 `ClientSecret`。将日志级别设置为 `debug` 并查找 `MCP login failed` 以查看原因。
+
+### 用户看到 `the login was not completed`
+
+身份提供者拒绝了登录，或用户取消了登录。原因可在身份提供者的日志中查看。
+
+### 重启后所有 MCP 客户端都退出登录
+
+管理服务使用了内存会话存储，或加密密钥不持久。启动时记录 `DataStoreEncryptionKey generated` 的组合式容器没有持久的数据存储密钥。请参阅[密钥与重启](#keys-and-restarts)。
+
+### 客户端登录后几分钟又被要求重新登录
+
+多个管理服务实例未在 `NB_CACHE_REDIS_ADDRESS` 中共享 Redis，或没有相同的 `NB_MCP_OAUTH_KEY`。请参阅[多个管理服务实例](#multiple-management-instances)。
+
+### 用户收到 `503` 及 `temporarily unavailable, try again shortly`
+
+管理服务无法访问 Redis 或其数据库。存储恢复后，MCP 登录会恢复。在 Redis 中断期间，个人访问令牌仍可工作。数据库宕机时，它们也会失败。
+
+### 用户登录时收到 `429` 及 `rate limit exceeded, please try again later`
+
+代理后面的所有用户共用一个回调限额。请按照[反向代理](#reverse-proxy)中的说明将代理列入受信任代理列表。
+
+## 相关资源
+
+- [NetBird MCP 服务器](/manage/mcp-server)
+- [连接 AI 客户端](/manage/mcp-server/connect-clients)
+- [环境变量](/selfhosted/environment-variables)
+- [配置文件](/selfhosted/maintenance/configuration-files)
+- [外部反向代理设置](/selfhosted/external-reverse-proxy)
+- [身份验证与身份提供者](/selfhosted/identity-providers)

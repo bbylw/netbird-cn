@@ -1,0 +1,16 @@
+---
+const { videoId, start = 0, title = "NetBird 视频" } = Astro.props;
+const params = new URLSearchParams({ rel: "0" });
+if (start) params.set("start", String(start));
+---
+
+<div class="my-6 overflow-hidden rounded-xl border border-border">
+  <iframe
+    class="aspect-video w-full"
+    src={`https://www.youtube-nocookie.com/embed/${videoId}?${params}`}
+    title={title}
+    loading="lazy"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+    allowfullscreen
+  ></iframe>
+</div>

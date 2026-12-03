@@ -1,0 +1,133 @@
+---
+title: "用户角色"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = "了解 NetBird 的用户角色：所有者、管理员、网络管理员、账单管理员、审计员、普通用户，以及限定在 Agent Network 范围内的两个角色：Agent Network 管理员和用量查看者。了解每个角色可以访问什么以及如何分配它们。"
+
+# 用户角色
+
+NetBird 有八种用户角色——`Owner`、`Admin`、`Network Admin`、`Billing Admin`、`Auditor`、`User`，以及两个限定在 [Agent Network](/agent-network) 范围内的角色：`Agent Network Admin` 和 `Usage Viewer`。用户的角色控制其对账户的访问级别，包括在控制台中和管理 API 中。
+
+## 权限一览
+
+各行按 `Network Admin` 可以做的事情分组，从完全访问到无访问。
+
+| 区域 | Owner | Admin | Network Admin | Billing Admin | Auditor | User |
+| --: | :--: | :--: | :--: | :--: | :--: | :--: |
+| 控制中心 | ✅ | ✅ | ✅ | ❌ | 📖 | ❌ |
+| 访问控制 | ✅ | ✅ | ✅ | ❌ | 📖 | ❌ |
+| 网络路由 | ✅ | ✅ | ✅ | ❌ | 📖 | ❌ |
+| DNS | ✅ | ✅ | ✅ | ❌ | 📖 | ❌ |
+| 对等节点 | ✅ | ✅ | 📖 | ❌ | 📖 | 📖<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>1</sup> |
+| 安装密钥 | ✅ | ✅ | 📖 | ❌ | 📖 | ❌ |
+| 用户 / 服务用户 | ✅ | ✅ | 📖 | ❌ | 📖 | ❌ |
+| 流量事件 | ✅ | ✅ | 📖 | ❌ | 📖 | ❌ |
+| 审计事件 | ✅ | ✅ | 📖 | ❌ | 📖 | ❌ |
+| 设置 | ✅ | ✅ | 📖 | ✅<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>2</sup> | 📖 | ❌ |
+| 反向代理 | ✅ | ✅ | ❌ | ❌ | 📖 | ❌ |
+| 租户 | ✅ | ✅ | ❌ | ❌ | 📖 | ❌ |
+| 集成 | ✅ | ✅ | ❌ | ❌ | 📖 | ❌ |
+
+**图例：** ✅ = 完全访问 · 📖 = 只读 · ❌ = 无访问
+
+<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>1</sup> `User` 只能看到自己拥有的对等节点以及被允许连接的对等节点。
+
+<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>2</sup> `Billing Admin` 的设置访问权限仅限于 **Plans & Billing**（套餐与账单）和 **Invoices**（发票）。
+
+## Agent Network 权限
+
+| 区域 | Owner | Admin | Auditor | Agent Network Admin | Usage Viewer | User |
+| --: | :--: | :--: | :--: | :--: | :--: | :--: |
+| 提供者 | ✅ | ✅ | 📖 | ✅ | 📖<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>3</sup> | ❌ |
+| 策略与防护规则 | ✅ | ✅ | 📖 | ✅ | ❌ | ❌ |
+| 全局限制 | ✅ | ✅ | 📖 | ✅ | ❌ | ❌ |
+| 用量 | ✅ | ✅ | 📖 | ✅ | 📖 | 📖<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>4</sup> |
+| 访问日志 | ✅ | ✅ | 📖 | ✅ | 📖 | 📖<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>4</sup> |
+| 配置 | ✅ | ✅ | 📖 | ✅ | ❌ | ❌ |
+
+`Network Admin` 和 `Billing Admin` 在 Agent Network 方面不享有超出普通用户的权限。
+
+<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>3</sup> `Usage Viewer` 可以看到提供者列表，但连接配置已脱敏：不含上游 URL，也不含操作员提供的标头值。
+
+<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>4</sup> 每个用户无论角色如何，都可以在 **Usage & Logs**（用量与日志）中看到自己的用量和自己的请求。
+
+## Owner
+
+`Owner` 对账户拥有完全访问权限，可以管理账户的方方面面。NetBird 中每个账户只能有一个所有者。所有者是唯一可以删除组织账户的用户——详见[删除 NetBird 账户](/manage/settings/delete-account)。
+
+## Admin
+
+`Admin` 对账户拥有完全访问权限，但有两个例外：管理员不能删除 `Owner` 或更改其角色，也不能删除组织账户。
+
+## Network Admin
+
+`Network Admin` 全面管理网络配置——控制中心、访问控制、网络路由和 DNS。他们对对等节点、安装密钥、用户、服务用户、流量事件、审计事件和设置具有只读访问权限，并且无法访问反向代理、租户或集成。`Network Admin` 可以查看安装密钥但不能创建，也不能邀请用户或创建服务用户。
+
+## Billing Admin
+
+`Billing Admin` 仅管理账单。他们可以访问 `Settings` → `Plans & Billing` 和 `Settings` → `Invoices`，而无法访问账户的任何其他部分。
+
+## Auditor
+
+`Auditor` 可以读取账户中的所有配置，但不能修改任何内容。
+
+## User
+
+`User` 的访问权限有限：他们可以查看自己拥有的对等节点以及被允许连接的其他对等节点。
+
+## Agent Network Admin
+
+`Agent Network Admin` 对 Agent Network 拥有完全控制权：提供者、策略和防护规则、全局限制、用量、访问日志以及配置页面。他们对用户、组、对等节点和账户信息具有只读访问权限，这是构建策略所必需的。他们无法访问账户的任何其他部分，例如控制中心、访问控制、网络路由、DNS、安装密钥或反向代理。Agent Network 配置下的 **Clusters** 选项卡对该角色保持隐藏，因为它需要反向代理权限。
+
+## Usage Viewer
+
+`Usage Viewer` 对 Agent Network 的 **Usage**（用量）概览和账户范围的 **Access Logs**（访问日志）具有只读访问权限。他们还可以读取提供者列表（连接配置已脱敏），以及筛选器和名称列所依赖的用户、组和对等节点。他们无法访问策略、防护规则、全局限制或 Agent Network 配置。
+
+<Warning>
+    当启用[提示词收集](/agent-network/usage-and-logs/log-collection)时，访问日志会包含每个用户被捕获的提示词和补全内容。授予 `Usage Viewer` 权限会让该用户读取其他用户的提示词。
+</Warning>
+
+## 每个用户的 Agent Network 访问权限
+
+任何已登录的用户，无论其角色如何，都可以在 **Usage & Logs** 中看到自己的用量和自己的请求。一旦某个 Agent Network 策略覆盖了他们，他们还会看到 **Connect**（连接）页面，其中列出了其策略允许使用的提供者和模型。
+
+## 角色与 API
+
+无论用户是在控制台中操作还是通过 [NetBird 管理 API](/api) 操作，角色都同样适用——用户对 API 资源的权限与其角色一致。
+
+`Owner`、`Admin` 和 `Network Admin` 可以创建个人访问令牌，其权限与拥有该令牌的用户相同。`Billing Admin`、`Auditor`、`User`、`Agent Network Admin` 和 `Usage Viewer` 不能创建个人访问令牌。对于编程方式的只读访问，`Owner` 或 `Admin` 可以创建一个具有 `Auditor` 角色的服务用户，并为该服务用户生成令牌。该令牌随后带有服务用户的只读权限。
+
+对于颁发给单个审计员的访问权限，请使用专用的服务用户，并在该审计员离职时撤销其令牌。移除审计员自己的账户不会撤销服务用户拥有的令牌。
+
+令牌过期时间必须在 1 到 365 天之间。
+
+角色同样适用于使用 [NetBird MCP 服务器](/manage/mcp-server)的 AI 代理。通过 OAuth 登录的代理会以登录用户的角色进行操作，并且可以进一步限制为只读访问。
+
+## 角色与身份提供者同步
+<Note>
+    角色在 NetBird 内部管理。当你从身份提供者配置用户和组时，同步的组仅用于组成员关系，不会更改用户的 NetBird 角色。
+</Note>
+
+## 分配角色
+
+要更改用户的角色，请在侧边栏打开 **Users**，选择 **Users** 选项卡，然后点击你要更新的用户。
+
+从下拉列表中选择所需角色。`Agent Network Admin` 和 `Usage Viewer` 位于 **Agent Network** 选项卡下：
+<p>
+  <img src="/docs-static/img/manage/team/user-update-role.png" alt="用户角色下拉列表" className="imagewrapper-big"/>
+</p>
+点击 `Save`（保存）按钮以应用更改。
+<Note>
+    只有具有 `Owner` 角色的用户才能将另一用户分配为 `Owner`；此操作会将 `Owner` 角色转移给该用户，使当前用户成为 `Admin`。
+</Note>
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上为我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 查看 NetBird 在 GitHub 上的[最新版本](https://github.com/netbirdio/netbird/releases)

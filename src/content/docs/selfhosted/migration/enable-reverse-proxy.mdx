@@ -1,0 +1,941 @@
+---
+title: "迁移指南：启用反向代理功能"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 迁移指南：启用反向代理功能
+
+本指南将逐步介绍如何为现有的自托管部署添加 NetBird 反向代理。完成后，你将拥有一个与现有服务并行运行的 `netbird-proxy` 容器，随时可将内部应用程序暴露到公共互联网。
+
+<Note>
+**本指南面向哪些用户？** 本迁移指南面向符合以下条件的现有自托管用户：
+- 已有一个可正常运行的 NetBird 部署（管理服务、控制面板、信令服务、中继服务）
+- 希望启用[反向代理](/manage/reverse-proxy)功能，将内部服务公开暴露
+- 通过 Docker Compose 运行其服务
+</Note>
+
+## 为什么必须使用 Traefik
+
+NetBird 代理容器自行管理其 TLS 证书（通过 Let's Encrypt 或静态文件）。这意味着位于其前面的反向代理**不得终止 TLS** —— 它需要将原始 TLS 连接原封不动地透传到代理容器。
+
+此功能称为 **TLS 透传**，在常见的反向代理中，**只有 Traefik 通过其 TCP 路由器支持该功能**。其他反向代理（Nginx、Caddy、Nginx Proxy Manager）会自行终止 TLS，无法转发原始加密连接，从而破坏代理的证书管理。
+
+如果你当前的部署使用了 Traefik 以外的反向代理，则需要在启用此功能前进行切换。相关说明请参阅[切换到 Traefik](/selfhosted/external-reverse-proxy#traefik)。
+
+## 变更概览
+
+### 新增内容
+
+- **`proxy` 服务（容器：`netbird-proxy`）** —— Docker Compose 技术栈中的新服务，负责反向代理服务的 TLS 终止、证书签发和流量转发
+- **`proxy.env` 文件** —— 代理容器的环境变量，包括域名、令牌和 ACME 配置
+- **Traefik TCP 标签** —— 告诉 Traefik 将 TLS 连接透传到代理容器的路由规则
+- **通配符 DNS 记录** —— 使所有服务子域名（例如 `myapp.proxy.example.com`）都能解析到你的服务器
+- **代理访问令牌** —— 通过管理 CLI 生成，供代理向管理服务进行身份验证
+
+### 保持不变的内容
+
+- 你现有的 NetBird 服务保持不变
+- 你的配置文件（组合部署使用 `config.yaml`，多容器部署使用 `management.json`）无需修改 —— **除非**你使用外部身份提供者（而非内置 IdP）。请参阅下方的[为外部身份提供者配置 SSO](#configure-sso-for-external-identity-providers)。
+- 现有的对等节点、网络和访问策略不受影响
+
+## 前置条件
+
+开始之前，请确保你已具备：
+
+- **Traefik** 作为反向代理（请参阅上方的[为什么必须使用 Traefik](#why-traefik-is-required)）
+- **最新版 NetBird 镜像** —— 拉取最新版本，确保管理服务及 CLI 支持反向代理功能和令牌创建
+- **代理专用域名** —— 最好使用专用域名，例如 `proxy.example.com`。它可以与 NetBird 服务器的域名共享，但该基础主机名仍保留给控制面板和管理服务使用。被代理的服务必须使用子域名（例如 `myapp.netbird.example.com`）
+- **通配符 DNS 能力** —— 能够创建指向你服务器的通配符记录，例如 `*.proxy.example.com`
+- **端口 443 可访问** —— 代理需要此端口来完成 ACME TLS-ALPN-01 验证（证书签发）
+- **服务器能够访问自身的公网 IP** —— 代理会运行自己的 NetBird 客户端，该客户端会在 NetBird 域名的公网地址上连接信令服务与中继服务，即使代理通过 Docker 网络访问管理服务也是如此。如果服务器前面的防火墙不将来自服务器自身的连接路由回其公网 IP（发夹 NAT），每个被代理的服务都会返回 `504 Gateway Timeout`，并且代理日志会记录 `failed connecting to Signal Service`。改为将 NetBird 域名解析到内部地址（分离 DNS）可使服务继续工作：代理仍然直接连接到网络内部的对等节点，但其到网络外部对等节点的连接会经过中继
+
+<Note>
+本指南同时涵盖**组合容器**部署（`netbirdio/netbird-server`，新部署的默认方式）和**多容器**部署（独立的 `management`、`signal` 和 `relay` 镜像）。当两种部署的命令或配置存在差异时，会同时给出两种版本。
+</Note>
+
+## 迁移步骤
+
+### 步骤 1：备份当前配置
+
+```bash
+# Create a backup directory
+mkdir -p netbird-backup-$(date +%Y%m%d)
+cd netbird-backup-$(date +%Y%m%d)
+
+# Backup configuration files
+cp ../docker-compose.yml .
+cp ../config.yaml . 2>/dev/null       # Combined container setup
+cp ../management.json . 2>/dev/null   # Multi-container setup
+cp ../*.env . 2>/dev/null || echo "No .env files found"
+```
+
+### 步骤 2：生成代理访问令牌
+
+代理使用访问令牌向管理服务进行身份验证。使用服务器 CLI 生成一个令牌。
+
+<Warning>
+此说明仅适用于你使用 `migrate-to-enterprise.sh` 升级了组合容器（`netbirdio/netbird-server`）的情况 —— 该脚本只迁移组合部署；否则，请按原样使用下方的命令。如果脚本将存储从 SQLite 迁移到了 PostgreSQL，`config.yaml` 仍指向旧的 SQLite 存储，而使用 `--config /etc/netbird/config.yaml` 创建的令牌会写入该存储：代理会被拒绝并报 `invalid token`。在创建令牌之前，请检查服务器运行时使用的是哪个配置文件：
+
+```bash
+docker top netbird-server -efww
+```
+
+`netbird-server` 行显示服务器正在运行的命令，其中所有路径都已填充完整，即使是由脚本启动也是如此。令牌必须写入正在运行的服务器所使用的存储，该存储由该行最后一个 `--config` 之后的路径所指定的配置文件决定（后面的 `--config` 会覆盖前面的）。如果该文件是 `/etc/netbird/config.yaml`，请原样使用下方的命令。如果是其他文件（例如 `/etc/netbird/config.yaml.enterprise`），请在下方的 `create`、`list` 和 `revoke` 命令中使用该路径。对于 `create`：
+
+```bash
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml.enterprise admin token create \
+  --name "my-proxy"
+```
+</Warning>
+
+**组合容器**（`netbirdio/netbird-server`）：
+
+```bash
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token create \
+  --name "my-proxy"
+```
+
+`<netbird-data-dir>` 通常为 `/etc/netbird`。
+
+**多容器**（独立的 `netbirdio/management` 镜像）：
+
+```bash
+docker exec -it netbird-management \
+  /go/bin/netbird-mgmt admin token create --name "my-proxy"
+```
+
+这将输出一个格式为 `nbx_...` 的令牌（40 个字符）。**请立即保存该令牌** —— 它只会显示一次。管理服务仅存储 SHA-256 哈希值。请注意不要误复制 20 个字符的 Token ID。
+
+之后你可以使用以下命令管理令牌：
+
+```bash
+# List all tokens (combined container)
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token list
+
+# List all tokens (multi-container)
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token list
+
+# Revoke a token by ID (combined container)
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token revoke <token-id>
+
+# Revoke a token by ID (multi-container)
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token revoke <token-id>
+```
+
+### 步骤 3：将代理服务添加到 docker-compose.yml
+
+将以下服务添加到你的 `docker-compose.yml`。调整 `depends_on` 的值以匹配你的管理服务名称：
+
+```yaml
+proxy:
+  image: netbirdio/reverse-proxy:latest
+  container_name: netbird-proxy
+  restart: unless-stopped
+  networks: [netbird]
+  depends_on:
+    - netbird-server  # Use "management" for multi-container setup
+  env_file:
+    - ./proxy.env
+  volumes:
+    - netbird_proxy_certs:/certs
+  labels:
+    - traefik.enable=true
+    - traefik.tcp.routers.proxy-passthrough.entrypoints=websecure
+    - traefik.tcp.routers.proxy-passthrough.rule=HostSNI(`*`) && !HostSNI(`netbird.example.com`)
+    - traefik.tcp.routers.proxy-passthrough.tls.passthrough=true
+    - traefik.tcp.routers.proxy-passthrough.service=proxy-tls
+    - traefik.tcp.routers.proxy-passthrough.priority=1
+    - traefik.tcp.services.proxy-tls.loadbalancer.server.port=8443
+    - traefik.tcp.services.proxy-tls.loadbalancer.serverstransport=pp-v2@file
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "500m"
+      max-file: "2"
+```
+
+同时将 `netbird_proxy_certs` 卷添加到你的 `volumes:` 部分：
+
+```yaml
+volumes:
+  # ...existing volumes...
+  netbird_proxy_certs:
+```
+
+然后创建一个包含代理配置的 `proxy.env` 文件。
+
+**组合容器**（`netbirdio/netbird-server`）：
+
+```bash
+NB_PROXY_DOMAIN=proxy.example.com
+NB_PROXY_TOKEN=nbx_your_token_here
+NB_PROXY_MANAGEMENT_ADDRESS=http://netbird-server:80
+NB_PROXY_ALLOW_INSECURE=true
+NB_PROXY_ADDRESS=:8443
+NB_PROXY_ACME_CERTIFICATES=true
+NB_PROXY_ACME_CHALLENGE_TYPE=tls-alpn-01
+NB_PROXY_CERTIFICATE_DIRECTORY=/certs
+NB_PROXY_FORWARDED_PROTO=https
+NB_PROXY_PROXY_PROTOCOL=true
+NB_PROXY_TRUSTED_PROXIES=172.30.0.0/24
+```
+
+**多容器**（独立的 `netbirdio/management` 镜像）：
+
+```bash
+NB_PROXY_DOMAIN=proxy.example.com
+NB_PROXY_TOKEN=nbx_your_token_here
+NB_PROXY_MANAGEMENT_ADDRESS=http://management:33073
+NB_PROXY_ALLOW_INSECURE=true
+NB_PROXY_ADDRESS=:8443
+NB_PROXY_ACME_CERTIFICATES=true
+NB_PROXY_ACME_CHALLENGE_TYPE=tls-alpn-01
+NB_PROXY_CERTIFICATE_DIRECTORY=/certs
+NB_PROXY_FORWARDED_PROTO=https
+NB_PROXY_PROXY_PROTOCOL=true
+NB_PROXY_TRUSTED_PROXIES=172.30.0.0/24
+```
+
+<Note>
+代理通过 Docker 网络直接连接管理服务，而非经由 Traefik；这样无需通过反向代理路由 `/management.ProxyService/` gRPC 服务。`NB_PROXY_ALLOW_INSECURE=true` 设置在此处是安全的，因为流量从不离开 Docker 网络。
+
+如果你的代理和管理服务运行在**不同的主机**上，且无法通过共享 Docker 网络通信，请参阅下方的[通过 Traefik 连接](#connecting-through-traefik-instead-of-docker-network)。
+</Note>
+
+#### 通过 Traefik 保留客户端 IP 地址
+
+将 `NB_PROXY_TRUSTED_PROXIES` 中的 `172.30.0.0/24` 替换为 Traefik 与代理共享的 Docker 网络的子网。`172.30.0.0/24` 是当前 NetBird 快速入门使用的子网，但现有部署可能使用不同的子网。
+
+要查找网络名称和子网，请运行：
+
+```bash
+# Replace netbird-traefik if your Traefik container has a different name
+docker inspect netbird-traefik \
+  --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}'
+
+docker network inspect <network-name> \
+  --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}'
+```
+
+<Warning>
+除非某个 Traefik 容器 IP 在 `docker-compose.yml` 中被静态分配，否则不要直接复制该 IP。Docker 在容器重建后可能分配不同的容器 IP。信任实际的 Docker 子网可使配置在容器更新后依然有效。
+</Warning>
+
+PROXY 协议设置可在 Traefik 的 TCP 透传过程中保留原始客户端 IP。这是获得准确访问日志、CIDR 和国家/地区限制以及 CrowdSec 判定所必需的。
+
+Traefik 必须向代理发送 PROXY 协议 v2。通过将以下参数添加到 Traefik 服务的 `command:` 部分来启用 Traefik 的文件提供者：
+
+```yaml
+- "--providers.file.filename=/etc/traefik/dynamic.yaml"
+```
+
+将此挂载添加到 Traefik 服务的 `volumes:` 部分：
+
+```yaml
+- ./traefik-dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+```
+
+在 `docker-compose.yml` 旁边创建 `traefik-dynamic.yaml`：
+
+```yaml
+tcp:
+  serversTransports:
+    pp-v2:
+      proxyProtocol:
+        version: 2
+```
+
+如果你的 Traefik 部署已经使用了文件提供者，请将 `pp-v2` TCP 服务器传输配置添加到现有的动态配置中，而不要配置第二个文件提供者。
+
+Traefik 标签配置了一个 **TCP 路由器**，它可以：
+
+- 通过 `HostSNI(*)` 捕获 TLS 请求，但明确排除的 HTTP 主机名除外
+- 使用 `websecure` 入口点（端口 443）
+- **不终止** TLS 连接地透传（`tls.passthrough=true`）
+- 使用 `priority=1`，以便更具体的 TCP 路由器优先
+- 将流量转发到端口 8443 上的代理容器
+
+<Warning>
+Traefik 会先评估 TCP 路由器，再评估 HTTP 路由器。因此，`HostSNI(*)` TCP 路由器也会匹配 NetBird 控制面板和管理服务使用的主机名。示例规则排除了 `netbird.example.com`；请将其替换为你的管理主机名。对于同一 Traefik 入口点上的每个额外 HTTP 主机名，都要添加另一个 `&& !HostSNI(...)` 子句。
+
+```yaml
+- traefik.tcp.routers.proxy-passthrough.rule=HostSNI(`*`) && !HostSNI(`netbird.example.com`)
+```
+</Warning>
+
+### 暴露 L4 端口
+
+上面的 Traefik 配置仅将端口 443 路由到代理容器。HTTP 和 TLS 服务可通过该端口自动工作（通过 SNI 路由），但 TCP 和 UDP 服务监听的是专用端口，需要单独暴露。
+
+如果你计划使用 L4 服务（TCP 或 UDP 模式），请为要暴露的每个端口在 `docker-compose.yml` 的 `proxy` 服务中直接添加 `ports` 条目。这些端口应映射在代理容器本身，而不是通过 Traefik，因为通过 Traefik 路由会增加不必要的额外跳转：
+
+```yaml
+proxy:
+  # ...existing configuration...
+  ports:
+    - "5432:5432/tcp"    # Example: PostgreSQL
+    - "3306:3306/tcp"    # Example: MySQL
+    - "5353:5353/udp"    # Example: DNS
+```
+
+每个条目将主机端口映射到容器内的相同端口。在创建或删除 L4 服务时相应地添加或删除条目。更改端口后，使用以下命令应用：
+
+```bash
+docker compose up -d proxy
+```
+
+<Note>
+只有 TCP 和 UDP 模式的服务才需要端口映射。HTTP 和 TLS 模式的服务通过 Traefik 经由端口 443 路由，不需要额外的端口条目。
+</Note>
+
+更改 `ports` 会重建代理容器，这会短暂中断其提供的所有服务，而不仅是新服务。若要避免此步骤而添加 L4 服务，可改为在主机网络上运行代理。
+
+#### 改用主机网络
+
+使用主机网络时，代理会直接在服务器上绑定每个 L4 监听端口，因此新的 TCP 或 UDP 服务一经创建即可访问，无需修改 compose 文件，也无需重启。此时服务器的防火墙决定哪些端口可访问，因此在添加服务时需要在防火墙中开放相应的监听端口。上面的端口映射仍是默认方式：主机网络放弃了 Docker 的端口隔离，而且此处代理与你的 NetBird 服务器和 Traefik 共享主机网络。
+
+随之必须更改两项设置，因为代理不再位于 `netbird` Docker 网络上：
+
+- **管理地址。** `http://netbird-server:80`（或多容器部署中的 `http://management:33073`）是一个 Docker 网络名称，主机网络上的容器无法解析它；代理会记录 `name resolver error: produced zero addresses` 并且永远无法连接。在 `proxy.env` 中，将 `NB_PROXY_MANAGEMENT_ADDRESS` 设置为你的 NetBird 公共 URL，例如 `https://netbird.example.com:443`。此连接会经过 Traefik，因此 Traefik 必须路由 `/management.ProxyService/` 并允许长连接的 gRPC 流。当前安装程序部署的版本已默认支持；对于较旧的部署，请应用[通过 Traefik 连接而非 Docker 网络](#connecting-through-traefik-instead-of-docker-network)的步骤 1 和步骤 3。
+- **Traefik 如何访问代理。** 对于主机网络上的容器，Traefik 会拨号 `127.0.0.1:8443`，而在 Traefik 自身容器内这指向 Traefik 自己，因此所有 HTTP 服务都会失败并报 `connection refused`。在 Traefik 的服务中将 `host.docker.internal` 映射到主机，即可使其访问主机上的代理。
+
+在 `docker-compose.yml` 中，从 `proxy` 服务移除 `networks` 和 `ports` 条目，然后添加：
+
+```yaml
+proxy:
+  # ...existing configuration, without networks: and ports:...
+  network_mode: host
+
+traefik:
+  # ...existing configuration...
+  extra_hosts:
+    - host.docker.internal:host-gateway
+```
+
+使用 `docker compose up -d proxy traefik` 同时应用两者。代理的主端口保持为 `8443`，非特权进程可以在主机上绑定该端口。低于 `1024` 的 L4 监听端口需要先降低主机的非特权端口下限；请参阅[自带代理](/manage/reverse-proxy/bring-your-own-proxy#expose-tcp-and-udp-services)。
+
+### 启用对等节点间的直连
+
+代理运行一个内置的 NetBird 客户端以访问你的对等节点。与任何 NetBird 客户端一样，它通过 STUN 发现自己的公网地址。如果无法访问任何 STUN 服务器，或者 STUN 服务器看不到代理的公网地址（例如代理运行在同一主机上的相邻容器中），代理只会通告其内部地址，对等节点便会回退到中继。`NB_PROXY_EXTERNAL_IP_MAP` 就是为此场景准备的：它告诉代理应通告哪个公网地址。
+
+服务通过中继仍能正常工作，因此这种故障很容易被忽略。在对等节点上，`netbird status -d` 会显示代理的对等节点条目为 `Connection type: Relayed` 而非 `P2P`。有关如何解读此输出，请参阅[中继连接故障排查](/help/troubleshooting-relayed-connections)。
+
+要让对等节点与代理建立直接的点对点连接：
+
+1. 使用 `NB_PROXY_WG_PORT` 设置固定的 WireGuard 端口。
+2. 在 NAT 或防火墙上将该 UDP 端口转发到代理主机，并在代理容器上发布该端口。
+3. 将 `NB_PROXY_EXTERNAL_IP_MAP` 设置为代理主机的公网 IP。可选择将其映射到内部 IP 或其所属接口，格式为 `<public-IP>/<internal-IP-or-interface>`。
+
+在 `proxy.env` 中：
+
+```bash
+NB_PROXY_WG_PORT=51830
+NB_PROXY_EXTERNAL_IP_MAP=203.0.113.5
+# Or map the public IP to an internal IP or interface:
+# NB_PROXY_EXTERNAL_IP_MAP=203.0.113.5/10.0.0.5
+# NB_PROXY_EXTERNAL_IP_MAP=203.0.113.5/eth0
+```
+
+在 `docker-compose.yml` 中，在 `proxy` 服务上发布相同的 UDP 端口（使用主机网络时无需此操作）：
+
+```yaml
+proxy:
+  # ...existing configuration...
+  ports:
+    - "51830:51830/udp"
+```
+
+使用 `docker compose up -d proxy` 应用。
+
+<Note>
+固定的 `NB_PROXY_WG_PORT` 仅适用于单账户部署。若未设置固定且已转发的端口，`NB_PROXY_EXTERNAL_IP_MAP` 的设置将不起作用。
+</Note>
+
+### 步骤 4：设置 DNS 记录
+
+创建指向运行 NetBird 技术栈的服务器的 DNS 记录：一条用于代理基础域名，另一条用于服务子域名的通配符记录。
+
+| 类型 | 名称 | 内容 |
+|------|------|---------|
+| `A` 或 `AAAA` | `proxy.example.com` | 你服务器的公网 IP 地址 |
+| `CNAME` | `*.proxy.example.com` | `proxy.example.com` |
+
+两行中应始终使用同一个域名。例如，如果 `NB_PROXY_DOMAIN=proxy.example.com`，则创建 `proxy.example.com` 和 `*.proxy.example.com`。当你的 DNS 服务商支持所需目标时，可以使用 `CNAME` 代替 `A`/`AAAA` 记录作为基础域名。基础域名记录是必需的，因为通配符记录并不覆盖裸域名本身。
+
+### 步骤 5：应用更改
+
+```bash
+# Pull the new image
+docker compose pull proxy
+
+# Start the proxy alongside existing services
+docker compose up -d
+
+# Verify all services are running
+docker compose ps
+
+# Check proxy logs
+docker compose logs -f proxy
+```
+
+你应该会看到日志消息，表明代理已连接到管理服务并准备好处理流量。
+
+### 步骤 6：在控制面板中验证
+
+代理连接到管理服务后：
+
+1. 打开你的 NetBird 控制面板
+2. 导航到**网络** > **反向代理** > **服务**
+3. 点击**添加服务**
+4. 在域名选择器中，你应该看到带有**集群**徽标的代理域名（例如 `proxy.example.com`）
+
+如果该域名出现，说明代理已连接并就绪。现在你可以[创建第一个服务](/manage/reverse-proxy#quick-start)。
+
+<Note>
+要通过此代理提供[智能体网络](/agent-network)服务，请在 `proxy.env` 中添加 `NB_PROXY_PRIVATE=true` 并重建代理（`docker compose up -d proxy`）。除代理重启期间的短暂中断外，你现有的服务仍可继续工作。要显示**智能体网络**菜单（控制面板 v2.90.0 或更高版本），还需在 `dashboard.env` 中添加 `NETBIRD_AGENT_NETWORK_ENABLED=true` 并运行 `docker compose up -d dashboard`。有关包含提供者和策略的完整设置，请参阅[为现有自托管部署启用智能体网络](/agent-network/existing-self-hosted)。
+</Note>
+
+### 步骤 7（可选）：启用 CrowdSec IP 信誉
+
+[CrowdSec](https://www.crowdsec.net) 是一个开源安全引擎，可在其社区网络中共享威胁情报。与 NetBird 代理集成后，它会将每个传入的客户端 IP 与已知恶意地址的本地缓存进行比对，并在这些 IP 到达你的服务之前将其阻止。此步骤完全可选。
+
+<Note>
+**代理已在运行？** 如果你之前已完成步骤 1-6，现在回来添加 CrowdSec，请从这里开始。以下说明无论你是首次设置代理，还是为现有代理部署添加 CrowdSec，都适用。
+</Note>
+
+CrowdSec LAPI（本地 API）容器与你的部署并行运行，从社区黑名单同步判定，并通过流式 bouncer 将其提供给代理。代理对每个服务支持两种执行模式：
+
+| 模式 | 行为 |
+|------|----------|
+| **enforce** | 被阻止的 IP 会立即被拒绝。如果 bouncer 尚未同步，则连接也会被拒绝（失败即关闭）。 |
+| **observe** | 被阻止的 IP 会被记录但不会被拒绝。可先在强制执行前使用它评估 CrowdSec。 |
+
+#### 7a. 添加 CrowdSec 容器
+
+将以下服务添加到你的 `docker-compose.yml`：
+
+```yaml
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.1
+    container_name: netbird-crowdsec
+    restart: unless-stopped
+    networks: [netbird]
+    environment:
+      COLLECTIONS: crowdsecurity/linux
+    volumes:
+      - ./crowdsec:/etc/crowdsec
+      - crowdsec_db:/var/lib/crowdsec/data
+    healthcheck:
+      test: ["CMD", "cscli", "lapi", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    labels:
+      - traefik.enable=false
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "500m"
+        max-file: "2"
+```
+
+将 `crowdsec_db:` 添加到顶层 `volumes:` 部分，并更新代理的 `depends_on`，使其等待 CrowdSec 健康：
+
+```yaml
+  proxy:
+    depends_on:
+      netbird-server:
+        condition: service_started
+      crowdsec:
+        condition: service_healthy
+```
+
+如果你使用本指南的旧版本安装了代理，请确认其配置[保留了原始客户端 IP](#preserve-client-ip-addresses-through-traefik)。如果每个请求看起来都来自 Traefik，CrowdSec 就无法做出正确判定。
+
+#### 7b. 启动 CrowdSec 并注册 bouncer
+
+```bash
+mkdir -p crowdsec
+docker compose up -d crowdsec
+```
+
+等待容器变为健康状态：
+
+```bash
+docker compose exec crowdsec cscli lapi status
+```
+
+然后注册一个 bouncer：
+
+```bash
+docker compose exec crowdsec cscli bouncers add netbird-proxy -o raw
+```
+
+这会输出一个 API 密钥。请复制它。
+
+#### 7c. 配置代理
+
+将以下行添加到 `proxy.env`：
+
+```bash
+NB_PROXY_CROWDSEC_API_URL=http://crowdsec:8080
+NB_PROXY_CROWDSEC_API_KEY=<bouncer-key-from-above>
+```
+
+然后重启代理：
+
+```bash
+docker compose up -d proxy
+```
+
+此时，代理日志中**还不会**出现 CrowdSec 相关内容：
+
+```bash
+docker compose logs proxy | grep -i crowdsec
+```
+
+此处输出为空是预期现象。流式 bouncer 采用懒启动方式：在步骤 7d 中至少有一个服务启用 CrowdSec 之前，它不会连接到 LAPI。
+
+要确认代理已加载配置，请改为检查集群现在是否通告了 CrowdSec 支持：
+
+```bash
+curl -s -H "Authorization: Token <your-pat>" \
+  https://<your-domain>/api/reverse-proxies/clusters | jq '.[].supports_crowdsec'
+```
+
+此命令应返回 `true`。在控制面板中，对应的检查是反向代理服务的**访问控制**选项卡上现在会出现一个 **CrowdSec IP 信誉**下拉菜单。
+
+#### 7d. 按服务启用
+
+必须通过控制面板中**访问控制**下的设置为每个服务单独启用 CrowdSec。将 CrowdSec 模式设置为 **enforce** 或 **observe**。
+
+当第一个服务设置为 `enforce` 或 `observe` 后，bouncer 会启动，代理会记录连接日志：
+
+```bash
+docker compose logs proxy | grep -i crowdsec
+```
+
+```text
+netbird-proxy  | INFO proxy/internal/crowdsec/bouncer.go:70: connecting to CrowdSec LAPI at http://crowdsec:8080
+netbird-proxy  | INFO proxy/internal/crowdsec/registry.go:94: CrowdSec bouncer started
+netbird-proxy  | INFO proxy/internal/crowdsec/bouncer.go:187: CrowdSec bouncer synced initial decisions
+```
+
+bouncer 每 10 秒重新轮询一次 LAPI。你可以在 CrowdSec 端使用 `cscli bouncers list` 确认，该命令会显示 `netbird-proxy` 最近的 **Last API pull** 时间。
+
+![CrowdSec IP 信誉概览](/docs-static/img/selfhosted/maintenance/crowdsec-overview.png)
+
+<Warning>
+在 **enforce** 模式下，如果 bouncer 尚未完成与 LAPI 的初始同步，则到该服务的所有连接都将被拒绝。这是设计使然（失败即关闭）。如果你希望在初始部署期间避免这种情况，请先从 **observe** 模式开始。
+</Warning>
+
+#### 7e. 注册 CrowdSec Console（可选）
+
+CrowdSec Console 提供一个 Web 控制面板，用于监控判定、管理告警和订阅高级黑名单。注册是可选的：即使不注册，社区黑名单也能正常工作。
+
+```bash
+docker compose exec crowdsec cscli console enroll <your-enrollment-key>
+```
+
+在 [app.crowdsec.net](https://app.crowdsec.net) 获取你的注册密钥。
+
+#### CrowdSec 环境变量
+
+| 变量 | 描述 |
+|----------|-------------|
+| `NB_PROXY_CROWDSEC_API_URL` | CrowdSec LAPI URL。示例：`http://crowdsec:8080`。留空则禁用 CrowdSec。 |
+| `NB_PROXY_CROWDSEC_API_KEY` | 由 `cscli bouncers add` 生成的 bouncer API 密钥。 |
+
+#### CrowdSec 故障排查
+
+**bouncer 无法连接**：检查 CrowdSec 容器是否健康，以及能否从代理容器访问：
+
+```bash
+docker compose exec proxy wget -qO- http://crowdsec:8080/v1/decisions/stream --header "X-Api-Key: <your-key>" 2>&1 | head
+```
+
+如果此操作失败，请确认两个容器是否位于同一个 Docker 网络上。
+
+**启用 enforce 模式后所有连接都被拒绝**：这通常意味着 bouncer 尚未完成初始同步。请在代理日志中查找 `CrowdSec bouncer synced initial decisions` 消息。如果没有该消息，可能是 LAPI 无法访问或 API 密钥不正确。在问题得到解决之前，请将受影响的服务切换为 **observe** 模式。
+
+请注意，只有在服务启用 CrowdSec 之后（步骤 7d）才会出现该消息。在此之前没有该消息是正常的，并不表示存在问题。
+
+**新安装后没有判定**：新注册的 CrowdSec 实例会收到空的社区黑名单，并在下一次计划同步（最长两小时后）拉取完整列表。启动日志直接说明了这一点：
+
+```text
+capi/community-blocklist : received 0 new entries (expected if you just installed crowdsec)
+Start pull from CrowdSec Central API (interval: 1h59m7s once, then 2h0m0s)
+```
+
+在首次拉取完成之前，`enforce` 模式的服务没有任何可执行的判定，流量会正常通过。要立即验证执行效果，可使用手动判定（见下文），因为本地判定会立即生效。
+
+**检查生效中的判定**：
+
+```bash
+# List locally-generated and manually-added decisions
+docker compose exec crowdsec cscli decisions list
+
+# List community blocklist decisions (hidden from the default view)
+# --limit bounds alerts, not decisions, so pipe through head
+docker compose exec crowdsec cscli decisions list --origin CAPI | head -20
+
+# Ban an IP for 1 hour (for testing)
+docker compose exec crowdsec cscli decisions add --ip 1.2.3.4 --duration 1h --reason "manual test"
+
+# Remove all decisions for an IP
+docker compose exec crowdsec cscli decisions delete --ip 1.2.3.4
+```
+
+`cscli decisions list` 默认排除来自 CAPI 的判定，因此它可能只显示少量条目，而引擎实际持有数千条。要估算黑名单规模，请读取 `cs_active_decisions` 仪表指标，该指标按 `origin`/`reason`/`action` 组合分别报告，而不是作为单一总数：
+
+```bash
+docker compose exec crowdsec sh -c "wget -qO- http://127.0.0.1:6060/metrics" | grep '^cs_active_decisions'
+```
+
+<Warning>
+`cscli decisions delete --all` 会删除所有判定，包括整个已同步的社区黑名单。重启 CrowdSec 可能不会立即重新拉取：启动时会尝试拉取，但如果上一次 CAPI 拉取时间较近，该请求会被跳过，恢复工作将留到最长两小时后的下一次计划拉取。在此之前，实例将在没有社区信誉数据的情况下运行。建议使用 `--ip` 进行定向删除。
+</Warning>
+
+## 为外部身份提供者配置 SSO
+
+### 适用范围
+
+本节适用于使用**独立外部身份提供者**（Auth0、Okta、Keycloak、Zitadel 等）而非内置 IdP（Dex）的**多容器**部署。如果你运行的是组合容器，或使用快速入门脚本以默认设置部署，那么你使用的是内置 IdP，可以跳过本节 —— 回调会自动注册。
+
+### 为什么需要这样做
+
+反向代理 SSO 功能通过 OAuth2/OIDC 流程对用户进行身份验证，该流程会重定向到管理服务上的回调端点（`/api/reverse-proxy/callback`）。内置 IdP 会自动注册此回调，但外部 IdP 需要手动配置。如果不进行此配置，反向代理服务上的 SSO 身份验证将静默失败。
+
+### 方案 A：快速修复（保留你的外部 IdP）
+
+如果你想继续使用当前的外部身份提供者，请按照以下步骤操作：
+
+#### 步骤 1：向 management.json 添加回调 URL（仅多容器）
+
+将 `AuthCallbackURL` 和 `AuthClientID` 字段添加到 `management.json` 的 `HttpConfig` 部分：
+
+```json
+"HttpConfig": {
+  ...existing fields...,
+  "AuthClientID": "<your-auth-client-id>",
+  "AuthCallbackURL": "https://<your-management-domain>/api/reverse-proxy/callback"
+}
+```
+
+将 `<your-management-domain>` 替换为你的 NetBird 管理服务域名（与控制面板使用的域名相同）。将 `<your-auth-client-id>` 替换为你的身份提供者提供的 OAuth2 客户端 ID（与控制面板应用使用的客户端 ID 相同）。
+
+#### 步骤 2：在 IdP 中注册回调
+
+在你的身份提供者的应用设置中，将以下 URL 添加为允许的重定向 URI / 回调 URL：
+
+```
+https://<your-management-domain>/api/reverse-proxy/callback
+```
+
+这是在任何现有重定向 URI（例如 `/auth` 或 `/silent-auth`）之外额外添加的。
+
+常见提供者中此设置的位置：
+
+| 提供者 | 添加重定向 URI 的位置 |
+|----------|-------------------------------|
+| Auth0 | Application > Settings > Allowed Callback URLs |
+| Okta | Application > General > Login redirect URIs |
+| Keycloak | Client > Settings > Valid redirect URIs |
+| Zitadel | Application > Redirect Settings > Redirect URIs |
+| 通用 OIDC | 请参阅你的提供者文档 |
+
+#### 步骤 3：重启管理服务
+
+重启管理服务以使配置更改生效：
+
+```bash
+docker compose restart management
+```
+
+### 方案 B：迁移到内置 IdP（推荐）
+
+内置 IdP（Dex）会自动处理反向代理回调注册 —— 无需手动配置。如果你希望采用更简单的设置，请考虑迁移到内置 IdP。
+
+使用内置 IdP 时，外部身份提供者仍可作为**连接器**与本地身份验证一起使用。这意味着你的用户可以继续使用其现有账户（Google、Okta、Keycloak 等）登录，而由内置 IdP 管理 OIDC 层。
+
+有关将外部 IdP 添加为连接器的说明，请参阅[身份提供者页面](/selfhosted/identity-providers)。
+
+<Note>
+从独立外部 IdP 迁移到以你的 IdP 作为连接器的内置 IdP 需要进行用户 ID 迁移。请参阅[迁移指南](/selfhosted/identity-providers#migration-guide-and-backwards-compatibility)或联系 [support@netbird.io](mailto:support@netbird.io) 寻求帮助。
+</Note>
+
+### 验证
+
+为外部身份提供者配置 SSO 后，验证其是否正常工作：
+
+1. 创建一个启用了 **SSO 身份验证**的反向代理服务
+2. 在无痕/隐私浏览器窗口中打开服务 URL
+3. 确认你被重定向到 IdP 登录页面
+4. 完成身份验证后，确认你被重定向回该服务并可访问它
+
+如果重定向失败或你看到来自 IdP 的错误，请仔细检查回调 URL 是否已在你的配置（多容器部署为 `management.json`）和身份提供者设置中正确注册。
+
+## 通过 Traefik 连接而非 Docker 网络
+
+如果你的代理容器无法直接访问管理容器 —— 例如它们运行在**不同的主机**上 —— 你可以改为让代理的管理连接经过 Traefik 路由。这需要三个额外的配置步骤。
+
+### 1. 添加 ProxyService gRPC 路由
+
+代理通过两个 gRPC 服务与管理服务通信：`ManagementService` 和 `ProxyService`。两条路径都必须通过 Traefik 路由。在你的 `docker-compose.yml` 中找到现有的 gRPC 路由器标签 —— 在标准部署中该标签为 `traefik.http.routers.netbird-grpc` —— 并添加 `ProxyService` 路径前缀：
+
+```
+traefik.http.routers.netbird-grpc.rule=Host(`netbird.example.com`) && (PathPrefix(`/signalexchange.SignalExchange/`) || PathPrefix(`/management.ManagementService/`) || PathPrefix(`/management.ProxyService/`))
+```
+
+如果没有 `/management.ProxyService/` 路由，代理将无法向管理服务注册。
+
+### 2. 修复 DNS 解析（仅限同主机）
+
+<Note>
+如果你的代理和管理服务运行在**不同的主机**上（这也是通过 Traefik 路由的典型原因），可以跳过此步骤。代理会通过常规 DNS 将你的管理域名解析为远程主机的公网 IP。
+</Note>
+
+如果你的代理和 Traefik 运行在**同一主机**上，但仍需要通过 Traefik 路由（而不是使用上方的[直接 Docker 网络连接](#proxy-environment-variables)），则代理必须将管理域名解析为 Traefik 的容器 IP。否则，该域名会解析为主机的公网 IP，连接会通过外部接口回环 —— 即发夹 NAT 问题。
+
+要在同一主机上修复 DNS 解析，请为 Traefik 容器分配静态 IP，并向代理服务添加 `extra_hosts` 条目：
+
+```yaml
+# In your docker-compose.yml
+
+networks:
+  netbird:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+
+services:
+  traefik:
+    # ...existing traefik config...
+    networks:
+      netbird:
+        ipv4_address: 172.30.0.10
+
+  proxy:
+    # ...existing proxy config...
+    extra_hosts:
+      - "netbird.example.com:172.30.0.10"
+```
+
+将 `netbird.example.com` 替换为你的实际管理域名。
+
+### 3. 增加 Traefik 的 gRPC 空闲超时
+
+对于代理与管理服务之间使用的长连接 gRPC 流，Traefik 默认的空闲超时（180 秒）太短。如果不增加该值，代理会报告连接超时错误，控制面板可能会显示代理代理程序处于离线状态。
+
+将以下内容添加到你的 Traefik 静态配置中：
+
+```yaml
+# In traefik.yml
+entryPoints:
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        idleTimeout: "0"
+```
+
+或作为命令行参数：
+
+```yaml
+# In docker-compose.yml
+services:
+  traefik:
+    command:
+      # ...existing args...
+      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
+```
+
+最后，更新 `proxy.env` 以通过 Traefik 连接，并移除 `NB_PROXY_ALLOW_INSECURE`：
+
+```bash
+NB_PROXY_MANAGEMENT_ADDRESS=https://netbird.example.com:443
+# Do NOT set NB_PROXY_ALLOW_INSECURE when connecting over TLS through Traefik
+```
+
+<Warning>
+如果你使用上面的 `extra_hosts` 方法，**必须**为 Traefik 分配静态 IP。否则，Docker 可能在容器重启时分配不同的 IP，`extra_hosts` 条目将静默指向错误的地址。
+</Warning>
+
+## 适用于未使用 Traefik 的用户
+
+如果你的自托管部署当前使用 Nginx、Caddy 或其他反向代理，则需要在启用反向代理功能之前切换到 Traefik。有关为 NetBird 部署配置 Traefik 的分步指南，请参阅 [Traefik 设置说明](/selfhosted/external-reverse-proxy#traefik)。
+
+## 环境变量参考
+
+代理通过环境变量配置（每个变量都对应一个等效的 CLI 标志）。下表按用途分组列出了支持的面向用户的选项。只有 `NB_PROXY_TOKEN` 和 `NB_PROXY_DOMAIN` 是必需的；其余选项都有默认值。
+
+### 核心
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_TOKEN` | 是 | 通过 `netbird-server admin token create`（组合部署）或 `netbird-mgmt admin token create`（多容器）生成的访问令牌。没有该令牌，代理将拒绝启动。 | - |
+| `NB_PROXY_DOMAIN` | 是 | 此代理实例的基础域名（例如 `proxy.example.com` 或 `netbird.example.com`）。决定服务可用的域名。 | - |
+| `NB_PROXY_MANAGEMENT_ADDRESS` | 否 | 你的 NetBird 管理服务的 URL。代理通过 gRPC 连接以注册自身。 | `https://api.netbird.io:443` |
+| `NB_PROXY_ADDRESS` | 否 | 代理监听的地址。 | `:8443`（Docker）、`:443`（二进制文件） |
+| `NB_PROXY_ALLOW_INSECURE` | 否 | 允许与管理服务建立不安全的（非 TLS）gRPC 连接。仅在通过内部 Docker 网络连接时设置为 `true`；对于 `https://` 管理地址，此设置无效。 | `false` |
+| `NB_PROXY_LOG_LEVEL` | 否 | 日志级别：`panic`、`fatal`、`error`、`warn`、`info`、`debug` 或 `trace`。 | `info` |
+| `NB_PROXY_DEBUG_LOGS` | 否 | 启用调试级别日志。**已弃用** —— 请改用 `NB_PROXY_LOG_LEVEL=debug`。 | `false` |
+
+### TLS 证书
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_CERTIFICATE_DIRECTORY` | 否 | 证书文件的存储目录（也是 ACME 签发的证书写入目录）。 | `./certs` |
+| `NB_PROXY_CERTIFICATE_FILE` | 否 | 证书目录中的 TLS 证书文件名（静态证书模式）。 | `tls.crt` |
+| `NB_PROXY_CERTIFICATE_KEY_FILE` | 否 | 证书目录中的 TLS 私钥文件名（静态证书模式）。 | `tls.key` |
+| `NB_PROXY_WILDCARD_CERT_DIR` | 否 | 包含通配符证书对（`<name>.crt`/`<name>.key`）的目录。通配符模式会自动从证书的 SAN 中提取。 | - |
+| `NB_PROXY_CERT_LOCK_METHOD` | 否 | 用于协调多个副本的证书锁定方法：`auto`、`flock` 或 `k8s-lease`。 | `auto` |
+
+### ACME（自动证书）
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_ACME_CERTIFICATES` | 否 | 设置为 `true` 可通过 Let's Encrypt 自动签发 TLS 证书。 | `false` |
+| `NB_PROXY_ACME_CHALLENGE_TYPE` | 否 | ACME 验证类型：`tls-alpn-01`（端口 443）或 `http-01`（需要端口 80）。 | `tls-alpn-01` |
+| `NB_PROXY_ACME_ADDRESS` | 否 | 用于 ACME `http-01` 验证的 HTTP 地址。仅在验证类型为 `http-01` 时使用。 | `:80` |
+| `NB_PROXY_ACME_DIRECTORY` | 否 | ACME 目录 URL。可覆盖以使用 Let's Encrypt 以外的 CA。 | Let's Encrypt 生产环境 |
+| `NB_PROXY_ACME_EAB_KID` | 否 | ACME 外部账户绑定密钥 ID，适用于要求 EAB 注册的 CA。 | - |
+| `NB_PROXY_ACME_EAB_HMAC_KEY` | 否 | ACME 外部账户绑定 HMAC 密钥，适用于要求 EAB 注册的 CA。 | - |
+
+### 网络与转发
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_FORWARDED_PROTO` | 否 | 在 `X-Forwarded-Proto` 标头中向后端报告的值：`auto`、`http` 或 `https`。 | `auto` |
+| `NB_PROXY_TRUSTED_PROXIES` | 否 | 以逗号分隔的可信上游代理 CIDR 范围或单个 IP 地址列表（例如 `10.0.0.0/8,192.168.1.1`），用于 PROXY 协议和转发的客户端 IP。 | - |
+| `NB_PROXY_PROXY_PROTOCOL` | 否 | 在 TCP 监听器上启用 PROXY 协议，以保留 L4 代理背后的客户端 IP。 | `false` |
+| `NB_PROXY_WG_PORT` | 否 | WireGuard 监听端口（`0` = 随机）。固定端口仅适用于单账户部署。 | `0` |
+| `NB_PROXY_EXTERNAL_IP_MAP` | 否 | 以逗号分隔的外部 IP 列表，内置 NetBird 客户端会将其作为 ICE 候选通告，格式为 `IP` 或 `IP/internal-IP-or-interface`（例如 `203.0.113.5/10.0.0.5` 或 `203.0.113.5/eth0`）。格式与客户端的 `--external-ip-map` 标志相同。仅在设置了固定且已转发的 `NB_PROXY_WG_PORT` 时生效。请参阅[启用对等节点间的直连](#enabling-peer-to-peer-connectivity)。 | - |
+| `NB_PROXY_PRESHARED_KEY` | 否 | 代理与对等节点之间隧道的预共享密钥。 | - |
+| `NB_PROXY_SUPPORTS_CUSTOM_PORTS` | 否 | 代理是否可以绑定任意端口用于 UDP/TCP 透传。 | `true` |
+| `NB_PROXY_REQUIRE_SUBDOMAIN` | 否 | 要求在集群域名前带有子域名标签。 | `false` |
+| `NB_PROXY_PRIVATE` | 否 | 使用 NetBird 专属身份验证提供私有服务，只能通过 WireGuard 隧道访问（同时启用按账户的入站监听器）。这是 **Proxy Cluster** 目标类型和 **NetBird-Only Access** 所必需的。`netbirdio/reverse-proxy` 镜像默认以嵌入模式运行，因此在标准自托管部署中设置此项是受支持的：此时集群会报告 `Private` 能力，控制面板的**集群**页面会显示 **Private** 徽标。 | `false` |
+| `NB_PROXY_DIRECT_UPSTREAM_BLOCK_PRIVATE` | 否 | 拒绝**直接上游**拨号到不可公开路由的地址（回环地址、RFC 1918、CGNAT、链路本地地址（包括云元数据服务）、ULA、组播和保留范围）。主机名会在 DNS 解析后进行检查。被拒绝的请求返回 `502 Destination Not Allowed`。在为不受信任的账户提供服务的代理上启用此项；如果服务需要访问 LAN 或 localhost 后端，则保持关闭。通过对等节点的隧道流量不受影响。 | `false` |
+| `NB_PROXY_MAX_DIAL_TIMEOUT` | 否 | 限制每个服务的后端拨号超时（`0` = 不限制），例如 `10s`。 | `0` |
+| `NB_PROXY_MAX_SESSION_IDLE_TIMEOUT` | 否 | 限制每个服务的会话空闲超时（`0` = 不限制），例如 `5m`。 | `0` |
+
+### 可观测性与健康检查
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_HEALTH_ADDRESS` | 否 | 健康检查探针端点的地址（存活/就绪/启动）。 | `localhost:8080` |
+| `NB_PROXY_DEBUG_ENDPOINT` | 否 | 启用调试 HTTP 端点。 | `false` |
+| `NB_PROXY_DEBUG_ENDPOINT_ADDRESS` | 否 | 调试 HTTP 端点的地址。 | `localhost:8444` |
+
+### IP 信誉（CrowdSec）
+
+完整设置请参阅[步骤 7：启用 CrowdSec IP 信誉](#step-7-optional-enable-crowdsec-ip-reputation)。
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_CROWDSEC_API_URL` | 否 | 用于 IP 信誉检查的 CrowdSec LAPI URL（例如 `http://crowdsec:8080`）。留空则禁用 CrowdSec。 | - |
+| `NB_PROXY_CROWDSEC_API_KEY` | 否 | 由 `cscli bouncers add` 生成的 CrowdSec bouncer API 密钥。 | - |
+
+### 地理位置
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_GEO_DATA_DIR` | 否 | GeoLite2 MMDB 文件的目录，用于基于地理位置的访问规则（缺失时自动下载）。 | `/var/lib/netbird/geolocation` |
+
+### 高级隧道调优
+
+这些选项很少需要更改；除非你在调优吞吐量，否则请保持未设置。
+
+| 变量 | 是否必需 | 描述 | 默认值 |
+|----------|----------|-------------|---------|
+| `NB_PROXY_PREALLOCATED_BUFFERS` | 否 | 限制每条隧道的缓冲池（`0` = 不限制，采用上游默认值）。将其设置得低于预分配下限可能导致启动死锁。 | `0` |
+| `NB_PROXY_MAX_BATCH_SIZE` | 否 | 覆盖每条隧道的批处理大小，控制每个接收/TUN 工作线程预分配多少缓冲区（`0` = 平台默认值）。 | `0` |
+
+## 故障排查
+
+### 证书签发失败
+
+**症状**：服务停留在 `certificate_pending` 状态，或进入 `certificate_failed` 状态。
+
+**检查清单**：
+1. 确认端口 443 可从互联网访问（`tls-alpn-01` 验证所需）
+2. 确保通配符 DNS 记录正确解析：`dig myapp.proxy.example.com`
+3. 检查代理日志中的 ACME 错误：`docker compose logs proxy | grep -i acme`
+4. 如果使用 `http-01` 验证类型，请确保端口 80 也可访问
+5. 确保你的防火墙或 CDN 未启用地域封锁 —— Let's Encrypt 会同时从多个全球位置进行验证，阻止非本地 IP 将导致验证失败
+6. 如果在 Traefik 前面还有其他代理或负载均衡器，请确认它支持 `tls-alpn-01` 验证所需的 `acme-tls/1` ALPN 协议。某些服务商（如 Cloudflare）可能不会透传此协议。如果存在此问题，请切换到 `NB_PROXY_ACME_CHALLENGE_TYPE=http-01`
+
+有关 TLS-ALPN-01 要求的完整说明，请参阅 [TLS-ALPN-01 要求](/manage/reverse-proxy#tls-alpn-01-requirements)。
+
+### TLS 透传不生效
+
+**症状**：代理启动，但服务返回 TLS 错误或 Traefik 的默认证书。
+
+**检查清单**：
+1. 确认 Traefik 标签包含 `tls.passthrough=true`
+2. 确认路由器配置为 **TCP** 路由器（而非 HTTP） —— 标签应使用 `traefik.tcp.routers`，而不是 `traefik.http.routers`
+3. 检查 `HostSNI` 规则是否捕获代理域名，并明确排除由 HTTP 路由器处理的主机名
+4. 确认 TCP 路由器设置了 `priority=1`，以便更具体的 TCP 路由器优先
+5. 确保在 Traefik 配置中配置了 `websecure` 入口点
+6. 添加代理容器后重启 Traefik：`docker compose restart traefik`
+
+### 客户端 IP 显示为 Traefik 的地址
+
+**症状**：访问日志、CIDR 规则、国家/地区限制或 CrowdSec 使用的是 Traefik 的 Docker IP，而非原始客户端 IP。
+
+**检查清单**：
+1. 确认代理服务使用了 `pp-v2@file` 服务器传输配置
+2. 确认 `traefik-dynamic.yaml` 启用了 PROXY 协议版本 2
+3. 确认 `NB_PROXY_PROXY_PROTOCOL=true`
+4. 确认 `NB_PROXY_TRUSTED_PROXIES` 包含实际的共享 Docker 网络子网
+5. 更改配置后重建两个服务：`docker compose up -d --force-recreate traefik proxy`
+
+### 端口冲突
+
+**症状**：代理容器启动失败，报地址已被占用错误。
+
+**解决方案**：代理在容器内监听端口 8443。如果同一 Docker 网络上的其他服务使用了端口 8443，请将 `NB_PROXY_ADDRESS` 更改为其他端口，并相应更新 Traefik 标签 `loadbalancer.server.port`。
+
+## 回滚步骤
+
+如果你需要移除代理并恢复到之前的配置：
+
+```bash
+# Stop all services
+docker compose down
+
+# Restore your backup
+cd netbird-backup-YYYYMMDD
+cp docker-compose.yml ../
+
+# Restart without the proxy
+cd ..
+docker compose up -d
+```
+
+你还可以吊销代理令牌，以防止代理重新连接：
+
+```bash
+# Combined container
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token list
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token revoke <token-id>
+
+# Multi-container
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token list
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token revoke <token-id>
+```
+
+## 其他资源
+
+- [反向代理功能文档](/manage/reverse-proxy) —— 服务、目标、域名和身份验证的完整概览
+- [自定义域名](/manage/reverse-proxy/custom-domains) —— 为反向代理服务使用你自己的域名
+- [反向代理配置参考](/selfhosted/maintenance/configuration-files#reverse-proxy-configuration) —— 所有代理环境变量和选项
+- [自托管快速入门](/selfhosted/selfhosted-quickstart) —— 开始使用自托管 NetBird

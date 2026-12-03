@@ -1,0 +1,87 @@
+---
+title: "管理服务的地理位置定位"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 管理服务的地理位置定位
+
+传统上，NetBird 的管理系统一直依赖地理位置数据库。在 0.26.0 版本中，我们引入了对姿态检查（posture checks）的支持。从该版本起，NetBird 使用来自 [MaxMind](https://www.maxmind.com) 的 GeoLite2 City 数据库，根据对等节点的 IP 地址识别其地理位置。
+
+<Note>
+尽管我们分发这些数据库，但所有权仍归 MaxMind 所有。具体细节请参阅 MaxMind 网站上的[许可协议](https://www.maxmind.com/en/geolite2/eula)。
+</Note>
+
+本指南概述了使用 GeoLite2 数据库配置管理服务的步骤。
+
+## 下载数据库
+
+NetBird 应用启动时，管理服务会检查其数据目录中是否存在 GeoLite2 数据库。如果不存在，将从以下 URL 下载数据库：
+
+- GeoLite2 City 数据库：[下载链接](https://pkgs.netbird.io/geolocation-dbs/GeoLite2-City/download?suffix=tar.gz)
+- GeoLite2 City 数据库（SHA256）：[下载链接](https://pkgs.netbird.io/geolocation-dbs/GeoLite2-City/download?suffix=tar.gz.sha256)
+- GeoLite2 City CSV 数据库：[下载链接](https://pkgs.netbird.io/geolocation-dbs/GeoLite2-City-CSV/download?suffix=zip)
+- GeoLite2 City CSV 数据库（SHA256）：[下载链接](https://pkgs.netbird.io/geolocation-dbs/GeoLite2-City-CSV/download?suffix=zip.sha256)
+
+下载完成后，管理系统会准备数据库以供使用。如果数据库已存在，系统将加载并使用现有数据库。
+
+## 更新 GeoLite2 数据库
+
+GeoLite2 数据库每周更新两次，以反映地理位置数据的变化。保持本地 GeoLite2 数据库为最新非常重要。当 `management` 服务启动时，该服务会查询[下载 URL](#downloading-the-databases)以检查当前数据库是否过期。如果数据库已过期或不存在，文件将自动下载并加载。重启 `management` 服务会触发更新检查。
+
+此行为可以通过向 `management` 命令传递 `--disable-geolite-update` 标志，或在[组合配置文件](https://github.com/netbirdio/netbird/blob/318cf59d660ef6195f86b8982d38acb891c0beb6/combined/config-simple.yaml.example#L81)中设置 `disableGeoliteUpdate: true` 来禁用：
+
+```yaml
+disableGeoliteUpdate: true
+```
+
+禁用后，只有当数据目录中没有文件时，服务才会下载 geolite 数据库。如果存在多个数据库，将加载日期最新的那个。如果数据库不存在，它会被下载并加载，但在后续重启 `management` 服务时不会更新。
+
+## 完全禁用地理位置定位
+
+如果您不需要基于地理位置的姿态检查，可以通过设置环境变量来完全禁用地理位置服务：
+
+```bash
+NB_DISABLE_GEOLOCATION=true
+```
+
+设置后，管理服务将跳过地理位置初始化，不会尝试下载任何数据库。
+
+## 故障排查：受限网络中 GeoLite2 下载失败
+
+在某些网络环境中，从 `pkgs.netbird.io` 自动下载 GeoLite2 数据库可能会失败。这通常发生在以下情况：
+
+- 企业防火墙执行**深度包检测（DPI）**，拦截 HTTPS 流量并使用内部证书颁发机构重新签发证书。管理服务无法验证这些被拦截的证书，导致下载过程中出现 TLS 错误。
+- 到 `pkgs.netbird.io` 的出站访问被**防火墙规则**或代理限制**阻止**。
+- 服务器**完全没有互联网访问**（隔离网络环境）。
+
+有关此问题的更多背景，请参阅 [netbirdio/netbird#5216](https://github.com/netbirdio/netbird/pull/5216)。
+
+如果您受到影响，可以手动提供 GeoLite2 数据库文件，而不依赖自动下载：
+
+1. **禁用自动更新**：传递 `--disable-geolite-update` 标志或在配置中设置 `disableGeoliteUpdate: true`，以防止服务器尝试下载或覆盖数据库。
+
+2. 从 [MaxMind 的 GeoLite2 页面](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/)**下载 GeoLite2 City 数据库**。您需要一个免费的 MaxMind 账户才能下载 MMDB 文件。
+
+3. **将文件放入管理服务数据目录**，命名格式为 `GeoLite2-City_YYYYMMDD.mmdb`（例如 `GeoLite2-City_20260127.mmdb`）。
+
+### 定位数据目录
+
+对于基于 Docker 的自托管部署，管理服务数据存储在 Docker 卷中。您可以在以下位置找到它：
+
+```
+/var/lib/docker/volumes/netbird_data/_data/
+```
+
+目录内容大致如下：
+
+```bash
+root@selfhosted-1:/var/lib/docker/volumes/netbird_data/_data# ls -l
+total 72452
+-rw-r--r-- 1 root root 63524357 Feb 13 23:00 GeoLite2-City_20260127.mmdb
+-rw-r--r-- 1 root root   425984 Feb 17 19:31 events.db
+-rw-r--r-- 1 root root  7307264 Feb 13 23:00 geonames_20260127.db
+-rw-r--r-- 1 root root    98304 Feb 18 14:07 idp.db
+-rw-r--r-- 1 root root  2826240 Feb 18 14:07 store.db
+```
+
+将下载的 GeoLite2 MMDB 文件复制到此目录，然后重启管理服务。服务器将检测并加载现有数据库文件，而不会尝试下载。

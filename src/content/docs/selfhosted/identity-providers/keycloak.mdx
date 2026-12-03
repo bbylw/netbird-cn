@@ -1,0 +1,292 @@
+---
+title: "自托管 NetBird 与 Keycloak"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 与 Keycloak
+
+[Keycloak](https://www.keycloak.org/) 是由 Red Hat 维护的开源身份和访问管理解决方案。它提供单点登录、社交登录、用户联合、细粒度授权，并支持 OpenID Connect、OAuth 2.0 和 SAML 2.0 协议。
+
+## 管理设置（推荐）
+
+直接在 NetBird 管理 Dashboard 中将 Keycloak 添加为外部 IdP。这是最简单的方法，推荐给大多数部署。
+
+### 先决条件
+
+- 启用了嵌入式 IdP 的自托管 NetBird
+- 运行启用了 SSL 的 Keycloak 实例
+- NetBird 服务器能够访问 Keycloak 的 issuer URL（例如 `https://keycloak.example.com/realms/netbird`）并信任 Keycloak 的证书。如果该证书由你组织自己的证书颁发机构（内部 CA）签发，请参阅[使用内部 CA 证书的 Keycloak](#keycloak-with-a-certificate-from-an-internal-ca)。
+
+### 第 1 步：在 Keycloak 中创建 Realm
+
+1. 打开 Keycloak 管理控制台
+2. 将鼠标悬停在左上角的 realm 下拉菜单上（显示 `Master` 或你当前的 realm）
+3. 点击 **Create Realm**（创建 Realm）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/01_create-realm-keycloak.png" alt="创建 Realm" className="imagewrapper-big"/>
+</p>
+
+4. 填写：
+   - **Realm name**：`netbird`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/02_realm-name-keycloak.png" alt="Realm 名称" className="imagewrapper-big"/>
+</p>
+
+5. 点击 **Create**
+6. 验证 realm 下拉菜单中现在选择了 `netbird`
+
+### 第 2 步：在 Keycloak 中创建用户
+
+1. 确保选择了 `netbird` realm
+2. 点击 **Users**（用户，左侧菜单）
+3. 点击 **Create new user**（创建新用户）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/03_create-user-keycloak.png" alt="创建新用户" className="imagewrapper-big"/>
+</p>
+
+4. 填写：
+   - **Username**：`netbird`（或你偏好的用户名）
+   - **Email**：你的电子邮件地址
+5. 点击 **Create**
+6. 点击 **Credentials**（凭据）选项卡
+7. 点击 **Set password**（设置密码）
+8. 填写密码并将 **Temporary** 设置为 `Off`
+9. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/04_user-password-keycloak.png" alt="用户密码" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：开始在 Keycloak 中创建客户端
+
+1. 点击 **Clients**（客户端）→ **Create client**（创建客户端）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/05_create-client-keycloak.png" alt="创建客户端" className="imagewrapper-big"/>
+</p>
+
+2. 填写表单：
+   - **Client type**：`OpenID Connect`
+   - **Client ID**：`netbird`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/06_openid-clientid-keycloak.png" alt="OpenID 客户端 ID" className="imagewrapper-big"/>
+</p>
+
+3. 点击 **Next**（下一步）
+4. 在 Capability config 上：
+   - 启用 **Client authentication**（客户端身份验证）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/07_client-auth-on-keycloak.png" alt="已启用客户端身份验证" className="imagewrapper-big"/>
+</p>
+
+5. 点击 **Next**
+6. 在 Login settings 页面上，**暂时不要点击 Save**——你将在第 4 步添加重定向 URI
+
+### 第 4 步：从 NetBird 获取重定向 URL
+
+1. 打开新标签页或窗口并登录 NetBird Dashboard
+2. 导航到 **Settings**（设置）→ **Identity Providers**（身份提供者）
+3. 点击 **Add Identity Provider**（添加身份提供者）
+4. 选择 **Keycloak**（如果 Keycloak 未列出，则选择 **Generic OIDC**）
+5. 填写字段（**Client Secret** 暂时可以留空）：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | Generic OIDC（如果尚未选择） |
+| 名称 | Keycloak（或你偏好的显示名称） |
+| Client ID | `netbird`（来自第 3 步） |
+| Client Secret | 暂时留空 |
+| Issuer | `https://keycloak.example.com/realms/netbird` |
+
+6. NetBird 会显示一个 **Redirect URL**——**复制此 URL**（但暂时不要点击 **Add Provider**）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/08_copy-redirect-url-keycloak.png" alt="从 NetBird 复制重定向 URL" className="imagewrapper-big"/>
+</p>
+
+### 第 5 步：在 Keycloak 中完成客户端配置
+
+1. 返回 Keycloak 管理控制台标签页
+2. 在 Login settings 页面上：
+   - 在 **Valid redirect URIs** 下，粘贴你从 NetBird 复制的重定向 URL
+   - *（可选）* 在 **Valid post logout redirect URIs** 下，添加 `https://netbird.example.com/oauth2/logout/callback`（将 `netbird.example.com` 替换为你的 NetBird Dashboard 域名），以便注销后干净地重定向回 NetBird
+3. 点击 **Save**
+4. 转到 **Credentials** 选项卡并复制 **Client secret**——第 6 步会用到
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/09_copy-client-secret-keycloak.png" alt="复制客户端密钥" className="imagewrapper-big"/>
+</p>
+
+### 第 6 步：完成 NetBird 设置
+
+1. 返回 NetBird 标签页
+2. 在身份提供者表单中，粘贴你在第 5 步复制的 **Client secret**
+3. 点击 **Add Provider**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/10_netbird-config-keycloak.png" alt="NetBird Keycloak 配置" className="imagewrapper-big"/>
+</p>
+
+### 第 7 步：测试连接
+
+1. 退出 NetBird Dashboard
+2. 在登录页面上，你应该能看到一个"Keycloak"按钮
+3. 点击它并使用你在第 2 步创建的用户凭据进行身份验证
+4. 你应该会被重定向回 NetBird 并登录
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/11_netbird-keycloak-login.png" alt="NetBird Keycloak 登录" className="imagewrapper-big"/>
+</p>
+
+<Note>
+通过 Keycloak 进行身份验证的用户会出现在你的 NetBird 用户列表中，姓名旁边带有 Keycloak 徽章。
+</Note>
+
+### 配置 JWT `groups` 声明
+
+要将 Keycloak 组与 NetBird 同步，你需要创建一个带有组成员映射器的客户端 scope。
+
+#### 第 1 步：创建 groups 客户端 Scope
+
+1. 在 Keycloak 管理控制台中，确保选择了 `netbird` realm
+2. 转到 **Client scopes**（客户端 scope）→ **Create client scope**（创建客户端 scope）
+3. 填写：
+   - **Name**：`groups`
+   - **Type**：`Default`
+   - **Include in token scope**：`On`
+4. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/jwt_create-client-scope.png" alt="创建客户端 scope" className="imagewrapper-big"/>
+</p>
+
+#### 第 2 步：添加组成员映射器
+
+1. 在新创建的 `groups` 客户端 scope 中，转到 **Mappers**（映射器）选项卡
+2. 点击 **Configure a new mapper**（配置新映射器）
+3. 选择 **Group Membership**
+4. 配置映射器：
+   - **Name**：`groups`
+   - **Token Claim Name**：`groups`
+   - **Full group path**：`Off`（推荐，可得到更简洁的组名）
+   - **Add to ID token**：`On`
+   - **Add to access token**：`On`
+   - **Add to userinfo**：`On`
+   - **Add to token introspection**：`Off`
+5. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/jwt_add-group-mapper.png" alt="添加组映射器" className="imagewrapper-big"/>
+</p>
+
+#### 第 3 步：将客户端 Scope 添加到 NetBird 客户端
+
+1. 转到 **Clients** → **netbird**（你的客户端）
+2. 转到 **Client scopes** 选项卡
+3. 点击 **Add client scope**
+4. 选择 **groups** 并将其添加为 **Default**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/jwt_add-client-scope.png" alt="添加客户端 scope" className="imagewrapper-big"/>
+</p>
+
+#### 第 4 步：创建组并分配用户
+
+1. 转到 **Groups**（组）→ **Create group**（创建组）
+2. 按需创建组（例如 `admins`、`developers`）
+3. 转到 **Users** → 选择一个用户 → **Groups** 选项卡
+4. 点击 **Join Group**（加入组）并将用户分配到组中
+
+#### 第 5 步：在 NetBird 中启用 JWT 组同步
+
+1. 在 NetBird Dashboard 中，转到 **Settings** → **Groups**
+2. 启用 **JWT group sync**
+3. 将 **JWT claim** 设置为 `groups`
+4. 可选地配置 **JWT allow groups** 以限制访问
+
+<Note>
+如果启用了 **Full group path**，组名将包含路径（例如 `/admins` 或 `/parent/child`）。禁用它以获得更简洁的名称，如 `admins`。
+</Note>
+
+---
+
+## 独立设置（高级）
+
+使用 Keycloak 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项让你完全控制身份验证和用户管理，推荐给经验丰富的 Keycloak 管理员，因为它还需要额外设置和持续维护。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请返回上面的[管理设置（推荐）](#management-setup-recommended)部分。
+
+有关独立设置的详细说明，请参阅 [自托管 NetBird 的 Keycloak SSO（高级）](/selfhosted/identity-providers/advanced/keycloak)文档。
+
+<Note>
+如果你不想自托管身份和访问管理解决方案，可以使用托管替代方案，如 [Auth0](/selfhosted/identity-providers/managed/auth0)。
+</Note>
+
+---
+
+## 使用内部 CA 证书的 Keycloak
+
+当你添加 Keycloak 时，以及每次 NetBird 服务器启动时，服务器都会从 issuer URL 获取 Keycloak 的 OpenID 配置，而不是通过你的浏览器。如果你组织自己的证书颁发机构（内部 CA）签发了 Keycloak 的证书，服务器不会信任该证书，即使你组织中的每台浏览器都信任它。此时你会看到以下错误之一：
+
+- 添加 Keycloak 失败，提示 `identity provider issuer is unreachable: … x509: certificate signed by unknown authority`。
+- 之前正常工作的提供者在登录页面上点击其按钮时显示 `Connector failed to initialize`。当 `netbird-server` 容器在没有 CA 挂载的情况下被重新创建时（例如在 `docker-compose.yml` 被替换后），就会发生这种情况。
+
+只有 `netbird-server` 容器需要你的 CA 文件；Dashboard 和其他容器不需要。CA 文件会添加到服务器已信任的公共 CA 中，因此与公共服务的连接（例如商业许可证的许可证检查）仍然有效。
+
+1. 在 NetBird 主机上，检查 Keycloak 发送哪些证书：
+
+   ```bash
+   openssl s_client -connect keycloak.example.com:443 -servername keycloak.example.com -showcerts </dev/null 2>/dev/null | grep -E '^ *[0-9] s:'
+   ```
+
+   `0 s:`、`1 s:` 等行是 Keycloak 发送的证书，首先是它自己的证书；只有 `0 s:` 表示它不发送中间 CA。如果 Keycloak 发送了其证书与根 CA 之间的每个中间 CA，或者你的根 CA 直接签发了 Keycloak 的证书，那么 CA 文件只需要你的根 CA 证书。否则，要么为 Keycloak 配置一个证书链文件，包含其自身证书后跟每个中间 CA（首选；这样 CA 文件只包含根证书），要么将 Keycloak 未发送的每个中间 CA 证书添加到 CA 文件中，放在根证书之后。
+2. 在 NetBird 主机上以 PEM 格式保存 CA 文件，例如 `/etc/netbird/certs/internal-ca.pem`。
+3. 在与 `docker-compose.yml` 相同目录的 `docker-compose.override.yml` 中（如果不存在则创建），将 CA 文件挂载到 `netbird-server` 的 `/etc/ssl/certs/`。Docker Compose 会自动读取覆盖文件，因此当你替换 `docker-compose.yml` 时挂载仍然存在；如果你运行 `docker compose -f`，还要传递 `-f docker-compose.override.yml`。如果覆盖文件已有 `netbird-server` 服务，请在其 `volumes:` 键下添加该行：
+
+   ```yaml
+   services:
+     netbird-server:
+       volumes:
+         - /etc/netbird/certs/internal-ca.pem:/etc/ssl/certs/internal-ca.pem:ro
+   ```
+
+4. 使用 `docker compose up -d netbird-server` 重新创建容器。如果添加 Keycloak 失败，请再次添加；如果现有提供者停止工作，请使用 **Keycloak** 按钮登录。
+
+<Note>
+将 CA 文件挂载到 `/usr/local/share/ca-certificates/` 无效：容器不会运行 `update-ca-certificates`。
+</Note>
+
+## 故障排查
+
+### "identity provider issuer is unreachable"或"Connector failed to initialize"错误
+
+- 登录页面上的 `Connector failed to initialize`：服务器无法加载 Keycloak 的 OpenID 配置。每次你点击按钮时它都会重试，因此在 NetBird 主机外部进行的修复（例如防火墙规则）无需重启。原因在 `docker compose logs netbird-server` 的最新 `failed to open connector` 行中。
+- 如果该行或添加 Keycloak 时的错误包含 `x509: certificate signed by unknown authority`：NetBird 服务器不信任 Keycloak 的证书。请参阅[使用内部 CA 证书的 Keycloak](#keycloak-with-a-certificate-from-an-internal-ca)。
+- 如果该行或错误包含 `context deadline exceeded`：NetBird 服务器无法访问 Keycloak 的 issuer URL。请允许从 NetBird 主机到 Keycloak 主机名和端口的 HTTPS。
+
+### "Invalid redirect URI"错误
+
+- 确保重定向 URI 与配置的值完全一致
+- 使用 NetBird 成功弹窗中的确切 URL
+
+### "Invalid token"错误
+
+- 验证 issuer URL 包含 `/realms/netbird`（或你的 realm 名称）
+- 确保 Keycloak 和 NetBird 中的客户端 ID 一致
+- 检查服务器之间的时钟同步
+
+### 用户未出现在 NetBird 中
+
+- 用户会在首次成功登录后出现
+
+---
+
+## 相关资源
+
+- [Keycloak 文档](https://www.keycloak.org/documentation)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

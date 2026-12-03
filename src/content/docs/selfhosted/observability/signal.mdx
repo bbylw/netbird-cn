@@ -1,0 +1,58 @@
+---
+title: "信令指标"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = 'NetBird 信令服务记录的指标。'
+
+# 信令指标
+
+信令服务在对等节点之间代理 WireGuard 握手消息。其指标描述对等节点连接性、消息转发以及 gRPC 服务器本身。
+
+## 端点
+
+| 设置 | 默认值 |
+| --- | --- |
+| 地址 | `0.0.0.0` |
+| 端口 | `9090` |
+| 路径 | `/metrics` |
+| 标志 | `--metrics-port` |
+
+```bash
+netbird-signal run --metrics-port 9090
+```
+
+在组合容器中，指标端口通过 `config.yaml` 中的 `server.metricsPort` 设置，并与管理服务及中继服务共享。请参阅[组合部署](/selfhosted/observability/combined)。
+
+<Note>
+当信令服务作为独立服务运行时，其指标名称**不带前缀**。组合容器会在每个指标名称前注入 `signal_` 前缀，以避免在共享的 `/metrics` 端点上发生冲突 —— 例如，`active_peers` 会变为 `signal_active_peers`。下表显示的是独立运行时的名称。
+</Note>
+
+<Note>
+信令 gRPC 服务器还接入了 OpenTelemetry gRPC 统计处理器。标准的 gRPC 指标序列 —— 包括 `rpc_server_call_duration_seconds_bucket`、`rpc_server_request_size_bytes_bucket` 和 `rpc_server_response_size_bytes_bucket` —— 会与下面的应用指标一起出现。
+</Note>
+
+## 对等节点连接性
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `active_peers` | 仪表 | 当前已连接的对等节点。 |
+| `peer_connection_duration_seconds` | 直方图 | 对等节点的流连接持续时间。单位：秒。 |
+| `registrations_total` | 计数器 | 信令流上的对等节点注册次数。 |
+| `deregistrations_total` | 计数器 | 对等节点注销次数。 |
+| `registration_failures_total` | 计数器 | 对等节点注册失败次数。 |
+| `registration_delay_milliseconds` | 直方图 | 流打开到成功注册之间的延迟。单位：毫秒。 |
+| `get_registration_delay_milliseconds` | 直方图 | 查找已注册对等节点所需时间。单位：毫秒。 |
+
+## 消息转发
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `messages_forwarded_total` | 计数器 | 在对等节点之间成功转发的消息。 |
+| `message_forward_failures_total` | 计数器 | 失败的转发尝试（对等节点离线、发送错误等）。 |
+| `message_forward_latency_milliseconds` | 直方图 | 端到端转发延迟。单位：毫秒。 |
+| `message_size_bytes` | 直方图 | 转发消息的大小。单位：字节。 |
+
+## Grafana 仪表盘
+
+[仪表盘](/selfhosted/observability/dashboards)中提供了现成的信令仪表盘。

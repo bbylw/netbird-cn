@@ -1,0 +1,194 @@
+---
+title: "Duo SSO 与 NetBird 自托管"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Duo SSO 与 NetBird 自托管
+
+[Duo](https://duo.com/) 是思科（Cisco）旗下基于云的身份和访问管理平台，提供单点登录（SSO）、多因素身份验证（MFA）和自适应访问策略。Duo Single Sign-On 充当 OpenID 提供者（OP），在允许访问之前对你的用户进行身份验证并提示其完成双因素身份验证。
+
+## 管理设置
+
+直接在 NetBird 管理控制台中将 Duo 添加为外部身份提供者。这是最简单的方式，推荐用于大多数部署。
+
+### 前提条件
+
+- 已启用嵌入式身份提供者的 NetBird 自托管部署
+- 具有管理员权限的 Duo 账户（Duo Premier、Duo Advantage 或 Duo Essentials 套餐）
+- Duo Single Sign-On 已[配置身份验证源](https://duo.com/docs/sso#configure-duo-single-sign-on)
+
+### 第 1 步：在 Duo 中创建 OIDC 应用
+
+1. 登录 [Duo 管理面板](https://admin.duosecurity.com/)
+2. 导航到 **Applications** → **Application Catalog**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/1_application-catalog.png" alt="应用目录" className="imagewrapper-big"/>
+</p>
+
+3. 搜索 **Generic OIDC Relying Party**（寻找带有“SSO”标签的条目）
+4. 点击 **+ Add** 按钮
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/2_generic-oidc.png" alt="通用 OIDC 依赖方" className="imagewrapper-big"/>
+</p>
+
+5. 为该应用命名，例如 `NetBird SSO`
+6. 在**用户访问**下，授予所选 Duo 组中的用户或所有用户访问权限
+7. 向下滚动到**元数据**部分，记下以下值（第 3 步会用到）：
+    - **Client ID**
+    - **Client Secret**
+    - **Issuer**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/3_metadata.png" alt="Duo 元数据" className="imagewrapper-big"/>
+</p>
+
+8. 保持此选项卡打开，继续执行第 2 步
+
+### 第 2 步：从 NetBird 获取重定向 URL
+
+1. 打开新的选项卡或窗口，登录你的 NetBird 控制台
+2. 导航到**设置** → **身份提供者**
+3. 点击 **Add Identity Provider**
+4. 填写以下字段：
+
+| 字段 | 值 |
+|-------|-------|
+| 类型 | Generic OIDC |
+| 名称 | Duo（或你偏好的显示名称） |
+| Issuer | 来自 Duo 元数据 |
+| Client ID | 来自 Duo 应用元数据（第 3 步后填写） |
+| Client Secret | 来自 Duo 应用元数据（第 3 步后填写） |
+
+<Note>
+**重要：**请完全按照 Duo 元数据部分显示的内容复制 Issuer URL。其格式为 `https://sso-{your-id}.sso.duosecurity.com/oidc/{application-id}`。
+</Note>
+
+5. **复制 NetBird 显示的重定向 URL**（但先不要点击 **Add Provider**）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/4_copy-redirect.png" alt="复制重定向 URL" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：完成 Duo 应用设置
+
+1. 返回 Duo 管理面板选项卡
+2. 向下滚动到**依赖方**部分
+3. 在**登录重定向 URL** 下，输入你从 NetBird 复制的重定向 URL（例如 `https://netbird.example.com/oauth2/callback`）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/5_redirect-urls.png" alt="配置重定向 URL" className="imagewrapper-big"/>
+</p>
+
+<Note>
+Duo SSO 的通用 OIDC 依赖方仅公开**登录重定向 URL**——没有单独的注销/登出重定向字段，因此此处无需配置登出 URL。
+</Note>
+
+4. 在**作用域**下，确保启用以下各项：
+    - **openid**（必需，不可禁用）
+    - **profile**（勾选该框）
+    - **email**（勾选该框）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/6_scopes.png" alt="配置作用域" className="imagewrapper-big"/>
+</p>
+
+5. 向下滚动并点击 **Save**
+
+### 第 4 步：完成 NetBird 设置
+
+1. 返回 NetBird 选项卡
+2. 填入 Duo 元数据部分的 **Client ID** 和 **Client Secret**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/duo/7_netbird-config.png" alt="NetBird 中的 Duo 配置" className="imagewrapper-big"/>
+</p>
+
+3. 点击 **Add Provider**
+
+### 第 5 步：测试连接
+
+1. 退出 NetBird 控制台登录
+2. 在登录页面上，你应该会看到一个“Duo”按钮
+3. 点击它并使用你的 Duo 凭据进行身份验证
+4. 出现提示时完成 Duo 双因素身份验证
+5. 你应该会被重定向回 NetBird 并登录。除非你更改了用户审批设置，否则你需要重新登录本地管理员账户来批准该用户。
+
+<Note>
+Duo Single Sign-On 要求用户完成双因素身份验证。在尝试登录之前，请确保你的用户已注册 Duo MFA。
+</Note>
+
+### 配置 JWT 'groups' 声明
+
+要将 Duo 组与 NetBird 同步，你需要在 Duo OIDC 应用中添加一个包含组声明的自定义作用域。这需要为这些组创建一个[自定义属性](https://duo.com/docs/user-attributes#overview)。
+
+#### 第 1 步：在 Duo 中添加自定义组作用域
+
+1. 在 [Duo 管理面板](https://admin.duosecurity.com/)中，进入 **Applications**
+2. 选择你的 NetBird（通用 OIDC 依赖方）应用
+3. 向下滚动到 **OIDC Response** 部分
+4. 点击 **Add Custom Scope**
+5. 输入作用域名称：`groups`
+6. 在新作用域下点击 **Add Claim**
+7. 配置该声明：
+    - **IdP 属性**：从你的身份验证源中选择或输入组属性
+    - **Claim**：`groups`
+
+8. 点击 **Save**
+
+<Note>
+组属性名称取决于你的 Duo 身份验证源。对于 Active Directory，通常是组成员身份属性。对于 SAML 身份提供者，请确认你的身份提供者会在预期属性中发送组信息。
+</Note>
+
+#### 第 2 步：在 NetBird 中启用 JWT 组同步
+
+1. 在 NetBird 控制台中，进入**设置** → **组**
+2. 启用 **JWT group sync**
+3. 将 **JWT claim** 设置为 `groups`
+4. 可选：配置 **JWT allow groups** 以限制访问
+
+---
+
+## 故障排查
+
+### “Connector failed to initialize”错误
+
+- 确保 **Issuer** URL 完全按照 Duo 元数据部分复制
+- 验证 Duo 中同时启用了 **profile** 和 **email** 作用域
+- 检查 Duo 中的**重定向 URL** 与 NetBird 提供的 URL 完全一致
+- 确保应用已保存，并且你拥有正确的 **Client ID** 和 **Client Secret**
+- 确认你的 Duo 身份验证源配置正确
+
+### “Invalid redirect URI”错误
+
+- 确保重定向 URI 已在 Duo 的**登录重定向 URL** 中配置
+- 检查是否存在尾部斜杠——URL 必须完全匹配
+- 确认 URL 使用 HTTPS
+
+### 用户无法完成身份验证
+
+- 验证用户在 Duo 中拥有该应用的访问权限（检查**用户访问**设置）
+- 确保用户已注册 Duo MFA
+- 检查用户是否属于某个有权访问该应用的组
+
+### 双因素身份验证问题
+
+- Duo 要求所有 SSO 登录都进行 MFA——确保用户已设置好 Duo 身份验证方式
+- 检查你的应用在 Duo 中的[身份验证策略](/docs/policy)设置
+- 确认用户的设备已在 Duo 中注册
+
+### 组未同步
+
+- 验证自定义 `groups` 作用域配置了正确的声明
+- 检查你的身份验证源（AD 或 SAML 身份提供者）是否正在发送组信息
+- 对于 Active Directory，确保组属性映射正确
+
+---
+
+## 相关资源
+
+- [Duo Single Sign-On 文档](https://duo.com/docs/sso)
+- [Duo 管理面板](https://admin.duosecurity.com/)
+- [Duo 通用 OIDC 文档](https://duo.com/docs/sso-oidc-generic)
+- [嵌入式身份提供者概览](/selfhosted/identity-providers/local)

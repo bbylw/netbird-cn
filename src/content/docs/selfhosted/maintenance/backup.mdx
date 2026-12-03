@@ -1,0 +1,235 @@
+---
+title: "备份与恢复自托管 NetBird 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '备份并恢复自托管 NetBird 安装，包括快速启动脚本添加的代理和 CrowdSec 数据。'
+
+# 备份与恢复自托管 NetBird 安装
+
+丢失数据目录的 NetBird 服务器会失去所有账户、对等节点、策略和安装密钥，每个客户端都必须重新注册。本页说明应复制哪些内容，以便新服务器能从旧服务器停下的地方继续运行，以及如何恢复这些副本。
+
+观看视频演示，然后按照下面的步骤备份和恢复你的安装。
+
+<YouTube videoId="hPAvaWMZ2qU" title="备份与恢复自托管 NetBird 安装" />
+
+自托管安装分布在三个位置：
+
+1. **配置文件**位于你运行[安装脚本](/selfhosted/selfhosted-quickstart#installation-script)的目录中。它们描述部署配置。
+2. **Docker 卷**保存状态：管理服务数据库和密钥，如果启用了 CrowdSec，还包括 CrowdSec 数据库。这是无法重新生成的部分。
+3. Docker 卷中的**证书**。Traefik 和代理会自行重新签发这些证书，因此备份它们是可选的。
+
+以下步骤使用 `backup/` 作为目标目录，并假设采用默认快速启动布局以及内置 Traefik 反向代理。如果你的部署早于合并版 `netbird-server` 容器，请跳到[旧版配置（独立容器）](#older-setup-separate-containers)。
+
+## 备份内容
+
+| 项目 | 位置 | 何时存在 | 为何重要 |
+|------|------|----------|----------|
+| `docker-compose.yml`、`config.yaml`、`dashboard.env` | 安装目录 | 始终 | 服务定义和服务器配置。参见[配置文件参考](/selfhosted/maintenance/configuration-files)。 |
+| `proxy.env`、`traefik-dynamic.yaml` | 安装目录 | 启用[反向代理](/manage/reverse-proxy)时 | 代理访问令牌，以及将 TLS 透传给代理的 Traefik 路由规则。 |
+| `crowdsec/` 目录 | 安装目录 | 启用 [CrowdSec](/selfhosted/maintenance/crowdsec) 时 | CrowdSec 配置，挂载到容器的 `/etc/crowdsec`。 |
+| `nginx-netbird.conf`、`caddyfile-netbird.txt`、`npm-advanced-config.txt` | 安装目录 | 设置时选择了外部反向代理 | 供你自己的反向代理使用的片段。如果存在，复制它们无害。 |
+| `.env`，或设置 `NB_AUTH_SECRET` 或 `NB_STORE_ENCRYPTION_KEY` 的密钥存储 | 安装目录，或你的密钥存储 | `netbird-server` 上设置了任一变量时 | 一旦这些密钥从 `config.yaml` 中移除，这里就是它们的唯一副本。参见[将密钥排除在配置文件之外](/selfhosted/maintenance/configuration-files#keeping-secrets-out-of-the-config-file)。没有加密密钥则无法读取恢复后的数据库，没有 `server.authSecret` 则服务器无法启动（除非使用外部中继或 `server.peerAuth.required` 为 `true`）。**必需。** |
+| `netbird-server` 中的 `/var/lib/netbird` | Docker 卷 `netbird_data` | 始终 | 管理服务数据库（默认为 SQLite）、加密密钥和状态。**必需。** |
+| `crowdsec` 中的 `/var/lib/crowdsec/data` | Docker 卷 `crowdsec_db` | 启用 CrowdSec 时 | CrowdSec LAPI 数据库，包括 `proxy.env` 引用的 bouncer 密钥。没有它，恢复后的代理无法向 CrowdSec 认证。 |
+| `proxy` 中的 `/certs` | Docker 卷 `netbird_proxy_certs` | 启用反向代理时 | 代理服务的证书。可选：代理会重新签发，但恢复它们可以避免 Let's Encrypt 请求激增。 |
+| `traefik` 中的 `/letsencrypt` | Docker 卷 `netbird_traefik_letsencrypt` | 内置 Traefik | NetBird 域名本身的证书。可选，理由同上。 |
+
+<Note>
+如果你已将管理服务数据库迁移到 PostgreSQL 或 MySQL，`netbird_data` 卷不再保存它。也要使用数据库服务器自带的工具备份数据库。参见 [PostgreSQL 存储](/selfhosted/maintenance/postgres-store)。
+</Note>
+
+## 创建备份
+
+在安装目录中运行以下命令。
+
+### 1. 停止服务
+
+停止容器可保证数据库副本的一致性。如果不运行 CrowdSec，仅停止 `netbird-server` 就足够了；全部停止是最简单的做法。
+
+```bash
+docker compose stop
+```
+
+### 2. 复制配置文件
+
+备份中包含服务器上的所有密钥。先设置 `umask 077`，并在同一个 shell 中执行其余备份步骤，这样 `backup/` 和归档文件只有你的用户可读：
+
+```bash
+umask 077
+mkdir -p backup
+cp docker-compose.yml config.yaml dashboard.env backup/
+```
+
+如果启用了反向代理，还要复制它的文件：
+
+```bash
+cp proxy.env traefik-dynamic.yaml backup/
+```
+
+如果启用了 CrowdSec，复制其配置目录：
+
+```bash
+cp -r crowdsec backup/crowdsec
+```
+
+如果安装目录中有 `.env` 文件，也要复制它。当你从该文件向 `netbird-server` 传递 `NB_AUTH_SECRET` 和 `NB_STORE_ENCRYPTION_KEY` 时，它们就保存在这里：
+
+```bash
+cp .env backup/
+```
+
+如果这些值来自密钥存储，请确保该存储也已备份。
+
+### 3. 复制数据卷
+
+`docker compose cp` 从已停止的容器读取，因此服务无需运行。
+
+```bash
+docker compose cp -a netbird-server:/var/lib/netbird/ backup/
+```
+
+这会创建 `backup/netbird/`。如果启用了 CrowdSec，也复制其数据库：
+
+```bash
+docker compose cp -a crowdsec:/var/lib/crowdsec/data/ backup/crowdsec_db/
+```
+
+### 4. 可选：复制证书
+
+如果你愿意让 Traefik 和代理在恢复后的服务器上重新申请新证书，可以跳过此步骤。
+
+```bash
+docker compose cp -a proxy:/certs/ backup/proxy_certs/
+docker compose cp -a traefik:/letsencrypt/ backup/traefik_letsencrypt/
+```
+
+### 5. 启动服务并归档备份
+
+```bash
+docker compose start
+tar czf netbird-backup.tar.gz -C backup .
+```
+
+将 `netbird-backup.tar.gz` 移出服务器。它包含管理服务数据库的加密密钥以及配置文件中的所有密钥，因此要像对待私钥一样对待它。
+
+例如，**在本地机器上**运行以下命令，通过 SSH 下载归档文件。将 `user`、`server` 和 `/path/to/netbird` 分别替换为你的 SSH 用户名、服务器地址和 NetBird 安装目录：
+
+```bash
+umask 077
+scp user@server:/path/to/netbird/netbird-backup.tar.gz .
+```
+
+这会将归档保存在你当前的本地目录中。请将其存放在安全位置。
+
+## 在新服务器上恢复
+
+恢复后的服务器必须能通过与原服务器相同的域名访问。对等节点、控制台和中继都使用该域名配置，因此当 DNS 指向新 IP 地址后，客户端无需重新注册即可重新连接。
+
+<Note>
+对于计划性地迁移到其他 IP 地址，请提前在域名注册商或 DNS 提供商的管理控制台中降低相关 DNS 记录的 TTL。如果提供商支持，使用 60 秒，否则使用可用的最小值。切换 IP 地址前至少要等待**原来的 TTL**：几小时可能足够，但如果原来的 TTL 是 86400 秒，则需要 24 小时。降低 TTL 不会缩短已缓存记录的存活时间。
+
+恢复并启动新服务器后，将域名的 `A` 记录（如果使用 IPv6，还包括 `AAAA` 记录）更新为其新 IP 地址。也要更新所有指向旧服务器的通配符或其他记录。客户端重新连接并确认恢复成功后，将 TTL 恢复为常规值。对于非计划性恢复，新服务器准备就绪后立即更新 DNS；客户端可能会继续使用旧 IP，直到缓存记录过期。
+</Note>
+
+开始之前：
+
+- 安装 Docker 和 Docker Compose。
+- 开放与旧服务器相同的端口：TCP 80 和 443，用于 STUN 的 UDP 3478，如果启用了反向代理，还包括 UDP 51820。
+- 将 `netbird-backup.tar.gz` 复制到新服务器。
+
+### 1. 解包备份并恢复配置文件
+
+```bash
+mkdir -p netbird backup
+tar xzf netbird-backup.tar.gz -C backup
+cd netbird
+cp ../backup/docker-compose.yml ../backup/config.yaml ../backup/dashboard.env .
+```
+
+如果备份中包含反向代理，也要恢复其文件：
+
+```bash
+cp ../backup/proxy.env ../backup/traefik-dynamic.yaml .
+```
+
+如果备份中包含 CrowdSec，也要恢复其配置目录：
+
+```bash
+cp -r ../backup/crowdsec .
+```
+
+如果备份中包含 `.env` 文件，也恢复它：
+
+```bash
+cp ../backup/.env .
+```
+
+如果 `NB_AUTH_SECRET` 或 `NB_STORE_ENCRYPTION_KEY` 来自密钥存储，请在下一步创建容器之前让新服务器能够使用它们：容器的环境在创建时就已固定。
+
+### 2. 创建容器但不启动
+
+创建容器也会创建它们的空卷，你将在下一步填充这些卷。
+
+```bash
+docker compose create netbird-server
+```
+
+如果备份中包含 CrowdSec，也创建它：
+
+```bash
+docker compose create crowdsec
+```
+
+### 3. 恢复数据卷
+
+```bash
+docker compose cp -a ../backup/netbird/. netbird-server:/var/lib/netbird/
+```
+
+如果备份中包含 CrowdSec，也恢复其数据库：
+
+```bash
+docker compose cp -a ../backup/crowdsec_db/. crowdsec:/var/lib/crowdsec/data/
+```
+
+### 4. 可选：恢复证书
+
+仅在备份中复制了证书时执行：
+
+```bash
+docker compose create proxy traefik
+docker compose cp -a ../backup/proxy_certs/. proxy:/certs/
+docker compose cp -a ../backup/traefik_letsencrypt/. traefik:/letsencrypt/
+```
+
+### 5. 启动全部服务
+
+```bash
+docker compose up -d
+```
+
+在你的域名下打开控制台，检查对等节点、策略和安装密钥是否都在。DNS 传播完成且对等节点能访问新服务器后，它们会显示为已连接。
+
+## 旧版配置（独立容器）
+
+如果你的部署使用旧版配置，即独立容器（`management`、`signal`、`relay`、`coturn`），请备份配置文件：
+```bash
+mkdir backup
+cp docker-compose.yml Caddyfile dashboard.env management.json relay.env backup/
+```
+
+要保存管理服务数据库：
+```bash
+docker compose stop management
+docker compose cp -a management:/var/lib/netbird/ backup/
+docker compose start management
+```
+
+## 联系我们
+
+如有任何问题，欢迎在 [Slack](/slack-url) 或 [Discord](/discord-url) 上联系我们。
+
+- NetBird 托管版：[https://app.netbird.io](https://app.netbird.io)
+- 欢迎在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)

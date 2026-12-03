@@ -1,0 +1,85 @@
+---
+title: "在 NetBird Cloud 上使用 IIJ ID"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 NetBird Cloud 上使用 IIJ ID
+
+你可以将 IIJ ID 用作 NetBird 的身份提供者，但这需要一些额外的配置步骤。[IIJ ID](https://www.iij.ad.jp/biz/iid/) 是 Internet Initiative Japan 提供的基于云的 identity 和访问管理服务 (IDaaS)，提供单点登录、多因素身份验证和用户生命周期管理，并支持 OpenID Connect、SAML 和 SCIM。
+
+NetBird 将 IIJ ID 作为自定义 OpenID Connect 应用程序进行集成。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。
+    免费套餐支持 Google、Microsoft 和社交登录。
+    自托管部署在开源社区版和[企业商业许可证](/selfhosted/enterprise)中都支持符合 OIDC 标准的 IdP。请参阅[自托管身份提供者](/selfhosted/identity-providers)。
+</Note>
+
+## 第 1 步：创建自定义 OpenID Connect 应用程序
+
+登录 IIJ ID 控制台并导航到 `Application` > `Application Management`。点击 `Add Application`，然后点击 `Add Custom Application`。
+
+选择 `OpenID Connect Application` 并点击 `Next`。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/iij-id-idp/create-custom-app.png" alt="IIJ ID 自定义应用程序选择器，已选择 OpenID Connect 应用程序" className="imagewrapper-big"/>
+</p>
+
+填写应用程序信息：
+
+- **Application name**：`NetBird`
+- **Application description**：供管理员查看的可选描述
+- **Application logo**：可选的徽标图片（GIF、JPEG、PNG 或 BMP，最大 10 MB）
+
+点击 `Add Application`。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/iij-id-idp/application-information.png" alt="IIJ ID 应用程序信息表单，已为 NetBird 填写" className="imagewrapper-big"/>
+</p>
+
+## 第 2 步：配置联合设置
+
+打开新创建的应用程序，点击 `Edit`，然后选择 `Federation` 选项卡。设置以下内容：
+
+- **Default scopes**：选择 `openid`、`profile` 和 `email`
+- **Application top page URL**：`https://app.netbird.io`
+- **Redirect URLs**：`https://login.netbird.io/login/callback`
+
+点击 `Update`（更新）应用配置。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/iij-id-idp/federation-settings.png" alt="IIJ ID 联合设置，包含 NetBird 重定向 URI 和 OIDC 选项" className="imagewrapper-big"/>
+</p>
+
+## 第 3 步：检索客户端凭据
+
+`Federation` 选项卡还显示 NetBird 所需的 OpenID Connect 提供者信息。复制并安全存储以下内容：
+
+- **Client ID**
+- **Client Secret**
+- **Discovery endpoint**（发现端点）
+
+NetBird 使用发现端点自动解析你的 IIJ ID 租户的授权、令牌和用户信息端点。
+
+## 第 4 步：分配用户
+
+为 NetBird 应用程序分配访问权限，以便用户可以使用 IIJ ID 登录 NetBird。打开应用程序，选择 `Application User`，然后点击 `Add Application User`。选择应获得访问权限的用户或组，选择应用程序是否显示在 **My Applications**（我的应用程序）中，然后点击 `Add Application User`。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/iij-id-idp/assign-users.png" alt="IIJ ID 应用程序用户屏幕，用于向 NetBird 分配用户和组" className="imagewrapper-big"/>
+</p>
+
+## 第 5 步：与 NetBird 分享配置
+
+将以下信息发送到 support@netbird.io 的 NetBird 支持团队：
+
+- **Client ID**
+- **Client Secret**
+- **Discovery endpoint**（你在第 3 步复制的 OpenID 配置 URL）
+- **你的用户的电子邮件域名**
+
+<Note>
+我们建议使用安全渠道分享客户端密钥。你可以发送单独的电子邮件，并使用类似以下的密钥分享服务：<br/>
+- https://onetimesecret.com/en/ <br/>
+- https://password.link/en <br/>
+</Note>

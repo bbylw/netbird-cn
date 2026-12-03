@@ -1,0 +1,55 @@
+---
+title: "企业版 Grafana 仪表盘"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '导入并使用专为自托管 NetBird 企业商业许可证管理服务技术栈构建的 Grafana 仪表盘。'
+
+# 企业版 Grafana 仪表盘
+
+使用[企业商业许可证](/selfhosted/enterprise/getting-started)的自托管 NetBird 技术栈运行的不只是管理服务：在[高可用](/selfhosted/maintenance/scaling/high-availability)模式下，NATS 负责在实例之间承载信令，而 WebSocket 代理则为基于浏览器的客户端提供服务。社区版[管理仪表盘](/selfhosted/observability/dashboards)看不到这些内容；当多租户或高可用部署出现延迟飙升时，问题通常在于*哪个账户或对等节点*负有责任——而不仅仅是*是否*变慢了。
+
+企业版仪表盘可以同时回答这两个问题。它在 `netbirdio/netbird` 仓库中维护，文件为 [`management-enterprise.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/management-enterprise.json)，可以直接导入 Grafana。
+
+## 涵盖内容
+
+该仪表盘分为五行：
+
+| 行 | 显示内容 |
+| --- | --- |
+| General（常规） | 已连接的对等节点（总数、每个实例、历史数据）、gRPC `Sync` / `Login` / `GetServerKey` 速率、延迟（全局和每个账户的 p95）、被阻止请求的速率、存储持久化和事务延迟、IdP 请求速率、HTTP API 读写速率和延迟、PAT 使用情况，以及更新通道的操作、持续时间、通道重建百分比和队列长度。 |
+| NATS | 每个 NATS 节点的订阅和连接数、消息和字节吞吐量、慢消费者事件，以及 NATS 内存使用情况。在[高可用](/selfhosted/maintenance/scaling/high-availability)部署中，NATS 负责在实例之间承载对等节点信令，因此慢消费者大于零意味着某个信令节点失去了连接，对等节点在它重新连接之前失去了信令。在单节点技术栈中，NATS 只承载流量事件，这一行的重要性较低。 |
+| Debugging（调试） | `Sync` / `Login` 请求超过 7 秒高延迟阈值的排名靠前的账户、受影响的账户数量，以及按 `Sync` 日志行数排名靠前的对等节点：这些工具用于找出延迟飙升或重连循环背后的租户或对等节点。 |
+| Network Map（网络映射） | 网络映射计算、序列化和状态检查的延迟、网络映射对象数量，以及按触发资源（策略、组、对等节点、路由等）细分的映射重新计算。在重连高峰期间，映射重新计算是主要的 CPU 开销。 |
+| Browser Client（浏览器客户端） | 活跃的 WebSocket 代理连接、按方向划分的流量，以及按类型划分的错误。WebSocket 代理为基于浏览器的客户端提供 gRPC 的前端服务，因此活跃连接数等于已连接的 Web 客户端数。 |
+
+有关这些面板背后的各项管理指标，请参阅[管理指标参考](/selfhosted/observability/management)。
+
+## 先决条件
+
+- Prometheus 抓取管理的 `/metrics` 端点（请参阅[服务端点](/selfhosted/observability#service-endpoints)）。
+- 对于 NATS 行：Prometheus 抓取 [prometheus-nats-exporter](https://github.com/nats-io/prometheus-nats-exporter)，它暴露了面板查询的 `gnatsd_*` 指标。
+- 对于 Debugging 行中按对等节点的 `Sync` 排名：一个包含管理日志的 Loki 数据源，通过 `logs_datasource` 变量选择。没有 Loki 时，仅该面板为空；仪表盘的其余部分正常工作。
+
+## 导入仪表盘
+
+1. 在 Grafana 中，转到 **Dashboards → New → Import**（仪表盘 → 新建 → 导入）。
+2. 上传 [`management-enterprise.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/management-enterprise.json)（或粘贴其内容），然后点击 **Load**（加载）。
+3. 选择你的 Prometheus 数据源（如果有 Loki 数据源，也一并选择），然后完成导入。
+
+有些面板带有特定于上游部署的值，导入后需要编辑：
+
+- **Highest Syncs by peer key**（按对等节点键统计的最高同步数）日志面板在其 Loki 查询中固定了某个特定的管理实例。
+- **IdP Requests**（IdP 请求）、**Update Channel operations**（更新通道操作）、**Update Channel methods p95 Duration**（更新通道方法 p95 持续时间）以及按实例的 **HTTP request counter**（HTTP 请求计数器）面板，在部分查询中使用了仪表盘未定义的 `$host` 变量进行过滤，因此这些序列保持为空。添加一个与部署的 `host` 标签匹配的 `host` 变量，或者从这些查询中移除 `host="$host"` 过滤器。
+
+## 仪表盘变量
+
+| 变量 | 用途 |
+| --- | --- |
+| `datasource` | 选择 Prometheus 数据源。 |
+| `logs_datasource` | 为基于日志的 Debugging 面板选择 Loki 数据源。 |
+| `job` | 按 Prometheus 抓取任务过滤。 |
+| `instance` | 当运行多个实例时，按管理实例过滤。 |
+| `interval` | 所选面板的聚合间隔（`5m` 或 `60s`）。 |
+
+与社区版仪表盘不同，此仪表盘不定义 `cluster`、`environment` 或 `host` 变量。部分查询仍然引用 `$host`（请参阅上面的导入后编辑说明）。

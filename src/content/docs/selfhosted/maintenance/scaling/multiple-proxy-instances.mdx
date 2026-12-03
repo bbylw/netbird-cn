@@ -1,0 +1,373 @@
+---
+title: "运行多个代理实例"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '在独立服务器上部署多个 NetBird 代理实例，以实现高可用、冗余和地理分布。'
+
+# 运行多个代理实例
+
+运行单个 NetBird 代理实例适用于许多部署，但生产环境通常需要更高的可用性。通过在多台服务器上部署多个代理实例，你可以获得自动故障转移 —— 如果一个实例宕机，其余实例会继续不间断地处理流量。
+
+本指南介绍如何部署额外的代理实例、跨实例管理令牌和 TLS 证书，以及监控代理集群。
+
+## 集群如何工作
+
+```
+                     ┌── HA Cluster ──────────────┐
+      Auth Check     │  *.eu.proxy.example.com    │
+  ◄─────────────────►│                            │
+  │                  │  Proxy W (TLS)             │ ◄── WireGuard ──┐
+  │                  │  Proxy X (TLS)             │ ◄── WireGuard ──┤► NetBird Peer
+  │                  │  Proxy Y (TLS)             │ ◄── WireGuard ──┘   (Service)
+  │                  └────────────────────────────┘
+  │
+Management Service
+(netbird.example.com)
+```
+
+共享相同 `NB_PROXY_DOMAIN` 值的代理实例会自动组成一个集群。每个实例独立地通过 gRPC 连接到管理服务，并以共享域名注册自己。管理服务跟踪所有连接的实例，并向每个实例分发流量配置。
+
+当客户端连接到某个服务域名（例如 `myapp.proxy.example.com`）时，DNS 会解析到运行代理实例的其中一台服务器。该实例处理 TLS 终止，并通过 WireGuard 网格将请求转发到目标。如果该服务器变得不可用，客户端会通过 DNS 故障转移被路由到集群中的另一台服务器。
+
+不存在 leader 选举或实例间通信 —— 每个代理实例独立运行，并从管理服务接收相同的配置。
+
+## 先决条件
+
+在部署额外的代理实例之前，请确保你具备：
+
+- 一个可正常工作的单实例代理部署（如果尚未设置，请参见[启用反向代理](/selfhosted/migration/enable-reverse-proxy)）
+- 一台或多台额外安装了 Docker 的服务器
+- 每台服务器上配置了 Traefik（或所有服务器前面有一个负载均衡器）
+- 能够更新 DNS 记录以指向多台服务器
+- 能够访问管理服务 CLI 以生成代理令牌
+
+### 为跨主机代理准备管理服务
+
+额外的代理实例运行在与管理服务不同的主机上，因此它们无法通过 Docker 网络访问管理容器。每个远程代理通过公网 TLS（`https://netbird.example.com:443`）以 gRPC 连接到管理服务，这意味着管理服务器的 Traefik 必须配置为路由代理使用的 gRPC 流。
+
+如果你还没有在[启用反向代理](/selfhosted/migration/enable-reverse-proxy#connecting-through-traefik-instead-of-docker-network)时完成此操作，请立即更新管理服务：
+
+1. 在管理主机现有的 gRPC 路由器规则中**添加 `ProxyService` gRPC 路径**。在标准部署中，这是 `traefik.http.routers.netbird-grpc` 标签：
+
+   ```
+   traefik.http.routers.netbird-grpc.rule=Host(`netbird.example.com`) && (PathPrefix(`/signalexchange.SignalExchange/`) || PathPrefix(`/management.ManagementService/`) || PathPrefix(`/management.ProxyService/`))
+   ```
+
+   <Warning>
+   请替换整条规则 —— 不要只是把新的 `ProxyService` 子句追加到现有行的末尾。原来的规则用 `))` 闭合了路径组，因此在其后粘贴 `|| PathPrefix(...)` 会把新路径推到 OR 组*之外*：
+
+   ```
+   ...ManagementService/`)) || PathPrefix(`/management.ProxyService/`))
+                          ^ this `)` ends the OR group too early
+   ```
+
+   症状是出现同样的 `transport: received unexpected content-type "text/html"` 错误，很容易让人以为修复没有生效。`ProxyService` 路径必须与其他两条路径位于同一括号内。
+   </Warning>
+
+   如果这条规则中没有 `/management.ProxyService/`，Traefik 会回退到控制台路由器并返回控制台 HTML。代理会将其记录为 `code = Unimplemented ... 404 (Not Found); transport: received unexpected content-type "text/html"`。
+
+2. 在 `websecure` 入口点上**禁用 Traefik 空闲超时**，以免代理与管理服务器之间的长连接 gRPC 流被切断：
+
+   ```yaml
+   # docker-compose.yml on the management host
+   services:
+     traefik:
+       command:
+         # ...existing args...
+         - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0"
+   ```
+
+3. 重启管理主机上的 Traefik：`docker compose up -d traefik`。
+
+<Warning>
+这两项更改都是在**管理服务器**上进行的，而不是在代理主机上。跳过它们是添加远程代理实例时出现 `management connection failed ... 404 (Not Found)` 错误的最常见原因。
+</Warning>
+
+## 令牌管理
+
+每个代理实例都使用访问令牌向管理服务认证。你可以为每个实例生成唯一的令牌，也可以在多个实例之间共享一个令牌。
+
+**推荐：每个实例一个令牌。** 使用唯一令牌可提供更好的可审计性（你可以看到哪个实例连接了），并允许你撤销单个实例的访问权限而不影响其他实例。
+
+为每个实例生成一个令牌。命令因使用合并容器还是旧版多容器配置而异。
+
+**合并容器**（`netbirdio/netbird-server`）：
+
+```bash
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token create \
+  --name "proxy-server-1"
+
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token create \
+  --name "proxy-server-2"
+```
+
+**多容器**（独立的 `netbirdio/management` 镜像）：
+
+```bash
+docker exec -it netbird-management \
+  /go/bin/netbird-mgmt admin token create --name "proxy-server-1"
+docker exec -it netbird-management \
+  /go/bin/netbird-mgmt admin token create --name "proxy-server-2"
+```
+
+为每个令牌使用描述性的 `--name`，这样在列出或撤销令牌时能识别它属于哪个实例：
+
+```bash
+# List all tokens (combined container)
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token list
+
+# List all tokens (multi-container)
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token list
+
+# Revoke a specific instance's token (combined container)
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token revoke <token-id>
+
+# Revoke a specific instance's token (multi-container)
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token revoke <token-id>
+```
+
+<Note>
+令牌仅在创建时显示一次。请立即保存每个令牌 —— 管理服务只存储 SHA-256 哈希，无法取回原始值。
+</Note>
+
+## 部署额外实例
+
+在每台额外服务器上，使用与第一个实例相同的配置设置代理实例，但使用其自己的令牌。
+
+### 步骤 1：创建代理环境文件
+
+在新服务器上创建 `proxy.env` 文件：
+
+```bash
+NB_PROXY_DOMAIN=proxy.example.com
+NB_PROXY_TOKEN=nbx_unique_token_for_this_instance
+NB_PROXY_MANAGEMENT_ADDRESS=https://netbird.example.com:443
+NB_PROXY_ADDRESS=:8443
+NB_PROXY_ACME_CERTIFICATES=true
+NB_PROXY_ACME_CHALLENGE_TYPE=tls-alpn-01
+NB_PROXY_CERTIFICATE_DIRECTORY=/certs
+NB_PROXY_FORWARDED_PROTO=https
+NB_PROXY_PROXY_PROTOCOL=true
+NB_PROXY_TRUSTED_PROXIES=172.30.0.10
+```
+
+`NB_PROXY_DOMAIN` 的值在集群中的所有实例上**必须一致**。每个实例使用唯一的 `NB_PROXY_TOKEN`。此示例为 Traefik 分配静态地址 `172.30.0.10`，因此代理可以信任来自该地址的 PROXY 协议头，而不必信任网络上的每个容器。
+
+### 步骤 2：创建 Docker Compose 文件
+
+在新服务器上创建 `docker-compose.yml`：
+
+```yaml
+services:
+  traefik:
+    image: traefik:v3.7.18
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - "--entrypoints.websecure.address=:443"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.file.filename=/etc/traefik/dynamic.yaml"
+    ports:
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik-dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+    networks:
+      netbird:
+        ipv4_address: 172.30.0.10
+
+  proxy:
+    image: netbirdio/reverse-proxy:latest
+    container_name: netbird-proxy
+    restart: unless-stopped
+    networks: [netbird]
+    depends_on:
+      - traefik
+    env_file:
+      - ./proxy.env
+    volumes:
+      - netbird_proxy_certs:/certs
+    labels:
+      - traefik.enable=true
+      - traefik.tcp.routers.proxy-passthrough.entrypoints=websecure
+      - traefik.tcp.routers.proxy-passthrough.rule=HostSNI(`*`)
+      - traefik.tcp.routers.proxy-passthrough.tls.passthrough=true
+      - traefik.tcp.routers.proxy-passthrough.service=proxy-tls
+      - traefik.tcp.routers.proxy-passthrough.priority=1
+      - traefik.tcp.services.proxy-tls.loadbalancer.server.port=8443
+      - traefik.tcp.services.proxy-tls.loadbalancer.serverstransport=pp-v2@file
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "500m"
+        max-file: "2"
+
+networks:
+  netbird:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+
+volumes:
+  netbird_proxy_certs:
+```
+
+<Note>
+在只运行代理（而非完整 NetBird 技术栈）的额外服务器上，Traefik 配置更简单，因为没有相互竞争的 HTTP 路由器。端口 443 上的所有流量都会透传到代理容器。
+</Note>
+
+在 `docker-compose.yml` 旁边创建 `traefik-dynamic.yaml`，以便 Traefik 将原始客户端地址传递给代理：
+
+```yaml
+tcp:
+  serversTransports:
+    pp-v2:
+      proxyProtocol:
+        version: 2
+```
+
+如果 `172.30.0.0/24` 与主机上已有网络冲突，请选择一个未使用的私有子网，并同时更新子网、网关、Traefik 地址和 `NB_PROXY_TRUSTED_PROXIES`。
+
+### 步骤 3：启动实例
+
+```bash
+docker compose pull
+docker compose up -d
+
+# Verify the proxy is running
+docker compose logs -f proxy
+```
+
+你应该看到日志消息表明代理已连接到管理服务并以集群域名注册。
+
+### 步骤 4：更新 DNS
+
+添加 DNS 记录，使你的代理域名解析到所有运行代理实例的服务器。最简单的方法是使用多条 A 记录：
+
+| 类型 | 名称 | 内容 |
+|------|------|------|
+| `A` | `proxy.example.com` | `<server-1-ip>` |
+| `A` | `proxy.example.com` | `<server-2-ip>` |
+| `A` | `*.proxy.example.com` | `<server-1-ip>` |
+| `A` | `*.proxy.example.com` | `<server-2-ip>` |
+
+当同一名称存在多条记录时，大多数 DNS 提供商会执行轮询解析。如果某台服务器不可达，客户端会重试下一个解析出的 IP。
+
+另外，也可以把所有代理服务器放在一个负载均衡器后面，并将 DNS 指向负载均衡器的地址。
+
+## TLS 证书管理
+
+每个代理实例都需要对其处理的服务域名有效的 TLS 证书。有两种方法，正确的选择取决于集群规模和运维偏好。
+
+### ACME 模式（Let's Encrypt）
+
+使用 `NB_PROXY_ACME_CERTIFICATES=true` 时，每个实例独立地从 Let's Encrypt 供应自己的证书。这是最简单的方法 —— 无需在服务器之间共享证书文件。
+
+每个实例使用配置的挑战类型（`tls-alpn-01` 或 `http-01`）独立完成 ACME 挑战。这意味着每台服务器都必须能在挑战端口上访问自己的域名。
+
+<Note>
+Let's Encrypt 强制实施[速率限制](https://letsencrypt.org/docs/rate-limits/) —— 值得注意的是每个注册域名每周 50 张证书。对大多数部署来说这不是问题，但如果你运行许多实例且有很多服务域名，可能会遇到这些限制。在这种情况下，请考虑改用静态通配符证书。
+</Note>
+
+### 静态证书（通配符）
+
+对于较大的集群，或你希望证书管理保持一致的环境，请使用所有实例共享的通配符证书。这可以避免 ACME 速率限制，也无需每台服务器完成 ACME 挑战。
+
+推荐的做法是将通配符证书和密钥存储在所有代理服务器都能访问的共享 NFS 挂载上。云提供商为此提供托管 NFS 服务 —— 例如 AWS Elastic File System (EFS)、Google Cloud Filestore 或 Azure Files。将共享文件系统挂载到每台服务器上的相同路径，然后配置代理从该路径读取证书：
+
+```bash
+NB_PROXY_DOMAIN=proxy.example.com
+NB_PROXY_CERTIFICATE_FILE=tls.crt
+NB_PROXY_CERTIFICATE_KEY_FILE=tls.key
+NB_PROXY_CERTIFICATE_DIRECTORY=/certs
+```
+
+将共享 NFS 目录以只读绑定挂载的方式挂载到容器中：
+
+```yaml
+volumes:
+  - /mnt/shared-certs:/certs:ro
+```
+
+使用此设置，你只需在一个位置更新证书文件。当你在 NFS 共享上续期或轮换证书时，每个代理实例都会自动获取更改。
+
+<Note>
+代理会监视证书文件的变化并重新加载它们，无需重启。这与共享存储配合无缝工作 —— 在 NFS 共享上续期一次证书，所有实例都会在数秒内开始使用新证书。
+</Note>
+
+### 在 ACME 与静态证书之间选择
+
+| | ACME（Let's Encrypt） | 静态（通配符） |
+|---|---|---|
+| **设置复杂度** | 较低 —— 无需分发证书 | 较高 —— 需要跨服务器的共享 NFS 挂载 |
+| **证书轮换** | 自动 | 在共享挂载上更新一次；所有实例自动重新加载 |
+| **ACME 速率限制** | 每个实例独立供应；大规模时有遇到限制的风险 | 不适用 |
+| **最适合** | 小型集群（2–3 个实例） | 较大的集群或严格的证书管控 |
+
+## 监控与故障转移
+
+### 验证集群状态
+
+部署完所有实例后，验证它们已连接：
+
+1. 打开 NetBird 控制台，导航到 **Networking** > **Reverse Proxy** > **Services**
+2. 点击 **Add Service** 并查看域名选择器 —— 你的集群域名应带有一个 **Cluster** 徽章显示
+3. 管理服务跟踪所有连接的代理实例；如果某个实例断开连接，它会从活动集群中移除
+
+### 检查代理日志
+
+在每台服务器上，检查代理日志中的连接信息和错误：
+
+```bash
+docker compose logs -f proxy
+```
+
+查找连接状态消息，确认代理已连接到管理服务并正在接收配置更新。
+
+### 故障转移行为
+
+当某个代理实例宕机时：
+
+- 基于 DNS 的故障转移将客户端导向其余健康服务器（取决于你的 DNS 配置和 TTL 设置）
+- 管理服务检测到断开的实例并将其从活动集群中移除
+- 其余实例继续不间断地处理所有已配置的服务
+- 当该实例恢复并重新连接时，它会自动重新加入集群并再次开始处理流量
+
+故障转移和恢复无需人工干预。
+
+### 移除实例
+
+要优雅地从集群中移除某个代理实例：
+
+```bash
+# Stop the proxy on the server being removed
+docker compose down
+
+# Revoke its token on the management server (combined container)
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token list
+docker exec -it netbird-server \
+  /go/bin/netbird-server --config /etc/netbird/config.yaml admin token revoke <token-id>
+
+# Revoke its token on the management server (multi-container)
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token list
+docker exec -it netbird-management /go/bin/netbird-mgmt admin token revoke <token-id>
+```
+
+停止实例后，更新 DNS 记录以移除该服务器的 IP 地址，使客户端不再被导向它。
+
+## 相关页面
+
+- [反向代理概览](/manage/reverse-proxy) - 核心概念、服务配置和快速入门指南
+- [启用反向代理](/selfhosted/migration/enable-reverse-proxy) - 向现有部署添加代理的迁移指南
+- [扩展部署](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment) - 自托管 NetBird 的扩展选项概览
+- [自定义域名](/manage/reverse-proxy/custom-domains) - 为反向代理服务使用你自己的域名

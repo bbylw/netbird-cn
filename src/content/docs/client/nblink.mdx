@@ -1,0 +1,179 @@
+---
+title: "nblink"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '从无特权进程将本地端口转发到你的 NetBird 网络，无需安装客户端或授予 root 权限。'
+
+# nblink
+
+`nblink` 从一个普通的、无特权的进程将本地端口转发到你的 NetBird 网络。它以用户态模式运行客户端，因此无需创建 TUN 设备，也无需授予 root 权限。
+
+这使它在常规客户端无法运行的地方很有用：
+
+- 无法安装需要管理员权限软件的受管笔记本电脑。
+- Rootless 容器，包括 OpenShift 和 Podman。
+- 短期存在的环境，如 CI 作业，安装客户端并不值得。
+
+转发上游侧的名称会在隧道内解析，因此 `/etc/resolv.conf` 绝不会被修改。
+
+<Note>
+  `nblink` 目前转发 HTTP。对原始 TCP、UDP 和 SOCKS5 的支持已在计划中，届时转发的写法不会改变。
+</Note>
+
+## 使用场景
+
+### MCP 服务器或本地 AI 代理访问内部 API
+
+AI 代理越来越多地运行在容器或受限沙箱中，无法选择安装客户端，而且消费者是代码而非人，因此打开浏览器并不能替代。
+
+```shell
+nblink --forward 'http://3000=https://tickets.internal' --state-dir ~/.nblink
+```
+
+将 MCP 服务器指向 `http://localhost:3000`。该代理持有真正的对等节点身份，因此它能访问什么由你的策略决定，而不是由代理被告知要做什么决定。
+
+### 无需安装客户端即可访问 Agent Network
+
+[Agent Network](/agent-network) 端点仅当你已连接到自己的网络并通过身份提供者完成身份验证时才会响应，这通常意味着要安装客户端，从而需要 root 权限。
+
+```shell
+nblink --forward 'http://8080=https://mirror.netbird.ai'
+```
+
+将代理的 base URL 设置为 `http://localhost:8080`。它仍然获得身份、消费限额和你批准的模型，且不会将 API 密钥交给代理本身。
+
+### 为无法修改的应用提供 sidecar
+
+供应商或遗留应用硬编码了 HTTP 端点并忽略代理设置，因此无法将其指向别处。在它旁边运行 `nblink` 就能为它提供 `localhost:8080`，无需改动应用，并且适用于禁止特权容器、运行时分配任意 UID 的平台。
+
+## 安装
+
+从 [发布页面](https://github.com/netbirdio/netbird/releases) 下载适用于你平台的压缩包，解压后运行二进制文件。没有安装程序，也不需要注册服务。
+
+```shell
+tar -xzf nblink_<version>_linux_amd64.tar.gz
+./nblink --help
+```
+
+## 转发端口
+
+一个转发就是一个参数，该标志可以重复：
+
+```shell
+nblink --forward 'http://8080=https://grafana.internal'
+```
+
+左侧的协议选择监听器类型。右侧是通过你的网络访问的上游。只给出端口会绑定回环地址，因此上面的命令监听 `127.0.0.1:8080`。
+
+没有安装密钥时，`nblink` 会打开浏览器进行登录。它始终会同时打印登录 URL，因此同一命令也可通过 SSH 使用。
+
+一次登录、一个会话中转发多个服务：
+
+```shell
+nblink --forward 'http://8080=https://grafana.internal' \
+       --forward 'http://9090=https://prometheus.internal'
+```
+
+使用 `0` 作为端口可让操作系统选择一个空闲端口。转发启动时打印实际绑定的地址。
+
+检查配置而不连接任何东西：
+
+```shell
+nblink --forward 'http://8080=https://grafana.internal' --check
+```
+
+## 无浏览器运行
+
+传入 [安装密钥](/manage/peers/register-machines-using-setup-keys) 可在无需任何交互的情况下登录：
+
+```shell
+nblink --forward 'http://8080=https://grafana.internal' --setup-key "$NB_SETUP_KEY"
+```
+
+## 在容器中运行
+
+每个标志都有对应的 `NB_` 前缀环境变量，镜像正是通过它们配置的。`NB_FORWARD` 接受以逗号分隔的列表。
+
+```shell
+docker run --rm -p 127.0.0.1:8080:8080 \
+  --mount type=bind,src="$(pwd)/nb_setup_key",dst=/run/secrets/nb_setup_key,readonly \
+  -e NB_SETUP_KEY=file:/run/secrets/nb_setup_key \
+  -e NB_FORWARD='http://0.0.0.0:8080=https://grafana.internal' \
+  -e NB_ALLOW_PUBLIC_BIND=true \
+  netbirdio/nblink
+```
+
+该镜像不需要 `--privileged`、不需要 `--cap-add NET_ADMIN`、不需要 `--device /dev/net/tun`，也不需要主机网络。它以非 root 用户运行，并可在运行时分配任意 UID 的平台上工作。
+
+在容器内，监听器必须绑定 `0.0.0.0`，因为发布的端口到达的是容器自身接口而非其回环地址。这仍然需要 `NB_ALLOW_PUBLIC_BIND`，因此暴露转发始终是你明确写下的行为。
+
+<Warning>
+  如上面的示例，请将端口发布在主机的回环地址上。裸的 `-p 8080:8080` 会在主机的所有接口上发布它，任何能访问主机的对象都能以该对等节点的身份使用此转发。只有当主机周围的网络限制了谁能访问它时，才发布到其他地址。
+</Warning>
+
+公共地址上的转发接受寻址到 `localhost` 或某个 IP 地址的请求。其他机器用于访问它的名称（如 DNS 名称或 Kubernetes Service 名称）必须通过 `--allowed-host`（`NB_ALLOWED_HOST`）列出；未列出的名称会得到 `421` 响应。列出某个名称意味着信任什么，参见 [访问控制](#access-control)。
+
+<Warning>
+  密钥文件必须在运行前就存在，并且可被容器用户读取，该用户为组 0 中的 UID 65532。bind mount 会保留主机文件的所有者和权限，因此以常见 `chmod 600` 写入的 root 所有密钥无法读取，启动会失败并报 `permission denied`。请将文件交给该 UID（`chown 65532`），或将其保持为组 0 的权限 `640`（`chgrp 0`）。如果源路径不存在，`--mount` 会拒绝启动容器；较旧的 `-v` 形式则会在那里创建一个目录。
+</Warning>
+
+镜像将状态保存在内存中，因此它可以在只读根文件系统上运行，每次启动都会注册一个新的对等节点。要在重启之间保持同一身份，请设置 `NB_STATE_DIR` 并将一个可写卷挂载到那里：
+
+```shell
+docker run --rm --read-only -p 127.0.0.1:8080:8080 \
+  -v nblink-state:/var/lib/nblink -e NB_STATE_DIR=/var/lib/nblink \
+  ...
+```
+
+没有状态目录时，请使用临时安装密钥，这样先前启动遗留的对等节点会在离线后被移除。
+
+保留身份并不等于保留登录。没有安装密钥时，每次启动都会运行浏览器流程，即使对等节点的会话仍然有效。对于必须无人值守的重启，请提供安装密钥。
+
+<Warning>
+  以 `file:/path` 形式给出的值会从该文件读取。在容器中请优先用它传递安装密钥，这样任何能读取进程环境的对象都看不到该机密。
+</Warning>
+
+## 配置
+
+| 标志 | 环境变量 | 默认值 | 描述 |
+| --- | --- | --- | --- |
+| `--forward` | `NB_FORWARD` | | 转发规格，可重复。在环境中以逗号分隔。 |
+| `--setup-key` | `NB_SETUP_KEY` | | 无需浏览器即可登录。接受 `file:` 前缀。 |
+| `--management-url` | `NB_MANAGEMENT_URL` | NetBird 云版 | 管理服务 URL。 |
+| `--hostname` | `NB_HOSTNAME` | 主机名 | 在网络中的对等节点名称。 |
+| `--state-dir` | `NB_STATE_DIR` | 内存 | 身份和状态的目录。 |
+| `--log-level` | `NB_LOG_LEVEL` | `info` | 日志级别。 |
+| `--allow-public-bind` | `NB_ALLOW_PUBLIC_BIND` | `false` | 绑定回环以外的地址时必须设置。 |
+| `--allowed-host` | `NB_ALLOWED_HOST` | | 除回环名称和地址外，请求可以以什么名称到达。可重复。在环境中以逗号分隔。 |
+| `--no-browser` | `NB_NO_BROWSER` | `false` | 打印登录 URL，而不是打开浏览器。 |
+| `--check` | `NB_CHECK` | `false` | 验证配置，打印转发规格后退出。 |
+
+## 访问控制
+
+由 `nblink` 创建的对等节点和其他对等节点一样。它出现在你的对等节点列表中，并且只能访问 [访问控制策略](/manage/access-control) 允许的内容。
+
+`nblink` 只发起出站连接。它拒绝入站连接，也不访问其所在机器的网络，因此该对等节点不能被用作进入那台机器的途径。
+
+回环转发只应答 `Host` 指向回环接口或 `--allowed-host` 所列名称的请求，并拒绝任何被浏览器标记为属于其他页面的请求，无论是跨源的 `Origin` 还是跨站的 `Sec-Fetch-Site`。你访问的网页可以将其自身主机名指向 `127.0.0.1` 或直接嵌入该地址；没有这些检查，你的浏览器就可能以你的身份通过监听器访问上游。普通调用者不会发送这两个头，因此不受影响。
+
+过旧的浏览器（不发送 `Sec-Fetch-Site`，而浏览器自 2020 年起就会发送）仍可以通过嵌入的 no-cors GET 访问回环转发。
+
+公共地址上的转发应用相同的检查，并且也接受 `Host` 中的任何 IP 地址，因为页面无法重新绑定它不控制的地址。
+
+用 `--allowed-host` 列出的名称是被 *信任* 而非仅仅被允许，而且该列表适用于进程中的所有转发，包括回环转发。`Host` 是重绑定页面无法伪造的唯一信号，列出某个名称就等于把它交了出去：在该名称上提供服务的页面可以将其解析到监听器，并发送匹配的 `Host` 和 `Origin`。请只列出你控制的名称，并优先使用完全限定名称，因为单标签名称可能被本地网络上的任何对象应答。
+
+<Warning>
+  除非传入 `--allow-public-bind`，否则转发绑定 `127.0.0.1`。公共地址上的转发会让任何能访问该端口的对象使用你的网络，因此仅在周围环境限制访问时启用它。
+</Warning>
+
+## 限制
+
+用户态模式只承载 TCP、UDP 和 ping。`nblink` 对等节点不能：
+
+- 充当 [路由对等节点](/manage/networks/how-routing-peers-work) 或出口节点，
+- 接管机器的系统 DNS，
+- 绑定 1024 以下的特权端口。
+
+如果你需要其中任何一项，请改为安装 [NetBird 客户端](/get-started/install)。

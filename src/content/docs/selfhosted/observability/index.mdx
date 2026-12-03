@@ -1,0 +1,94 @@
+---
+title: "可观测性"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = 'NetBird 管理服务、信令服务、中继服务和代理暴露的 OpenTelemetry 指标概览。'
+
+# 可观测性
+
+NetBird 服务通过 [OpenTelemetry](https://opentelemetry.io/) 发出运行时指标，并以 [Prometheus](https://prometheus.io/) 暴露格式（支持 OpenMetrics 1.0.0）提供这些指标。您可以抓取这些端点来监控流量、延迟、对等节点活动以及每个服务的内部健康状况，并渲染 NetBird 自带的 [Grafana 仪表板](/selfhosted/observability/dashboards)。
+
+本节记录每个服务所采集的内容、默认监听端点以及如何更改它。
+
+## 服务端点
+
+每个服务端组件都会暴露一个 `/metrics` HTTP 端点。默认情况下，管理服务、信令服务、中继服务和组合式服务监听端口 `9090`；代理监听端口 `8080`。
+
+| 服务 | 默认端点 | 更改方式 |
+| --- | --- | --- |
+| [管理服务](/selfhosted/observability/management) | `http://0.0.0.0:9090/metrics` | `--metrics-port` 标志 |
+| [信令服务](/selfhosted/observability/signal) | `http://0.0.0.0:9090/metrics` | `--metrics-port` 标志 |
+| [中继服务](/selfhosted/observability/relay) | `http://0.0.0.0:9090/metrics` | `--metrics-port` 标志 |
+| [代理](/selfhosted/observability/proxy) | `http://localhost:8080/metrics` | `--health-addr` 标志 / `NB_PROXY_HEALTH_ADDRESS` |
+| [组合式服务](/selfhosted/observability/combined) | `http://0.0.0.0:9090/metrics` | `config.yaml` 中的 `server.metricsPort` |
+
+<Note>
+代理在与健康检查相同的 HTTP 服务器上暴露 `/metrics`；没有单独的指标端口。
+</Note>
+
+## 组合式部署
+
+在组合式容器（通过 `getting-started.sh` 新安装的默认方式）中，管理服务、信令服务和中继服务共享**一个**指标服务器和**一个** `/metrics` 端点。端口通过 `config.yaml` 中的 `server.metricsPort` 设置（默认 `9090`）—— 请参阅[组合式部署](/selfhosted/observability/combined)。
+
+## 多容器部署
+
+在旧版多容器设置中，每个服务运行自己的指标服务器。为避免多个服务位于同一主机时发生端口冲突，请为每个容器覆盖 `--metrics-port`，例如：
+
+```bash
+netbird-mgmt --metrics-port 9090
+netbird-signal --metrics-port 9091
+netbird-relay --metrics-port 9092
+```
+
+## 暴露格式
+
+所有端点都返回 Prometheus 文本格式，并启用了 OpenMetrics 支持：
+
+```bash
+curl http://localhost:9090/metrics
+```
+
+## 命名约定
+
+NetBird 服务使用 OpenTelemetry 工具名称注册指标（以点作为分隔符，例如 `management.grpc.sync.request.counter`）。Prometheus 导出器在输出时会重写它们：
+
+- 点变为下划线：`management.grpc.sync.request.counter` → `management_grpc_sync_request_counter`。
+- **计数器（Counters）**会添加 `_total` 后缀，除非工具名称已经以 `_total` 结尾。因此 `management.grpc.sync.request.counter` → `management_grpc_sync_request_counter_total`，而 `registrations_total` 保持为 `registrations_total`。
+- **UpDownCounters** 和 **ObservableGauges** 会以 Prometheus `gauge` 类型发出。名称不变（例如 `proxy_domains_count`、`relay_peers_active`）。
+- **直方图（Histograms）**会展开为三个序列 —— `<name>_bucket`、`<name>_sum`、`<name>_count`。当工具注册时带有单位（`milliseconds`、`microseconds`、`bytes` 等）时，除非名称已以该单位结尾，否则该单位会附加到基本名称上。因此，单位为 `milliseconds` 的 `proxy.peer.add.duration.ms` 会变为 `proxy_peer_add_duration_ms_milliseconds_bucket`，而未注册单位的 `relay_peer_authentication_time_milliseconds` 则保持为 `relay_peer_authentication_time_milliseconds_bucket`。
+
+服务前缀已内置在 OTel 工具名称本身中：
+
+- **管理服务**的指标以 `management_*` 开头。
+- **中继服务**的指标以 `relay_*` 开头。
+- **代理**的指标以 `proxy_*` 开头。
+- **信令服务**独立运行时，其指标**不带前缀**（`active_peers`、`messages_forwarded_total` 等）。在组合式容器中，它们会以 `signal_` 前缀发出（`signal_active_peers`、`signal_messages_forwarded_total` 等），以免在共享的 `/metrics` 端点上与其他服务冲突。
+
+各服务页面上的指标表显示的是实际传输中的 Prometheus 名称，因此您可以直接将其复制到 PromQL 查询中。
+
+您可以使用标准的 Prometheus `scrape_config` 抓取它们：
+
+```yaml
+scrape_configs:
+  - job_name: 'netbird-management'
+    static_configs:
+      - targets: ['management.example.com:9090']
+  - job_name: 'netbird-signal'
+    static_configs:
+      - targets: ['signal.example.com:9090']
+  - job_name: 'netbird-relay'
+    static_configs:
+      - targets: ['relay.example.com:9090']
+  - job_name: 'netbird-proxy'
+    static_configs:
+      - targets: ['proxy.example.com:8080']
+```
+
+## 网络暴露
+
+大多数指标端点监听所有网络接口（0.0.0.0）且没有身份验证；代理端点默认监听 localhost。请在防火墙、反向代理或服务网格层限制访问，确保只有您的 Prometheus 抓取器和运维人员可以访问它们。
+
+## Grafana 仪表板
+
+NetBird 为管理服务、信令服务和中继服务提供了开箱即用的 Grafana 仪表板。有关下载链接和所需的仪表板变量，请参阅[仪表板](/selfhosted/observability/dashboards)。

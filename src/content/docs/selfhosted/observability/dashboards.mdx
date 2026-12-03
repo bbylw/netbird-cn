@@ -1,0 +1,72 @@
+---
+title: "Grafana 仪表板"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '为 NetBird 管理服务、信令服务、中继服务、客户端以及企业商业许可证管理技术栈提供的现成 Grafana 仪表板。'
+
+# Grafana 仪表板
+
+NetBird 为管理服务、信令服务、中继服务以及客户端提供开箱即用的 Grafana 仪表板，并为[企业商业许可证](/selfhosted/enterprise/getting-started)部署提供扩展的管理服务仪表板。它们维护在 `netbirdio/netbird` 仓库的 [`infrastructure_files/observability/grafana/dashboards`](https://github.com/netbirdio/netbird/tree/main/infrastructure_files/observability/grafana/dashboards) 下，可直接导入 Grafana。
+
+## 可用仪表板
+
+| 服务 | 仪表板 JSON |
+| --- | --- |
+| 管理服务 | [`management.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/management.json) |
+| 管理服务（企业版） | [`management-enterprise.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/management-enterprise.json) |
+| 信令服务 | [`signal.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/signal.json) |
+| 中继服务 | [`relay.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/relay.json) |
+| 客户端 | [`client.json`](https://github.com/netbirdio/netbird/blob/main/infrastructure_files/observability/grafana/dashboards/client.json) |
+
+### 管理服务
+
+涵盖对等节点更新的扇出、存储延迟、gRPC `Sync` / `Login` / `GetServerKey` 的速率和延迟、按端点和方法的 HTTP API 请求速率和延迟、IdP 请求速率、网络映射对象数量，以及更新通道的队列长度和操作耗时。
+
+### 管理服务（企业版）
+
+面向[企业商业许可证](/selfhosted/enterprise/getting-started)部署的扩展管理服务仪表板，增加了 NATS、按账户延迟调试、网络映射和浏览器客户端面板。它有自身的前提条件和变量 —— 请参阅[企业版 Grafana 仪表板](/selfhosted/enterprise/grafana-dashboard)页面。
+
+### 信令服务
+
+涵盖活动对等节点、对等节点连接时长、消息转发吞吐量和延迟、消息转发失败、注册/注销速率及失败率，以及信令服务的 gRPC RPC 速率和延迟。
+
+### 中继服务
+
+涵盖已连接的对等节点（总数/活动/空闲）、对等节点身份验证延迟、对等节点存储延迟，以及入站/出站中继流量带宽。
+
+### 客户端
+
+涵盖管理服务和信令服务的连通性、按连接类型划分的已知对等节点和已连接对等节点、每个对等节点的延迟、对等节点连接建立阶段，以及同步和登录耗时。与服务仪表板不同，它从 NetBird 客户端本身读取数据，客户端通过一个可选启用的本地端点暴露这些指标 —— 有关启用方法和指标参考，请参阅[本地指标端点](/client/local-metrics)。
+
+## 导入仪表板
+
+1. 在 Grafana 中，进入**仪表板（Dashboards） → 新建（New） → 导入（Import）**。
+2. 上传 JSON 文件（或粘贴其内容）并点击**加载（Load）**。
+3. 选择您的 Prometheus 数据源并完成导入。
+
+## 仪表板变量
+
+管理服务、信令服务和中继服务的仪表板提供以下模板变量：
+
+| 变量 | 用途 |
+| --- | --- |
+| `datasource` | 选择 Prometheus 数据源。 |
+| `cluster` | 按集群筛选 NetBird 实例。 |
+| `environment` | 按环境筛选（`dev`、`staging`、`uat`、`prod`）。 |
+| `job` | 当有多个实例运行时，选择特定的 NetBird 实例。 |
+| `host` | 按主机筛选指标。 |
+
+您的部署可能只使用这些变量的一部分；未使用的变量可以保留默认值 `All`。企业版仪表板使用不同的变量集 —— 请参阅[其变量表](/selfhosted/enterprise/grafana-dashboard#dashboard-variables)。
+
+客户端仪表板使用 `datasource`、`job` 和 `instance`，其中 `instance` 用于选择要查看的客户端。
+
+<Note>
+管理服务仪表板期望 HTTP 请求指标带有 `exported_endpoint` 标签，而不是 `endpoint`。如果您的 Prometheus 重标记规则丢弃或重命名了该标签，请相应地修改仪表板面板查询。
+</Note>
+
+## 为仪表板配置抓取
+
+这些仪表板假定存在一个能够访问每个 NetBird 服务 `/metrics` 端点的 Prometheus 抓取配置。有关默认值和各服务的覆盖设置，请参阅[服务端点](/selfhosted/observability#service-endpoints)。
+
+客户端仪表板抓取的是客户端本身，而非服务端组件。其端点默认关闭，启用后绑定到 localhost，因此需要在每台客户端主机上运行抓取器 —— 请参阅[本地指标端点](/client/local-metrics)。

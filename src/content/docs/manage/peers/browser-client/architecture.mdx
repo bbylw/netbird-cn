@@ -1,0 +1,143 @@
+---
+title: "浏览器客户端技术架构"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 浏览器客户端技术架构
+
+NetBird 浏览器客户端支持直接从 Web 浏览器进行安全的远程连接，无需安装客户端软件。本文档提供浏览器客户端架构、实现和安全模型的技术概述。
+
+## 架构概览
+
+浏览器客户端架构在浏览器环境中实现了一个完整的 NetBird 对等节点。
+**所有连接都直接从用户的浏览器发往目标对等节点** &mdash; 管理服务从不连接到目标机器或代理到目标机器的连接。它只处理对等节点注册、配置和密钥分发。
+
+### 核心组件
+
+浏览器客户端运行两个 WASM 模块：NetBird 客户端（处理 SSH、WireGuard 隧道和网络）和 IronRDP（用于 RDP 协议处理）。
+
+#### 1. WebAssembly NetBird 客户端
+
+浏览器客户端的核心是一个编译为 WebAssembly (WASM) 的 NetBird 对等节点：
+
+- **语言**：Go，使用 Go 的原生 WASM 支持
+- **运行时**：在浏览器的 WASM 沙箱中执行
+- **WireGuard**：使用标准的 wireguard-go
+
+WASM 客户端与原生 NetBird 客户端共享相同的代码库，但针对浏览器环境进行了适配。所有流量通过 WebSocket 经 NetBird 中继服务路由，同时保持端到端 WireGuard 加密。
+
+#### 2. IronRDP WASM 模块
+
+RDP 功能由 [IronRDP](https://github.com/Devolutions/IronRDP) 提供，这是一个编译为 WebAssembly 的高性能 RDP 客户端：
+
+- **语言**：Rust 编译为 WASM
+- **许可证**：版权所有 (c) 2022 Devolutions Inc.，采用 Apache 2.0 或 MIT 许可证
+- **运行时**：在浏览器的 WASM 沙箱中执行
+- **协议**：处理 RDP 协议编码/解码
+- **代理组件**：使用 RDCleanPath 代理客户端组件
+
+IronRDP 通过在 NetBird WASM 客户端中运行的自定义 Go 语言 RDCleanPath 桥与目标 RDP 服务器通信，通过 NetBird 隧道路由流量。
+
+#### 3. 协议桥
+
+##### SSH 桥
+
+SSH 连接由 NetBird WASM 客户端配合基于浏览器的终端 UI 处理：
+
+- **SSH 客户端**：由 NetBird 客户端实现
+- **终端 UI**：[xterm.js](https://github.com/xtermjs/xterm.js) 提供终端界面
+- **连接**：SSH 客户端连接到目标对等节点上 NetBird 内置的 SSH 服务器（端口 44338）
+
+##### RDP 桥
+
+RDP 连接使用 IronRDP WASM 模块和自定义 RDCleanPath 桥：
+
+- **客户端侧**：IronRDP 的 RDCleanPath 代理组件运行在 IronRDP WASM 模块中
+- **服务端侧**：自定义的 Go 语言 RDCleanPath 服务器实现运行在 NetBird WASM 客户端中
+- **功能**：将来自 RDCleanPath 代理的 RDP 流量通过 NetBird 隧道桥接到目标 RDP 服务器
+- **安全性**：处理证书验证和缓存
+
+### 管理服务
+
+为支持浏览器客户端功能，NetBird 管理服务使用两种资源：
+
+#### 临时对等节点
+
+WebAssembly NetBird 客户端将作为临时对等节点向管理服务注册。临时对等节点的生命周期与连接一样长。
+连接关闭后，临时对等节点将自动从管理服务中移除。这在 10 分钟不活动后发生。
+对于 WebAssembly NetBird 客户端，所有对等节点都将命名为 `{browser}-browser-client`（例如 `safari-17-browser-client`）。
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/temporary-peers-filter.png" alt="临时对等节点筛选" className="imagewrapper-big"/>
+</p>
+
+#### 临时策略
+
+为允许已注册的 WebAssembly NetBird 客户端连接到目标对等节点，将创建一条临时策略。该临时策略允许访问目标对等节点的 22 (SSH) 和 3389 (RDP) 端口。
+该策略创建为 P2P，无需任何组。这样客户端只会连接到一个其他对等节点。一旦任一对等节点（源或目标）被移除，临时策略将自动从管理服务中移除。
+WebAssembly NetBird 客户端的策略命名为 `Temporary access policy for peer {browser-client-name}`（例如 `Temporary access policy for peer safari-17-browser-client`）。
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/temporary-policies-filter.png" alt="临时策略筛选" className="imagewrapper-big"/>
+</p>
+
+## 连接流程
+
+### 1. 临时访问注册
+
+浏览器客户端使用 NetBird 的临时访问机制：
+
+1. **生成 WireGuard 密钥对**：
+- 浏览器 JavaScript 生成 WireGuard 密钥对
+- 公钥用于对等节点注册
+- 私钥传递给 WASM 客户端用于向管理服务认证
+2. **通过 `/peers/{peerId}/temporary-access` 端点请求临时访问**：
+- **需要管理员权限**：使用已登录控制台用户的凭据创建资源
+- 创建一个带自动过期的短期对等节点
+- 建立临时 ACL 规则（`tcp/22`、`tcp/3389`、`tcp/44338`）
+- 将对等节点与请求用户关联
+- 预注册对等节点而不是让 WASM 客户端注册（可立即应用 ACL 并妥善清理）
+3. **认证**：
+- 浏览器客户端使用预先生成的 WireGuard 密钥对向管理服务认证
+- 这绕过了对等节点注册时通常使用的 JWT/OIDC 或安装密钥流程
+- 普通客户端：JWT/OIDC 或安装密钥进行初始注册 → 然后使用 WireGuard 密钥进行认证和加密
+- 浏览器客户端：使用 WireGuard 密钥预注册 → 直接使用 WireGuard 密钥进行认证和加密
+
+### 2. 数据流
+
+连接后，数据经过多层流动：
+
+```
+用户输入 → 浏览器事件 → [WASM：协议客户端 (SSH/IronRDP) → NetBird 隧道] →
+WebSocket → 中继服务 → 目标对等节点 → 目标服务
+```
+
+返回路径按相反流程处理响应。
+
+#### 数据包封装
+
+流量经过多个协议层封装：
+
+1. **应用层**：SSH、RDP 或 VNC 协议数据包
+2. **TCP 层**：应用数据包封装在 TCP 段中
+3. **WireGuard 层**：TCP 段封装在加密的 WireGuard 帧中
+4. **中继协议**：WireGuard 帧封装在中继协议帧中
+5. **WebSocket 层**：中继帧通过 WebSocket 连接传输
+6. **TLS 层**：WebSocket 连接通过 TLS 保护
+7. **标准网络栈**：TCP/IP 和更低 OSI 层处理最终传输
+
+这种多层方法确保端到端加密（WireGuard），同时支持浏览器兼容性（WebSocket/TLS）和基于中继的传输。
+
+## 网络架构
+
+### WebSocket 到 gRPC 代理
+
+浏览器客户端通过 WebSocket 代理与 NetBird 服务通信：
+
+- **管理服务**：位于 `/ws-proxy/management` 端点的 WebSocket 到 gRPC 代理
+- 将 gRPC 流字节封装在 WebSocket 连接中
+- 使浏览器能够与基于 gRPC 的管理 API 通信
+- **信令服务**：位于 `/ws-proxy/signal` 端点的 WebSocket 代理，用于信令协议
+- **中继服务**：用于 WireGuard 隧道传输的 WebSocket 连接
+
+这些代理与相应的 NetBird 服务一起运行，在浏览器兼容的 WebSocket 和内部 gRPC 协议之间进行转换。

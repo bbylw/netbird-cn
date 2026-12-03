@@ -1,0 +1,166 @@
+---
+title: "面向托管服务提供商的 NetBird MSP 门户"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 面向托管服务提供商的 NetBird MSP 门户
+
+NetBird 云版为托管服务提供商（MSP）和托管安全服务提供商（MSSP）提供多租户 MSP 门户，用于在一个地方管理客户（租户）。作为 MSP，您可以在自己的组织下管理多个 NetBird 账户，配置网络设置、账单，并像管理自己的 NetBird 账户一样为每个租户控制网络访问。
+
+MSP 账户是标准的 NetBird 账户，额外带有"租户"部分，用于管理客户网络。有了 MSP 账户，您还可以像使用普通 NetBird 账户一样管理自己的内部网络。
+
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/tenants.png" alt="租户" className="imagewrapper-big"/>
+</p>
+
+MSP 门户旨在帮助您高效管理多个租户网络，在租户与 MSP 账户之间切换时提供无缝体验。您无需在不同账户之间反复登录退出，也不必使用特定于客户的不便 URL。
+
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-switch.png" alt="租户切换" className="imagewrapper"/>
+</p>
+
+<Note>
+    希望自动化租户操作？您可以通过 API 驱动 MSP 账户下每个租户的安装密钥、网络、用户等 —— 请参阅 [MSP API 访问](/api/guides/msp-api-access)。
+</Note>
+
+## 如何申请 MSP 账户？
+
+要申请 MSP 账户，请按以下步骤操作：
+
+* 确保您拥有有效的 NetBird 订阅（[Team 套餐](https://netbird.io/pricing)或更高版本）。
+* 访问我们的 MSP 合作伙伴页面 [https://netbird.io/use-cases/msp](https://netbird.io/use-cases/msp) 并填写申请表。
+* 填写申请表中的个人和公司信息。
+
+提交表单供我们团队审核。团队会评估您的申请，批准后即授予您 MSP 身份和 MSP 门户的访问权限。
+
+## 访问 MSP 门户
+
+获得 MSP 批准后，您会在控制台侧边栏底部的**账户**下看到**租户**。现在您可以在自己的组织下添加新租户账户。
+
+## 添加新租户
+
+打开**租户**，点击**添加租户**以添加新的租户账户。
+
+1. 提供租户的名称和域名：
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-name-domain.png" alt="添加新租户名称和域名" className="imagewrapper"/>
+</p>
+
+2. 通过选择您账户中的用户组以及切换至租户时适用的[用户角色](/manage/team/user-roles)，定义谁可以访问该租户账户。只有来自所选组的用户才能切换到并管理该租户账户。
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-permissions.png" alt="添加新租户权限" className="imagewrapper"/>
+</p>
+<Note>
+    如果用户属于多个具有不同角色的组，则适用最高权限的角色。
+</Note>
+
+<Note>
+    如果我们系统中已存在所提供租户域名的 Netbird 账户，请参阅[已有账户](#existing-account)。
+</Note>
+
+3. 为确保您拥有管理租户的权限，需要向租户域名添加一条 TXT DNS 记录来验证域名所有权：
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/add-new-tenant-verify-domain.png" alt="添加新租户域名验证" className="imagewrapper"/>
+</p>
+
+4. 域名验证完成后，为租户选择套餐。每个租户可以订阅 [Team 或 Business 套餐](https://netbird.io/pricing)。
+
+### 已有账户
+
+如果我们系统中已存在指定租户域名的账户，您需要明确请求获得管理该账户的权限。
+当前账户所有者会在下次登录时收到授权提示。
+
+1. 如果账户已存在，请按下 "Request Access" 按钮：
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-already-exists.png" alt="租户已存在" className="imagewrapper"/>
+</p>
+
+2. 请账户所有者登录控制台并按下 "Grant Access"
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-grant-or-deny.png" alt="租户授予或拒绝" className="imagewrapper"/>
+</p>
+
+<Note>
+    获得授权后，现有账户所有者的角色会更改为管理员，其订阅会转换为 3 天试用。这为您提供了一个短暂窗口，可在 MSP 账户下为租户订阅套餐。
+</Note>
+
+## 管理租户网络
+
+您的 MSP 账户中每个拥有租户管理权限的用户，都可以使用右上角的租户切换器在 MSP 账户和租户账户之间切换。
+
+从下拉列表中选择要管理的租户即可切换到该租户账户，系统会将您重定向到租户的网络。
+
+<Note>
+    如果下拉列表中没有出现任何租户，可能是因为您的用户缺少管理租户所需的权限。
+    请确认您的用户已分配到"租户"表中"权限组"列下列出的相应组。
+</Note>
+
+切换到租户账户后，您可以管理租户的网络设置、启用集成、控制网络访问等。
+您的用户将在租户账户中拥有"管理员"角色，获得完整的管理访问权限。
+
+请注意，您的用户不会出现在租户账户的"用户"部分，因为用户管理是通过 MSP 账户处理的。不过，您的用户会在审计日志中可见，标记为"外部"。
+
+<p>
+    <img src="/docs-static/img/manage/for-partners/msp-portal/tenant-audit-log.png" alt="审计日志" className="imagewrapper-big"/>
+</p>
+
+## 租户用量、账单与订阅管理
+
+为方便起见，NetBird 提供每日用量概览。请注意，MSP 门户中显示的用量可能与切换到租户账户时看到的不同。
+这是因为 MSP 门户显示的是计费用量 —— 也就是说只统计活跃用户和机器
+（详情请参阅 [NetBird 套餐](/manage/settings/plans-and-billing#net-bird-plans)）。
+
+用量数据每天刷新一次，反映账期末将计入账单的用户和对等节点数量。
+您可以从"租户"概览页面将用量数据导出为 CSV 或 PDF，也可以通过 [API](/api/guides/msp-api-access) 以编程方式获取。
+
+您添加的每个租户都作为 MSP 账户下的一项独立 Stripe 订阅处理。当您进入"套餐与账单"部分的管理套餐时，会看到订阅列表 —— 每个租户一项。
+
+不过，您只需付费一次，费用是所有租户订阅的合并总额。
+系统会生成一张合并发票以方便您使用，您可以从"租户"概览页面下载。
+
+<Note>
+    所有租户的账单周期都会自动与 MSP 账户的账单周期对齐。
+    例如，如果您的 MSP 订阅从 3 月 2 日开始，而您在 3 月 15 日添加了新租户，
+    该租户的账单周期仍会设为 3 月 2 日。因此，首次整月扣费将在 4 月 2 日进行。
+</Note>
+
+## 租户账户的免费试用
+
+为方便起见，所有新租户账户都附带 14 天免费试用。这为您提供了向客户展示 NetBird 的绝佳机会，之后再决定是否转入付费套餐。设置新租户套餐时只需选择"继续使用免费试用"。试用结束后，若要在试用后继续使用，租户至少需要含一个用户的 Team 套餐。14 天试用结束后，MSP 账户将无法再对租户账户进行更改。界面会显示弹窗提示此限制。不过，租户账户内的所有现有配置都会保持不变，网络连接也会继续正常运行。租户管理员同样无法再对账户进行更改，并会看到通知，指引他们联系 MSP 以继续操作。
+
+## 延迟验证租户域名
+
+与免费试用一样，您可以灵活地在稍后验证租户域名，便于向还不是您客户的公司演示 NetBird。不过，如果有人使用相同域名登录，NetBird 会创建一个独立账户以避免任何安全风险。我们希望 NetBird 的易用性和高级安全特性有助于推动您的业务增长并吸引新客户。
+
+## 访问租户内的资源
+
+MSP 可以通过两种方式访问租户网络内的资源：
+
+**选项 1：邀请 MSP 用户加入租户（推荐）**
+
+使用电子邮件子地址为您 MSP 的工程师在租户内创建用户。例如，如果工程师的邮箱是 `engineer@yourcompany.com`，可使用 `engineer+clientname@yourcompany.com`。
+
+1. 使用租户切换器切换到客户租户。
+2. 前往**用户**。
+3. 点击右侧的**邀请用户**。
+4. 输入带子地址的邮箱（例如 `engineer+clientname@yourcompany.com`）。
+
+<Warning>
+邀请邮件会到达您自己的收件箱，而您的浏览器很可能仍登录着 MSP 账户。在那里打开邀请链接会使您重新登录 MSP 账户，而不是接受邀请。要以新用户身份接受邀请：
+
+1. 复制邀请邮件按钮中的链接，在无痕浏览器窗口中打开。
+2. 输入带子地址的邮箱并点击**继续**。不要使用 Google、Microsoft 或其他社交登录，因为那些会用您的主地址登录。
+3. 根据收到的邮件设置密码。
+
+如果您已经尝试用带子地址的邮箱注册并收到**无效注册**，说明该账户已存在。请在登录页使用相同地址点击**忘记密码**来设置密码。
+</Warning>
+
+这是推荐方式，因为它为 MSP 工程师提供了租户内的正式身份。使用 NetBird 的[配置文件切换](/client/profiles)功能，可以在同一设备上轻松切换 MSP 账户和客户租户的连接。
+
+**选项 2：添加网络和路由对等节点**
+
+在 MSP 账户下，在客户租户的基础设施上添加 NetBird 网络和路由对等节点。
+
+---
+
+对 MSP 合作伙伴计划有疑问？请通过 [msp@netbird.io](mailto:msp@netbird.io) 联系我们的合作伙伴团队。

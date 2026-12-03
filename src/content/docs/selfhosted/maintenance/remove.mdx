@@ -1,0 +1,23 @@
+---
+title: "移除自托管的 NetBird 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 移除自托管的 NetBird 安装
+
+要从服务器中移除 NetBird 安装及所有相关数据，请在安装 NetBird 的文件夹中运行以下命令：
+```bash
+# remove all NetBird-related containers and volumes (data)
+docker compose down --volumes
+# remove downloaded and generated config files
+rm -f docker-compose.yml dashboard.env config.yaml proxy.env .env traefik-dynamic.yaml nginx-netbird.conf caddyfile-netbird.txt npm-advanced-config.txt
+rm -rf crowdsec/
+```
+
+## 联系我们
+
+如有任何问题，欢迎通过 [Slack](/slack-url) 或 [Discord](/discord-url) 联系我们。
+
+- NetBird 托管版：[https://app.netbird.io](https://app.netbird.io)
+- 别忘了在 [GitHub 上给我们点星](https://github.com/netbirdio/netbird)
+- 在 [X 上](https://x.com/netbird)关注我们

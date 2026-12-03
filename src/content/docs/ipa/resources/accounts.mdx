@@ -1,0 +1,1384 @@
+---
+title: "账户"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const title = '账户'
+
+
+
+## 列出所有账户  {{ tag: 'GET' , label: '/api/accounts' }}
+
+<Row>
+  <Col>
+    返回用户的账户列表。始终返回仅包含一个账户的列表。
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="GET" label="/api/accounts">
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/accounts \
+-H 'Accept: application/json' \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'get',
+  maxBodyLength: Infinity,
+  url: '/api/accounts',
+  headers: {     
+    'Accept': 'application/json',    
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/accounts"
+
+headers = {     
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("GET", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/accounts"
+  method := "GET"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/accounts")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Get.new(url)
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/accounts")
+  .method("GET")    
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/accounts',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'GET',  
+  CURLOPT_HTTPHEADER => array(        
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+[
+  {
+    "id": "ch8i4ug6lnn4g9hqv7l0",
+    "settings": {
+      "peer_login_expiration_enabled": true,
+      "peer_login_expiration": 43200,
+      "peer_inactivity_expiration_enabled": true,
+      "peer_inactivity_expiration": 43200,
+      "regular_users_view_blocked": true,
+      "groups_propagation_enabled": true,
+      "jwt_groups_enabled": true,
+      "jwt_groups_claim_name": "roles",
+      "jwt_allow_groups": [
+        "Administrators"
+      ],
+      "routing_peer_dns_resolution_enabled": true,
+      "dns_domain": "my-organization.org",
+      "network_range": {
+        "description": "Allows to define a custom network range for the account in CIDR format",
+        "type": "string",
+        "format": "cidr"
+      },
+      "network_range_v6": "fd00:1234:5678::/64",
+      "peer_expose_enabled": false,
+      "peer_expose_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "extra": {
+        "peer_approval_enabled": true,
+        "user_approval_required": false,
+        "network_traffic_logs_enabled": true,
+        "network_traffic_logs_groups": [
+          "ch8i4ug6lnn4g9hqv7m0"
+        ],
+        "network_traffic_packet_counter_enabled": true,
+        "user_email_mapping_enabled": false
+      },
+      "lazy_connection_enabled": true,
+      "auto_update_version": "0.51.2",
+      "auto_update_always": false,
+      "metrics_push_enabled": false,
+      "peer_hostname_collision_rejected": false,
+      "agent_network_only": false,
+      "dashboard_features": {
+        "agent_network": true
+      },
+      "embedded_idp_enabled": false,
+      "local_auth_disabled": false,
+      "local_mfa_enabled": false,
+      "ipv6_enabled_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ]
+    },
+    "domain": "netbird.io",
+    "domain_category": "private",
+    "created_at": "2023-05-05T09:00:35.477782Z",
+    "created_by": "google-oauth2|277474792786460067937",
+    "onboarding": {
+      "signup_form_pending": true,
+      "onboarding_flow_pending": false
+    }
+  }
+]
+```
+```json {{ title: '架构' }}
+[
+  {
+    "id": "string",
+    "settings": {
+      "peer_login_expiration_enabled": "boolean",
+      "peer_login_expiration": "integer",
+      "peer_inactivity_expiration_enabled": "boolean",
+      "peer_inactivity_expiration": "integer",
+      "regular_users_view_blocked": "boolean",
+      "groups_propagation_enabled": "boolean",
+      "jwt_groups_enabled": "boolean",
+      "jwt_groups_claim_name": "string",
+      "jwt_allow_groups": [
+        "string"
+      ],
+      "routing_peer_dns_resolution_enabled": "boolean",
+      "dns_domain": "string",
+      "network_range": "string",
+      "network_range_v6": "string",
+      "peer_expose_enabled": "boolean",
+      "peer_expose_groups": [
+        "string"
+      ],
+      "extra": {
+        "peer_approval_enabled": "boolean",
+        "user_approval_required": "boolean",
+        "network_traffic_logs_enabled": "boolean",
+        "network_traffic_logs_groups": [
+          "string"
+        ],
+        "network_traffic_packet_counter_enabled": "boolean",
+        "user_email_mapping_enabled": "boolean"
+      },
+      "lazy_connection_enabled": "boolean",
+      "auto_update_version": "string",
+      "auto_update_always": "boolean",
+      "metrics_push_enabled": "boolean",
+      "peer_hostname_collision_rejected": "boolean",
+      "agent_network_only": "boolean",
+      "dashboard_features": {
+        "agent_network": "boolean"
+      },
+      "embedded_idp_enabled": "boolean",
+      "local_auth_disabled": "boolean",
+      "local_mfa_enabled": "boolean",
+      "ipv6_enabled_groups": [
+        "string"
+      ]
+    },
+    "domain": "string",
+    "domain_category": "string",
+    "created_at": "string",
+    "created_by": "string",
+    "onboarding": {
+      "signup_form_pending": "boolean",
+      "onboarding_flow_pending": "boolean"
+    }
+  }
+]
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 删除账户  {{ tag: 'DELETE' , label: '/api/accounts/{accountId}' }}
+
+<Row>
+  <Col>
+    删除账户及其所有资源。只有账户所有者可以删除账户。
+    
+    ### 路径参数
+    <Properties>
+        
+          <Property name="accountId" type="string" required={true}> 
+            账户的唯一标识符
+          </Property>
+            </Properties>
+              </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="DELETE" label="/api/accounts/{accountId}">
+```bash {{ title: 'cURL' }}
+curl -X DELETE https://api.netbird.io/api/accounts/{accountId} \
+-H 'Authorization: Token <TOKEN>' 
+```
+
+```js
+const axios = require('axios');
+
+let config = {
+  method: 'delete',
+  maxBodyLength: Infinity,
+  url: '/api/accounts/{accountId}',
+  headers: {         
+    'Authorization': 'Token <TOKEN>'
+  }  
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/accounts/{accountId}"
+
+headers = {     
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("DELETE", url, headers=headers)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/accounts/{accountId}"
+  method := "DELETE"
+  
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, nil)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+    
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/accounts/{accountId}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Delete.new(url)
+request["Authorization"] = "Token <TOKEN>"
+
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/accounts/{accountId}")
+  .method("DELETE")    
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/accounts/{accountId}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'DELETE',  
+  CURLOPT_HTTPHEADER => array(        
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+ 
+  </Col>
+</Row>
+
+---
+
+
+## 更新账户  {{ tag: 'PUT' , label: '/api/accounts/{accountId}' }}
+
+<Row>
+  <Col>
+    更新账户信息
+    
+    ### 路径参数
+    <Properties>
+        
+          <Property name="accountId" type="string" required={true}> 
+            账户的唯一标识符
+          </Property>
+            </Properties>
+            
+    ### 请求体参数
+    
+    <Properties><Property name="settings" type="object" required={true}>
+        
+            <details className="custom-details" open>
+                <summary>更多信息</summary>
+                <Properties>
+                
+                    <Properties><Property name="peer_login_expiration_enabled" type="boolean" required={true}>
+        
+            全局启用或禁用对等节点登录到期。对等节点登录到期后，用户必须重新登录（进行身份验证）。仅适用于由用户添加的对等节点（交互式 SSO 登录）。
+        
+        </Property>
+    <Property name="peer_login_expiration" type="integer" required={true}>
+        
+            对等节点登录到期的时间段（秒）。
+        
+        </Property>
+    <Property name="peer_inactivity_expiration_enabled" type="boolean" required={true}>
+        
+            全局启用或禁用对等节点不活跃到期。对等节点会话到期后，用户必须重新登录（进行身份验证）。仅适用于由用户添加的对等节点（交互式 SSO 登录）。
+        
+        </Property>
+    <Property name="peer_inactivity_expiration" type="integer" required={true}>
+        
+            对等节点会话在不活跃后到期的时间段（秒）。
+        
+        </Property>
+    <Property name="regular_users_view_blocked" type="boolean" required={true}>
+        
+            允许阻止普通用户查看系统的某些部分。
+        
+        </Property>
+    <Property name="groups_propagation_enabled" type="boolean" required={false}>
+        
+            允许将新用户的自动组传播到该用户所属的对等节点
+        
+        </Property>
+    <Property name="jwt_groups_enabled" type="boolean" required={false}>
+        
+            允许从 JWT 声明中提取组，并将其添加到账户组中。
+        
+        </Property>
+    <Property name="jwt_groups_claim_name" type="string" required={false}>
+        
+            从中提取组名以添加到账户组的声明名称。
+        
+        </Property>
+    <Property name="jwt_allow_groups" type="string[]" required={false}>
+        
+            允许用户访问的组列表
+        
+        </Property>
+    <Property name="routing_peer_dns_resolution_enabled" type="boolean" required={false}>
+        
+            启用或禁用路由对等节点上的 DNS 解析
+        
+        </Property>
+    <Property name="dns_domain" type="string" required={false}>
+        
+            允许为账户定义自定义 DNS 域
+        
+        </Property>
+    <Property name="network_range" type="string" required={false}>
+        
+            允许以 CIDR 格式为账户定义自定义网络范围
+        
+        </Property>
+    <Property name="network_range_v6" type="string" required={false}>
+        
+            允许以 CIDR 格式为账户定义自定义 IPv6 网络范围。
+        
+        </Property>
+    <Property name="peer_expose_enabled" type="boolean" required={true}>
+        
+            启用或禁用对等节点暴露。启用后，对等节点可以使用 CLI 通过反向代理暴露本地服务。
+        
+        </Property>
+    <Property name="peer_expose_groups" type="string[]" required={true}>
+        
+            限制允许暴露服务的对等节点组。为空时，在启用对等节点暴露的情况下允许所有对等节点。
+        
+        </Property>
+    <Property name="extra" type="object" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>更多信息</summary>
+                <Properties>
+                
+                    <Properties><Property name="peer_approval_enabled" type="boolean" required={true}>
+        
+            （仅云版）全局启用或禁用对等节点审批。启用后，所有新增对等节点将处于待审批状态，直至管理员批准。
+        
+        </Property>
+    <Property name="user_approval_required" type="boolean" required={true}>
+        
+            为通过域匹配加入的新用户启用手动审批。启用后，用户将被阻止并处于待审批状态，直至管理员明确批准。
+        
+        </Property>
+    <Property name="network_traffic_logs_enabled" type="boolean" required={true}>
+        
+            启用或禁用网络流量日志记录。启用后，将存储来自对等节点的所有网络流量事件。
+        
+        </Property>
+    <Property name="network_traffic_logs_groups" type="string[]" required={true}>
+        
+            将流量日志记录限制在这些组内。未设置时对所有对等节点启用。
+        
+        </Property>
+    <Property name="network_traffic_packet_counter_enabled" type="boolean" required={true}>
+        
+            启用或禁用网络流量数据包计数器。启用后，将统计并报告网络数据包及其大小。（这可能对性能产生轻微影响）
+        
+        </Property>
+    <Property name="user_email_mapping_enabled" type="boolean" required={false}>
+        
+            （仅云版）启用在流式活动事件和网络流量事件中将用户 ID 解析为电子邮件地址。
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    <Property name="lazy_connection_enabled" type="boolean" required={false}>
+        
+            启用或禁用实验性懒连接
+        
+        </Property>
+    <Property name="auto_update_version" type="string" required={false}>
+        
+            设置客户端自动更新版本。"latest"、"disabled" 或特定版本（例如 "0.50.1"）
+        
+        </Property>
+    <Property name="auto_update_always" type="boolean" required={false}>
+        
+            为 true 时，更新会在后台自动安装。为 false 时，更新需要用户在界面中操作。
+        
+        </Property>
+    <Property name="metrics_push_enabled" type="boolean" required={false}>
+        
+            启用或禁用账户内所有对等节点的客户端指标推送
+        
+        </Property>
+    <Property name="peer_hostname_collision_rejected" type="boolean" required={false}>
+        
+            启用后，如果将对等节点注册或重命名为账户中另一对等节点已使用的主机名，操作将失败，而不是自动添加基于 IP 的后缀。同样适用于临时对等节点。
+        
+        </Property>
+    <Property name="agent_network_only" type="boolean" required={false}>
+        
+            将此账户的控制台限制为 Agent Network 界面。该设置适用于通过 netbird.ai 注册创建的账户，之后可以禁用。启用此选项要求同一请求中 dashboard_features.agent_network 为 true。
+        
+        </Property>
+    <Property name="dashboard_features" type="object" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>按账户覆盖控制台各部分的可见性。省略的键遵循控制台的默认行为。</summary>
+                <Properties>
+                
+                    <Properties><Property name="agent_network" type="boolean" required={false}>
+        
+            控制该账户的 Agent Network 菜单，不受部署功能标志影响。为 true 时显示菜单，为 false 时隐藏，省略时应用默认行为。启用 agent_network_only 时必须为 true。
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    <Property name="embedded_idp_enabled" type="boolean" required={false}>
+        
+            指示此账户是否启用嵌入式身份提供者（Dex）。此为只读字段。
+        
+        </Property>
+    <Property name="local_auth_disabled" type="boolean" required={false}>
+        
+            指示是否禁用本地（电子邮件/密码）身份验证。为 true 时，用户只能通过外部身份提供者进行身份验证。此为只读字段。
+        
+        </Property>
+    <Property name="local_mfa_enabled" type="boolean" required={false}>
+        
+            启用或禁用本地用户的 TOTP 多因素身份验证。仅在启用嵌入式身份提供者时适用。
+        
+        </Property>
+    <Property name="ipv6_enabled_groups" type="string[]" required={false}>
+        
+            其成员对等节点会获得 IPv6 覆盖地址的组 ID 列表。不在任何这些组中的对等节点将不会分配 IPv6 地址。新账户默认使用 All 组。
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    <Property name="onboarding" type="object" required={false}>
+        
+            <details className="custom-details" open>
+                <summary>更多信息</summary>
+                <Properties>
+                
+                    <Properties><Property name="signup_form_pending" type="boolean" required={true}>
+        
+            指示账户的注册表单是否待完成
+        
+        </Property>
+    <Property name="onboarding_flow_pending" type="boolean" required={true}>
+        
+            指示账户的入门流程是否待完成
+        
+        </Property>
+    </Properties>
+                
+                </Properties>
+            </details>
+        
+        </Property>
+    </Properties>
+
+    
+       </Col>
+
+  <Col sticky>
+    <CodeGroup title="请求" tag="PUT" label="/api/accounts/{accountId}">
+```bash {{ title: 'cURL' }}
+curl -X PUT https://api.netbird.io/api/accounts/{accountId} \
+-H 'Accept: application/json' \
+-H 'Content-Type: application/json' \
+-H 'Authorization: Token <TOKEN>' \
+--data-raw '{
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+}'
+```
+
+```js
+const axios = require('axios');
+let data = JSON.stringify({
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+});
+let config = {
+  method: 'put',
+  maxBodyLength: Infinity,
+  url: '/api/accounts/{accountId}',
+  headers: {     
+    'Accept': 'application/json',    
+    'Content-Type': 'application/json',
+    'Authorization': 'Token <TOKEN>'
+  },  
+  data : data
+};
+
+axios(config)
+.then((response) => {
+  console.log(JSON.stringify(response.data));
+})
+.catch((error) => {
+  console.log(error);
+});
+```
+
+```python
+import requests
+import json
+
+url = "https://api.netbird.io/api/accounts/{accountId}"
+payload = json.dumps({
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+})
+headers = {   
+  'Content-Type': 'application/json',  
+  'Accept': 'application/json',
+  'Authorization': 'Token <TOKEN>'
+}
+
+response = requests.request("PUT", url, headers=headers, data=payload)
+
+print(response.text)
+```
+
+```go
+package main
+
+import (
+  "fmt"
+  "strings"
+  "net/http"
+  "io/ioutil"
+)
+
+func main() {
+
+  url := "https://api.netbird.io/api/accounts/{accountId}"
+  method := "PUT"
+  
+  payload := strings.NewReader(`{
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+}`)
+  client := &http.Client {
+  }
+  req, err := http.NewRequest(method, url, payload)
+
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  
+  
+  req.Header.Add("Content-Type", "application/json")  
+  req.Header.Add("Accept", "application/json")
+  req.Header.Add("Authorization", "Token <TOKEN>")
+
+  res, err := client.Do(req)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  defer res.Body.Close()
+
+  body, err := ioutil.ReadAll(res.Body)
+  if err != nil {
+    fmt.Println(err)
+    return
+  }
+  fmt.Println(string(body))
+}
+```
+
+```ruby
+require "uri"
+require "json"
+require "net/http"
+
+url = URI("https://api.netbird.io/api/accounts/{accountId}")
+
+https = Net::HTTP.new(url.host, url.port)
+https.use_ssl = true
+
+request = Net::HTTP::Put.new(url)
+request["Content-Type"] = "application/json"
+request["Accept"] = "application/json"
+request["Authorization"] = "Token <TOKEN>"
+
+request.body = JSON.dump({
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+})
+response = https.request(request)
+puts response.read_body
+```
+
+```java
+OkHttpClient client = new OkHttpClient().newBuilder()
+  .build();
+MediaType mediaType = MediaType.parse("application/json");
+RequestBody body = RequestBody.create(mediaType, '{
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+}');
+Request request = new Request.Builder()
+  .url("https://api.netbird.io/api/accounts/{accountId}")
+  .method("PUT", body)  
+  .addHeader("Content-Type", "application/json")  
+  .addHeader("Accept", "application/json")
+  .addHeader("Authorization: Token <TOKEN>")
+  .build();
+Response response = client.newCall(request).execute();
+```
+
+```php
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, array(
+  CURLOPT_URL => 'https://api.netbird.io/api/accounts/{accountId}',
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_ENCODING => '',
+  CURLOPT_MAXREDIRS => 10,
+  CURLOPT_TIMEOUT => 0,
+  CURLOPT_FOLLOWLOCATION => true,
+  CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+  CURLOPT_CUSTOMREQUEST => 'PUT',  
+  CURLOPT_POSTFIELDS => '{
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+}',
+  CURLOPT_HTTPHEADER => array(    
+    'Content-Type: application/json',    
+    'Accept: application/json',
+    'Authorization: Token <TOKEN>'
+  ),
+));
+
+$response = curl_exec($curl);
+
+curl_close($curl);
+echo $response;
+```
+
+    </CodeGroup>
+    
+    
+    <CodeGroup title="响应">
+```json {{ title: '示例' }}
+{
+  "id": "ch8i4ug6lnn4g9hqv7l0",
+  "settings": {
+    "peer_login_expiration_enabled": true,
+    "peer_login_expiration": 43200,
+    "peer_inactivity_expiration_enabled": true,
+    "peer_inactivity_expiration": 43200,
+    "regular_users_view_blocked": true,
+    "groups_propagation_enabled": true,
+    "jwt_groups_enabled": true,
+    "jwt_groups_claim_name": "roles",
+    "jwt_allow_groups": [
+      "Administrators"
+    ],
+    "routing_peer_dns_resolution_enabled": true,
+    "dns_domain": "my-organization.org",
+    "network_range": {
+      "description": "Allows to define a custom network range for the account in CIDR format",
+      "type": "string",
+      "format": "cidr"
+    },
+    "network_range_v6": "fd00:1234:5678::/64",
+    "peer_expose_enabled": false,
+    "peer_expose_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ],
+    "extra": {
+      "peer_approval_enabled": true,
+      "user_approval_required": false,
+      "network_traffic_logs_enabled": true,
+      "network_traffic_logs_groups": [
+        "ch8i4ug6lnn4g9hqv7m0"
+      ],
+      "network_traffic_packet_counter_enabled": true,
+      "user_email_mapping_enabled": false
+    },
+    "lazy_connection_enabled": true,
+    "auto_update_version": "0.51.2",
+    "auto_update_always": false,
+    "metrics_push_enabled": false,
+    "peer_hostname_collision_rejected": false,
+    "agent_network_only": false,
+    "dashboard_features": {
+      "agent_network": true
+    },
+    "embedded_idp_enabled": false,
+    "local_auth_disabled": false,
+    "local_mfa_enabled": false,
+    "ipv6_enabled_groups": [
+      "ch8i4ug6lnn4g9hqv7m0"
+    ]
+  },
+  "domain": "netbird.io",
+  "domain_category": "private",
+  "created_at": "2023-05-05T09:00:35.477782Z",
+  "created_by": "google-oauth2|277474792786460067937",
+  "onboarding": {
+    "signup_form_pending": true,
+    "onboarding_flow_pending": false
+  }
+}
+```
+```json {{ title: '架构' }}
+{
+  "id": "string",
+  "settings": {
+    "peer_login_expiration_enabled": "boolean",
+    "peer_login_expiration": "integer",
+    "peer_inactivity_expiration_enabled": "boolean",
+    "peer_inactivity_expiration": "integer",
+    "regular_users_view_blocked": "boolean",
+    "groups_propagation_enabled": "boolean",
+    "jwt_groups_enabled": "boolean",
+    "jwt_groups_claim_name": "string",
+    "jwt_allow_groups": [
+      "string"
+    ],
+    "routing_peer_dns_resolution_enabled": "boolean",
+    "dns_domain": "string",
+    "network_range": "string",
+    "network_range_v6": "string",
+    "peer_expose_enabled": "boolean",
+    "peer_expose_groups": [
+      "string"
+    ],
+    "extra": {
+      "peer_approval_enabled": "boolean",
+      "user_approval_required": "boolean",
+      "network_traffic_logs_enabled": "boolean",
+      "network_traffic_logs_groups": [
+        "string"
+      ],
+      "network_traffic_packet_counter_enabled": "boolean",
+      "user_email_mapping_enabled": "boolean"
+    },
+    "lazy_connection_enabled": "boolean",
+    "auto_update_version": "string",
+    "auto_update_always": "boolean",
+    "metrics_push_enabled": "boolean",
+    "peer_hostname_collision_rejected": "boolean",
+    "agent_network_only": "boolean",
+    "dashboard_features": {
+      "agent_network": "boolean"
+    },
+    "embedded_idp_enabled": "boolean",
+    "local_auth_disabled": "boolean",
+    "local_mfa_enabled": "boolean",
+    "ipv6_enabled_groups": [
+      "string"
+    ]
+  },
+  "domain": "string",
+  "domain_category": "string",
+  "created_at": "string",
+  "created_by": "string",
+  "onboarding": {
+    "signup_form_pending": "boolean",
+    "onboarding_flow_pending": "boolean"
+  }
+}
+```
+    </CodeGroup>
+    
+ 
+  </Col>
+</Row>
+
+---

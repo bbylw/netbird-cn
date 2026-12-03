@@ -1,0 +1,146 @@
+---
+title: "Synology 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Synology 安装
+
+NetBird 客户端允许对等节点加入现有的 NetBird 部署。如果尚无 NetBird 部署，则有托管版和[自托管](/selfhosted/selfhosted-quickstart)两种选项。
+
+## 安装
+
+与典型的 Linux 安装相比，在 Synology 上安装 NetBird 对等节点需要额外几个步骤，尽管同样使用一行命令来启动整个流程。
+
+1. 确保您的用户具有管理员权限。_控制面板 > 用户与组 > 用户 > 点击用户并编辑 > 用户组 > 确保勾选"administrators"。_
+2. 启用 SSH 连接。_控制面板 > 终端与 SNMP > 终端 > 勾选"启用 SSH 服务"旁边的复选框 > 点击应用_
+3. 使用 SSH 登录您的用户。如果不确定 Synology 的 IP 地址，可以在_控制面板 > 信息中心 > 网络 > DNS_ 下找到，或使用 [Synology 搜索工具](https://finds.synology.com/)。打开终端并运行连接命令，将用户和 IP 地址替换为您自己的。
+
+```bash
+ssh user@192.168.0.53
+```
+
+4. 使用一条命令安装。
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sudo sh
+```
+
+5. 按照文档中[将对等节点添加到 NetBird 网络](/manage/peers/add-machines-to-your-network)的步骤，将 Synology NAS 添加为对等节点。
+
+## 重启脚本
+
+在某些情况下，Synology 重启后 NetBird 服务不会加载正确的模块。此时，您需要在每次重启 NAS 时运行一个脚本。为使此过程自动化，可以在 Synology DSM 中创建计划任务。
+
+1. _控制面板 > 任务计划 > 创建 > 触发的任务 > 用户定义的脚本_。
+2. 此时会出现_创建任务_对话框。输入任务名称，例如"Netbird Reboot"。设置_用户 > Root_ 和_事件 > 开机_。确保勾选启用框。
+3. 接下来，点击_任务设置_，将脚本复制/粘贴到_运行命令 > 用户定义的脚本_下的文本字段中。
+
+```sh
+#!/bin/sh
+
+# Create the necessary file structure for /dev/net/tun
+if [ ! -c /dev/net/tun ]; then
+  if [ ! -d /dev/net ]; then
+    mkdir -m 755 /dev/net
+  fi
+  mknod /dev/net/tun c 10 200
+  chmod 0755 /dev/net/tun
+fi
+
+# Load the tun module if not already loaded
+if !(lsmod | grep -q "^tun\s"); then
+  insmod /lib/modules/tun.ko
+fi
+```
+4. 如果想查看此任务的日志，请选择您创建的任务并点击设置。勾选"保存输出结果"，选择保存位置，然后点击确定。现在，如果选择该任务并点击 **操作 > 查看结果**，您将看到任何错误日志和状态。
+
+<Note>
+    Synology 设备并不总是提供 NetBird 使用的每个内核模块。除了上面的 `tun` 模块外，客户端防火墙规则背后的 netfilter 匹配模块也可能缺失，尤其是 `mark` 和 `ipset`。此时客户端会记录 `failed to create native firewall` 警告，并回退到用户态过滤。参见[当客户端无法管理防火墙规则时](/help/troubleshooting-client#when-the-client-cannot-manage-firewall-rules)。
+</Note>
+
+## 使用安装密钥运行
+如果要激活服务器对等节点，可以使用[安装密钥](/manage/peers/register-machines-using-setup-keys)，步骤如下。
+
+> 当您使用 ansible 和 terraform 等基础设施即代码工具运行多个服务器实例时，这尤其有用。
+
+1. 登录管理服务。您需要手头有一个 `setup key`（参见[安装密钥](/manage/peers/register-machines-using-setup-keys)）。
+
+```bash
+  netbird up --setup-key <SETUP KEY>
+```
+
+或者，如果您托管自己的管理服务，请提供指向您的管理服务的 `--management-url` 属性：
+```bash
+  netbird up --setup-key <SETUP KEY> --management-url http://localhost:33073
+```
+
+<Note>
+    您也可以省略 `--setup-key` 属性。在这种情况下，工具会提示您输入密钥。
+</Note>
+
+2. 检查连接状态：
+```bash
+  netbird status
+```
+
+3. 检查您的 IP：
+
+```bash
+  ip addr show wt0
+```
+
+## 更新
+
+如果您使用一键脚本安装，可以按以下步骤更新：
+
+1. 通过 SSH 登录 Synology NAS：如果尚未在 Synology 控制面板的"终端与 SNMP"下启用 SSH，请先启用。然后使用 SSH 客户端连接到 NAS。切换到 root 用户：
+```bash
+sudo -i
+```
+2. 下载并运行升级脚本：连接后，执行以下命令：
+```bash
+netbird down
+cd /tmp
+curl -fsSLO https://pkgs.netbird.io/install.sh
+chmod +x install.sh
+./install.sh --update
+netbird up
+```
+
+## 卸载
+最直接的方法是使用 NetBird 内置的卸载命令。您需要通过 SSH 连接到 Synology NAS 来执行这些命令。
+
+1. 通过 SSH 登录 Synology NAS：如果尚未在 Synology 控制面板的"终端与 SNMP"下启用 SSH，请先启用。然后使用 SSH 客户端连接到 NAS。切换到 root 用户：
+```bash
+sudo -i
+```
+2. 运行卸载命令：连接后，执行以下命令：
+```bash
+netbird service uninstall
+```
+3. 删除 NetBird 二进制文件和配置文件。
+
+/usr/local/bin/netbird：安装脚本将 NetBird 二进制文件放在此处。
+/var/lib/netbird：此目录包含 NetBird 配置文件。
+
+可以使用 rm 命令删除这些文件和目录：
+```bash
+rm /usr/local/bin/netbird
+rm -rf /var/lib/netbird
+```
+**重要：** 使用 `rm -rf` 命令时务必非常小心，因为它会永久删除指定的文件和目录。执行命令前请仔细检查路径。
+
+4. 从 NetBird UI 中移除对等节点。
+
+要彻底清理，还应从 NetBird 账户中移除 Synology NAS 对等节点。登录 NetBird Web UI 并导航到 `Peers`。找到与 Synology NAS 对应的对等节点并将其删除。
+
+## 视频演示
+
+<YouTube videoId="9VKOAe_T038" />
+
+## 支持我们
+
+- 在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
+- 在 [X](https://x.com/netbird) 上关注我们
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- NetBird 在 GitHub 上的发布页面：[releases](https://github.com/netbirdio/netbird/releases/latest)

@@ -1,0 +1,183 @@
+---
+title: "自托管 NetBird 高级版 Authentik SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 Authentik SSO（高级）
+
+[Authentik](https://goauthentik.io) 是一个专注于灵活性和安全性的开源身份提供者。它可作为 Okta 和 Auth0 等商业解决方案的自托管替代方案，提供单点登录 (SSO)、多因素身份验证 (MFA)、访问策略、用户管理，并支持 SAML 和 OIDC 协议。
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 Authentik 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 Authentik 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/authentik#management-setup-recommended)部分。
+
+下面的独立设置会完全替换你的嵌入式 IdP，仅推荐给需要对身份验证和用户管理拥有完全控制权、经验丰富的 Authentik 管理员。
+</Note>
+
+使用 Authentik 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项让你完全控制身份验证和用户管理，推荐给经验丰富的 Authentik 管理员，因为它还需要额外设置和持续维护。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请返回上面的[管理设置（推荐）](#management-setup-recommended)部分。
+
+<Note>
+如果你不想自托管身份和访问管理解决方案，可以使用托管替代方案，如 [Auth0](/selfhosted/identity-providers/managed/auth0)。
+</Note>
+
+### 先决条件
+
+- 运行启用了 SSL 的 Authentik 实例
+- 为 NetBird 安装 Docker 和 Docker Compose
+
+### 第 1 步：在 Authentik 中创建 OAuth2/OpenID 提供者
+
+1. 导航到 Authentik 管理界面
+2. 点击左侧菜单的 **Applications**（应用程序），然后点击 **Providers**（提供者）
+3. 点击 **Create**（创建）以创建新提供者
+4. 选择 **OAuth2/OpenID Provider** 并点击 **Next**（下一步）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/authentik-new-provider-type.png" alt="选择提供者类型" className="imagewrapper-big"/>
+</p>
+
+5. 使用以下值填写表单：
+   - **Name**（名称）：`NetBird`
+   - **Authorization Flow**（授权流程）：`default-provider-authorization-explicit-consent (Authorize Application)`
+   - **Client type**（客户端类型）：`Public`
+   - **Redirect URIs/Origins (RegEx)**：
+     - Regex：`https://<domain>/.*`
+     - Strict：`http://localhost:53000`
+   - **Advanced protocol settings**（高级协议设置）：
+     - Access code validity：`minutes=10`
+     - Subject mode：`Based on the User's ID`
+   - **Signing Key**（签名密钥）：选择任何现有证书，例如 `authentik Self-signed Certificate`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/authentik-new-provider-config.png" alt="提供者配置" className="imagewrapper-big"/>
+</p>
+
+6. 点击 **Finish**（完成）
+7. 记下 **Client ID**（客户端 ID）以供后用
+
+### 第 2 步：在 Authentik 中创建应用程序
+
+1. 点击左侧菜单的 **Applications**，然后点击 **Applications**
+2. 点击 **Create** 创建新应用程序
+3. 填写表单：
+   - **Name**：`NetBird`
+   - **Slug**：`netbird`
+   - **Provider**：选择你创建的 `NetBird` 提供者
+4. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/authentik-new-application.png" alt="创建应用程序" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：创建服务账户
+
+1. 导航到 Authentik 管理界面
+2. 点击左侧菜单的 **Directory**（目录），然后点击 **Users**（用户）
+3. 点击 **Create Service Account**（创建服务账户）
+4. 填写表单：
+   - **Username**（用户名）：`Netbird`
+   - **Create Group**（创建组）：禁用
+5. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/authentik-new-service-account.png" alt="创建服务账户" className="imagewrapper-big"/>
+</p>
+
+6. 记下服务账户用户名
+7. 创建应用密码：转到 **Directory** → **Tokens and App passwords**
+8. 创建新应用密码，选择 NetBird 服务账户作为 **User**
+9. 保存应用密码以供后用
+
+### 第 4 步：将服务账户添加到管理员组
+
+1. 点击左侧菜单的 **Directory**，然后点击 **Groups**（组）
+2. 从列表中点击 **authentik Admins** 并选择 **Users** 选项卡
+3. 点击 **Add existing user**（添加现有用户）并点击 **+** 按钮
+4. 选择 **Netbird** 并点击 **Add**
+5. 禁用 **Hide service-accounts**（隐藏服务账户）并验证用户已添加
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/authentik-add-user-group.png" alt="将用户添加到组" className="imagewrapper-big"/>
+</p>
+
+### 第 5 步：创建设备码流程
+
+1. 点击左侧菜单的 **Flows and Stages**，然后点击 **Flows** → **Create**
+2. 填写表单：
+   - **Name**：`default-device-code-flow`
+   - **Title**（标题）：`Device Code Flow`
+   - **Designation**（指定）：`Stage Configuration`
+   - **Authentication**（身份验证）：`Require authentication`
+3. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/authentik-new-device-flow.png" alt="创建设备流程" className="imagewrapper-big"/>
+</p>
+
+4. 点击左侧菜单的 **System**，然后点击 **Brands**（品牌）
+5. 点击 **authentik-default** 上的编辑
+6. 在 **Default flows**（默认流程）下，将 **Device code flow** 设置为 `default-device-code-flow`
+7. 点击 **Update**（更新）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/authentik/authentik-brand-device-flow.png" alt="配置品牌设备流程" className="imagewrapper-big"/>
+</p>
+
+### 第 6 步：配置 NetBird
+
+你的授权方 OIDC 配置将位于：
+
+```bash
+https://<YOUR_AUTHENTIK_HOST_AND_PORT>/application/o/netbird/.well-known/openid-configuration
+```
+
+<Note>
+请在浏览器中调用该端点，仔细确认它返回 JSON 响应。
+</Note>
+
+在 `setup.env` 文件中设置属性：
+
+```shell
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://<YOUR_AUTHENTIK_HOST_AND_PORT>/application/o/netbird/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_AUTH_CLIENT_ID="<PROVIDER_CLIENT_ID>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email offline_access api"
+NETBIRD_AUTH_AUDIENCE="<PROVIDER_CLIENT_ID>"
+NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID="<PROVIDER_CLIENT_ID>"
+NETBIRD_AUTH_DEVICE_AUTH_AUDIENCE="<PROVIDER_CLIENT_ID>"
+NETBIRD_AUTH_REDIRECT_URI="/auth"
+NETBIRD_AUTH_SILENT_REDIRECT_URI="/silent-auth"
+
+NETBIRD_MGMT_IDP="authentik"
+NETBIRD_IDP_MGMT_CLIENT_ID="<PROVIDER_CLIENT_ID>"
+NETBIRD_IDP_MGMT_EXTRA_USERNAME="Netbird"
+NETBIRD_IDP_MGMT_EXTRA_PASSWORD="<SERVICE_ACCOUNT_PASSWORD>"
+
+# Needs disabling due to issue with IdP. Learn more: https://github.com/netbirdio/netbird/issues/3654
+NETBIRD_AUTH_PKCE_DISABLE_PROMPT_LOGIN=true
+```
+
+### 第 7 步：继续 NetBird 设置
+
+你已在 Authentik 中配置所有必需资源。请继续按照 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)操作。
+
+---
+
+## 故障排查
+
+### 服务账户身份验证失败
+
+- 确保你使用的是应用密码，而不是账户密码
+- 验证服务账户位于 authentik Admins 组中
+
+---
+
+## 相关资源
+
+- [Authentik 文档](https://goauthentik.io/docs/)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

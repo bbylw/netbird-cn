@@ -1,0 +1,227 @@
+---
+title: "信令服务与中继服务的对等节点身份验证"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 信令服务与中继服务的对等节点身份验证
+
+对等节点身份验证使信令服务和中继服务能够验证每个连接的对等节点的身份。管理服务使用自己的 Ed25519 密钥为每个对等节点签署令牌，该令牌由对等节点的 WireGuard 密钥和身份验证密钥派生而来。每次客户端连接到信令服务或中继服务时，都会出示令牌以及证明其持有身份验证密钥的证据。中继服务和信令服务会对两者进行校验，校验成功后该对等节点即通过身份验证。
+
+要启用该功能，需将管理服务的公钥提供给每个中继服务和信令服务，然后将签名密钥交给管理服务。对等节点身份验证默认关闭，启用它具备向后兼容性：不支持该功能的客户端会继续以未经身份验证的方式连接，直到您决定拒绝它们。
+
+## 要求
+
+- 管理服务、信令服务、中继服务和 NetBird 客户端均为 **v1.0.0 或更高版本**。
+- 低于 v1.0.0 的客户端仍可在未经身份验证的情况下工作。等所有客户端升级后，您可以拒绝它们。请参阅[拒绝未通过身份验证的对等节点](#refuse-unauthenticated-peers)。
+
+## 步骤顺序
+
+<Warning>
+**在管理服务上设置签名密钥之前，请先在每个中继服务和信令服务上部署管理服务的公钥。**
+
+管理服务一旦拥有签名密钥，就会向每个已升级的客户端发放签名令牌，客户端会将其出示给中继服务和信令服务。没有公钥的中继服务会拒绝这些客户端。如果中继服务未升级，或其上未设置 `NB_PEER_AUTH_PUBLIC_KEYS`，就会发生这种情况。随后客户端会丢失所有经过该中继服务的连接。处于此状态的中继服务会记录日志 `bound token presented but no Management public key is configured, set --peer-auth-public-keys`。
+</Warning>
+
+安全的顺序始终是：
+
+1. [生成签名密钥](#generate-the-signing-key)。
+2. 升级后，[将公钥提供给每个中继服务和信令服务](#give-the-public-key-to-every-relay-and-signal)。
+3. [在管理服务上设置签名密钥](#set-the-signing-key-on-management)。
+4. 可选：所有客户端升级后，[拒绝未通过身份验证的对等节点](#refuse-unauthenticated-peers)。
+
+您需要手动执行哪些步骤取决于您的部署方式：
+
+| 部署方式 | 操作 |
+|------------|------------|
+| 带内置中继服务和信令服务的组合服务器（`netbird-server`） | 遵循[仅组合服务器](#combined-server-only)。内置中继服务和信令服务从同一文件读取公钥，因此它们与管理服务同时获得公钥。 |
+| 带[外部中继服务](/selfhosted/maintenance/scaling/set-up-external-relays)或[外部信令服务](/selfhosted/maintenance/scaling/set-up-external-signal)的组合服务器，或采用独立管理服务的部署 | 遵循[带外部中继服务或信令服务的部署](#deployments-with-external-relay-or-signal)。按顺序执行各步骤。 |
+
+## 仅组合服务器
+
+本节仅适用于组合服务器运行自己的中继服务和信令服务的情况，即 `config.yaml` 中未设置 `server.relays` 和 `server.signalUri`。
+
+1. 将组合服务器升级到 v1.0.0 或更高版本。
+2. 在 `config.yaml` 中添加签名密钥文件：
+
+   ```yaml
+   server:
+     peerAuth:
+       signingKeyFile: "/var/lib/netbird/peer_auth_signing.pem"
+   ```
+
+3. 重启 `netbird-server`。
+
+   如果文件不存在，服务器会生成它，仅所有者可读，之后不会覆盖它。请将其保存在数据卷中，并纳入您的[备份](/selfhosted/maintenance/backup)。
+
+4. 查看日志中当前使用的密钥：
+
+   ```text
+   peer auth signing key id 2221581819, public key 3x1q...=
+   ```
+
+<Warning>
+如果以后添加外部中继服务或信令服务，请**在**其为对等节点提供服务**之前**使用此公钥进行配置。请参阅[将公钥提供给每个中继服务和信令服务](#give-the-public-key-to-every-relay-and-signal)。
+</Warning>
+
+## 带外部中继服务或信令服务的部署
+
+### 生成签名密钥
+
+自行生成密钥，以便在管理服务使用之前就知道其公钥：
+
+```bash
+openssl genpkey -algorithm ed25519 -out peer_auth_signing.pem
+chmod 600 peer_auth_signing.pem
+```
+
+以中继服务和信令服务所需的格式打印公钥：
+
+```bash
+openssl pkey -in peer_auth_signing.pem -pubout -outform DER | tail -c 32 | base64
+```
+
+私钥永远不会离开管理服务。如果您运行多个管理服务实例，例如在[高可用](/selfhosted/maintenance/scaling/high-availability)配置中，请将同一文件复制到每个实例：所有实例都必须使用同一密钥签名。
+
+<Note>
+在此配置中，不要让组合服务器生成密钥。它会在创建密钥的同时开始签名，而此时任何外部中继服务或信令服务都还没有公钥。
+</Note>
+
+### 将公钥提供给每个中继服务和信令服务
+
+在**每个**中继服务和**每个**信令服务上：
+
+1. 升级到 v1.0.0 或更高版本。
+2. 将公钥添加到环境文件（`relay.env` 或 `signal.env`）：
+
+   ```bash
+   NB_PEER_AUTH_PUBLIC_KEYS=3x1q...=
+   ```
+
+3. 重启容器并查看其日志中是否出现：
+
+   ```text
+   peer auth tokens verified with Management Ed25519 key ids [2221581819]
+   ```
+
+此时对等节点没有任何变化：在管理服务拥有签名密钥之前，中继服务和信令服务会像现在一样继续接受对等节点。
+
+在对等节点可以访问的每个中继服务和信令服务都拥有密钥之前，请勿继续。一旦管理服务拥有签名密钥，缺少密钥的中继服务就会拒绝已升级的客户端。
+
+### 在管理服务上设置签名密钥
+
+将 `peer_auth_signing.pem` 复制到管理服务，并将配置指向它。
+
+对于组合服务器，在 `config.yaml` 中：
+
+```yaml
+server:
+  peerAuth:
+    signingKeyFile: "/var/lib/netbird/peer_auth_signing.pem"
+```
+
+对于独立的管理服务，在 `management.json` 中：
+
+```json
+"PeerAuth": {
+  "SigningKeyFile": "/var/lib/netbird/peer_auth_signing.pem"
+}
+```
+
+重启管理服务并查看其日志。密钥 ID 和公钥必须与您提供给中继服务和信令服务的匹配：
+
+```text
+peer auth signing key id 2221581819, public key 3x1q...=
+```
+
+如果已设置该文件但无法读取，管理服务将无法启动。
+
+已升级的客户端会在下次登录或同步时获得签名令牌，并从那时起向中继服务和信令服务进行身份验证。较旧的客户端仍可在未经身份验证的情况下连接，但当某个对等节点以身份验证方式连接到同一中继服务或信令服务实例时，它们无法再冒充该对等节点的身份。一旦该对等节点断开连接，或在另一个实例上，以未经身份验证的方式使用其身份的连接将再次被接受，直到您拒绝未通过身份验证的对等节点。
+
+### 拒绝未通过身份验证的对等节点
+
+只有**所有**客户端都达到 v1.0.0 或更高版本后，才拒绝未出示签名令牌的对等节点。在中继服务上，此设置会取代共享密钥：中继服务要么使用 `NB_AUTH_SECRET` 运行（允许未经身份验证的对等节点），要么使用 `NB_PEER_AUTH_REQUIRED` 运行，绝不能同时使用两者。
+
+在每个中继服务的 `relay.env` 中，添加该设置并移除密钥：
+
+```bash
+NB_PEER_AUTH_REQUIRED=true
+# NB_AUTH_SECRET=...   removed
+```
+
+在每个信令服务的 `signal.env` 中：
+
+```bash
+NB_PEER_AUTH_REQUIRED=true
+```
+
+对于组合服务器的内置中继服务和信令服务，设置 `server.peerAuth.required: true` 并从 `config.yaml` 中移除 `server.authSecret`（如果您在容器环境中设置了 `NB_AUTH_SECRET`，也一并移除）。
+
+同时设置两项或都不设置的中继服务都无法启动。没有 `NB_PEER_AUTH_PUBLIC_KEYS` 的 `NB_PEER_AUTH_REQUIRED` 也无法启动。未进行身份验证的客户端将无法再使用中继服务或信令服务，并会丢失其连接。
+
+## 可选检查
+
+### 主机名检查
+
+客户端签署的每个证据都包含其拨号的主机名。当您列出可接受的主机名时，中继服务或信令服务会拒绝为其他名称生成的证据。这样，在某台服务器上获取客户端证据的人就无法再将其出示给另一台服务器。
+
+```bash
+NB_PEER_AUTH_HOSTNAMES=relay-us.example.com,relay.example.com
+```
+
+列出客户端拨号的所有名称：中继服务自身暴露的地址以及位于多个中继服务之前的任何共享名称。如果中继服务位于反向代理之后，请列出代理的公共名称，而不是容器的内部名称。错误的列表会拒绝所有客户端，因此启用后请检查日志。如果列表中缺少中继服务自身暴露的地址，它会在启动时发出警告。
+
+对于组合服务器，使用 `server.peerAuth.hostnames`。其内置中继服务和信令服务共用一个列表。
+
+### 时间戳检查
+
+每个证据都带有在客户端时钟上签署的时间。默认情况下，中继服务和信令服务不会检查该时间：证据的有效期与其令牌相同，即中继凭据 TTL（默认 12 小时）。
+
+如果您部署中的每个客户端时钟都保持同步，可以拒绝签署时间与中继服务或信令服务时钟相差超过 10 分钟的证据：
+
+```bash
+NB_PEER_AUTH_CHECK_TIME=true
+```
+
+时钟错误的客户端随后会在所有地方被拒绝。对于组合服务器，使用 `server.peerAuth.checkTime`。
+
+## 轮换签名密钥
+
+中继服务和信令服务接受由 `NB_PEER_AUTH_PUBLIC_KEYS` 中任意密钥签署的令牌，因此您可以在不中断对等节点的情况下进行轮换：
+
+1. 按照[生成签名密钥](#generate-the-signing-key)中的方法生成新密钥并打印其公钥。
+2. 在每个中继服务和信令服务上，将新公钥添加到旧公钥旁边，然后重启：
+
+   ```bash
+   NB_PEER_AUTH_PUBLIC_KEYS=OLD_KEY=,NEW_KEY=
+   ```
+
+3. 在每个管理服务实例上替换签名密钥文件并重启它们。
+4. 至少等待一个中继凭据 TTL（默认 12 小时），以便用旧密钥签署的所有令牌都已过期。
+5. 从每个中继服务和信令服务中移除旧公钥。
+
+在没有外部中继服务或信令服务的组合服务器上，只需替换密钥文件并重启 `netbird-server` 即可。
+
+## 关闭该功能
+
+从管理服务中移除签名密钥设置并重启它。客户端重新连接到管理服务时会自动恢复使用旧令牌，无需在客户端上执行任何操作。完成此操作后，您可以从中继服务和信令服务中移除 `NB_PEER_AUTH_PUBLIC_KEYS`。
+
+如果您设置了 `NB_PEER_AUTH_REQUIRED`，请先撤销它：从每个中继服务和信令服务中移除它，并在每个中继服务上恢复 `NB_AUTH_SECRET`（组合服务器上为 `server.authSecret`）。否则，一旦管理服务停止签署令牌，所有客户端都将被拒绝。
+
+## 限制
+
+- **管理服务停机。** 签名令牌在中继凭据 TTL 后过期。如果管理服务长时间不可达，客户端无法续期令牌，信令服务会拒绝它们，直到管理服务恢复。
+- **重放。** 只要令牌有效，证据就可以再次被出示。启用时间戳检查后，只要证据的时间戳与服务器时钟在任一方向上相差不超过 10 分钟，它就会被接受，因此如果客户端时钟超前，最长可在签署后 20 分钟内被接受。通过 TLS 时，只有客户端连接的服务器能看到证据，而主机名检查可防止该服务器在其他地方使用它。通过明文 `rel://` 时，网络路径上的任何人都可以看到它。
+- **防冒充保护。** 在您拒绝未通过身份验证的对等节点之前，只有当持有某身份的已验证对等节点连接到同一中继服务或信令服务实例时，未经身份验证的对等节点才会被阻止使用该身份。
+- **无授权检查。** 中继服务和信令服务现在知道哪个对等节点正在连接，但它们不会检查两个对等节点是否允许相互通信。访问控制仍在管理服务和对等节点上执行。
+
+## 设置参考
+
+| 位置 | 设置 | 描述 |
+|-------|---------|-------------|
+| 管理服务（`management.json`） | `PeerAuth.SigningKeyFile` | 用于签署令牌的 PEM PKCS#8 Ed25519 私钥。未设置：对等节点身份验证关闭。 |
+| 中继服务、信令服务 | `NB_PEER_AUTH_PUBLIC_KEYS` (`--peer-auth-public-keys`) | 以逗号分隔的管理服务 base64 Ed25519 公钥。密钥数量不限；由其中任意密钥签署的令牌都会被接受。 |
+| 中继服务、信令服务 | `NB_PEER_AUTH_REQUIRED` (`--peer-auth-required`) | 拒绝未出示签名令牌的对等节点。默认 `false`。需要公钥。在中继服务上它会取代 `NB_AUTH_SECRET`。 |
+| 中继服务 | `NB_AUTH_SECRET` (`--auth-secret`) | 允许未经身份验证的对等节点接入的共享密钥。除非设置了 `NB_PEER_AUTH_REQUIRED`，否则必须提供，且不能与之同时使用。 |
+| 中继服务、信令服务 | `NB_PEER_AUTH_HOSTNAMES` (`--peer-auth-hostnames`) | 证据中可接受的主持名，以逗号分隔。未设置：不进行主机名检查。 |
+| 中继服务、信令服务 | `NB_PEER_AUTH_CHECK_TIME` (`--peer-auth-check-time`) | 拒绝签署时间与本地时钟相差超过 10 分钟的证据。默认 `false`。 |
+| 组合服务器（`config.yaml`） | `server.peerAuth.signingKeyFile`、`.hostnames`、`.required`、`.checkTime` | 含义相同，适用于组合服务器及其内置中继服务和信令服务。密钥文件缺失时会自动生成。对于内置中继服务，`.required` 会取代 `server.authSecret`。 |

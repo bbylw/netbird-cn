@@ -1,0 +1,185 @@
+---
+title: "远程访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 远程访问
+
+远程访问可跨地点连接设备和整个网络，而无需在每台设备上安装 NetBird 客户端。
+
+<Note>
+关于心智模型，请参阅[路由对等节点的工作原理——网络与路由](/manage/networks/how-routing-peers-work#networks-vs-network-routes)。
+</Note>
+
+## 理解远程访问场景
+
+NetBird 支持三种不同的远程访问场景。弄清楚你需要哪一种，是成功配置的第一步。
+
+### VPN 到站点
+
+NetBird 对等节点（运行 NetBird 客户端的设备）访问远程网络上未安装 NetBird 的设备。
+
+```
+你的笔记本 ──────► NetBird 隧道 ──────► 路由对等节点 ──────► 办公室打印机
+  (peer)                                    (peer)              (clientless)
+```
+
+**常见用例：**
+- 从任何地方访问你的家庭 NAS
+- 外出时访问办公室服务器
+- 连接远程网络上的 IoT 设备
+
+**实现方式：** 使用[网络](/manage/networks)
+
+### 站点到 VPN
+
+未安装 NetBird 的设备主动发起与 NetBird 对等节点的连接。这与 VPN 到站点相反——由无客户端设备发起连接。
+
+```
+办公室服务器 ──────► 路由对等节点 ──────► NetBird 隧道 ──────► 你的笔记本
+ (clientless)           (peer)                                      (peer)
+```
+
+**常见用例：**
+- 办公室监控系统向远程分析师推送数据
+- 本地服务器主动向云对等节点发起备份
+- 必须主动发起出站连接的旧系统
+
+**实现方式：** 完整配置请参阅[站点到 VPN 指南](/use-cases/remote-access/site-to-vpn)，其中使用[网络](/manage/networks)。
+
+### 站点到站点
+
+不同网络上的设备相互通信，双方都不直接运行 NetBird。每个网络都有一个路由对等节点来处理流量。
+
+```
+家庭 NAS ──► 路由对等节点 ──► NetBird 隧道 ──► 路由对等节点 ──► 办公室服务器
+(clientless)    (peer)                              (peer)         (clientless)
+```
+
+**常见用例：**
+- 将分支机构网络连接到总部
+- 互联家庭成员的家庭网络
+- 桥接本地数据中心与云 VPC
+
+**实现方式：** 使用[网络](/use-cases/remote-access/site-to-site)
+
+### 出口节点
+
+出口节点将所有互联网流量（`0.0.0.0/0`）路由经过指定对等节点，从而改变你对外显示的公网 IP 地址。与上述场景不同，出口节点处理的是互联网出站流量，而非私有网络访问。
+
+```
+你的笔记本 ──────► NetBird 隧道 ──────► 出口节点 ──────► 互联网
+  (peer)                                     (peer)
+```
+
+**常见用例：**
+- 外出时访问受地区限制的内容
+- 为合规要求让流量经过受信任的网络
+- 隐藏你的位置以保护隐私
+
+**实现方式：** 请参阅[出口节点指南](/use-cases/remote-access/exit-nodes)（使用[路由](/manage/network-routes)）
+
+## 我需要哪种场景？
+
+| 我想…… | 场景 | 要使用的功能 |
+|-------------|----------|----------------|
+| 从笔记本访问家庭设备 | VPN 到站点 | [网络](/use-cases/remote-access/access-home-devices) |
+| 外出时访问办公室资源 | VPN 到站点 | [网络](/manage/networks) |
+| 远程访问 Active Directory 和 Windows 文件共享 | VPN 到站点 | [网络](/use-cases/remote-access/active-directory) |
+| 让办公室服务器连接到我的笔记本 | 站点到 VPN | [网络](/use-cases/remote-access/site-to-vpn) |
+| 将两个家庭网络连接在一起 | 站点到站点 | [网络](/use-cases/remote-access/site-to-site) |
+| 互联分支机构 | 站点到站点 | [网络](/use-cases/remote-access/site-to-site) |
+| 桥接云 VPC 与本地网络 | 站点到站点 | [网络](/use-cases/remote-access/cloud-to-on-premise) |
+| 让所有互联网流量经过特定对等节点 | 出口节点 | 仅使用[路由](/use-cases/remote-access/exit-nodes) |
+
+## 工作原理
+
+所有场景都使用路由对等节点——一台运行 NetBird 并为本地网络转发流量的设备：
+
+1. **在每个站点部署一个路由对等节点**（任何运行 NetBird 且能访问本地网络的设备）
+2. **配置路由**，通过 NetBird 宣告每个站点的子网
+3. **设置访问策略**，控制哪些对等节点可以访问哪些网络
+4. **配置无客户端设备**，使其通过路由对等节点路由流量（适用于站点到 VPN 和站点到站点）
+
+<Tiles
+    title="VPN 到站点指南（网络）"
+    items={[
+        {
+            href: '/use-cases/remote-access/access-home-devices',
+            name: '访问家庭设备',
+            description: '从任何地方访问你的 NAS、家庭自动化设备和媒体服务器',
+        },
+        {
+            href: '/use-cases/remote-access/cloud-to-on-premise',
+            name: '云到本地',
+            description: '将云工作负载连接到本地数据库和服务',
+        },
+        {
+            href: '/use-cases/remote-access/active-directory',
+            name: 'Active Directory 与 Windows 文件共享',
+            description: '从远程对等节点访问域控制器和 SMB 共享',
+        },
+        {
+            href: '/use-cases/remote-access/reach-services-on-the-routing-peer',
+            name: '访问路由对等节点上的服务',
+            description: '访问运行在路由对等节点本身上的服务',
+        },
+    ]}
+/>
+
+<Tiles
+    title="站点到站点指南（网络）"
+    items={[
+        {
+            href: '/use-cases/remote-access/site-to-site',
+            name: '站点到站点',
+            description: '通过两端的路由对等节点连接两个网络（家庭、办公室或云）',
+        },
+        {
+            href: '/manage/networks/masquerade',
+            name: '伪装与持久路由',
+            description: '伪装选项，以及如何让路由在无客户端设备上重启后依然生效',
+        },
+    ]}
+/>
+
+## 关键概念
+
+| 术语 | 描述 |
+|------|-------------|
+| 路由对等节点 | 运行 NetBird 并为其本地网络转发流量的设备 |
+| 无客户端设备 | 未运行 NetBird 的设备（打印机、IoT、旧系统） |
+| 伪装（Masquerade） | 将源 IP 隐藏在路由对等节点 IP 之后的 NAT（简化无客户端设备上的路由配置） |
+
+## 网络与路由
+
+NetBird 提供两种将流量路由到私有网络的方式：[网络](/manage/networks)（较新，推荐）和[路由](/manage/network-routes)（最初的实现，现已弃用）。现有的路由配置仍可继续工作，但除[出口节点](/use-cases/remote-access/exit-nodes)外，所有使用案例都已迁移到网络——新配置请使用网络。
+
+**使用网络**处理所有路由场景——VPN 到站点、站点到 VPN 和站点到站点——提供引导式设置和按资源的访问策略。
+
+**仅在**出口节点，或需要通过禁用伪装来保留源 IP 时**使用路由**。旧的[使用路由实现站点到站点](/manage/network-routes/use-cases/site-to-site)方案仍可用于现有配置。
+
+### 场景支持
+
+| 场景 | 网络 | 路由 |
+|----------|----------|----------------|
+| VPN 到站点 | 是 | 是 |
+| 站点到 VPN | 是 | 是 |
+| 站点到站点 | 是 | 是 |
+
+### 详细对比
+
+| 能力 | 网络 | 路由 |
+|-----------|----------|----------------|
+| 设置复杂度 | 更简单，引导式 UI | 更多手动配置 |
+| 分发组 | 自动（来自策略来源） | 需要显式配置 |
+| 额外的路由对等节点策略 | 不需要（由资源策略隐含） | 需要（必须将路由对等节点加入分发组） |
+| 按路由配置 | 不需要（路由对等节点服务所有资源） | 需要（每条路由都需指定对等节点、组、网段） |
+| 创建后编辑资源 | 是 | 否 |
+| 通配符域名 | 是 | 否 |
+| 伪装控制 | 始终开启 | 可配置 |
+| 出口节点支持 | 否 | 是 |
+
+### 未来方向
+
+目标是将所有路由功能迁移到网络，以提供统一的体验。**路由现已弃用** —— 除[出口节点](/use-cases/remote-access/exit-nodes)外，所有使用案例都已迁移到网络，现有路由配置仍可继续工作。所有新配置请使用网络。

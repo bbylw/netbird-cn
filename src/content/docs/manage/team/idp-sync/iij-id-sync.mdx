@@ -1,0 +1,121 @@
+---
+title: "从 IIJ ID 配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 从 IIJ ID 配置用户和组
+
+[IIJ ID](https://www.iij.ad.jp/biz/iid/) 是 Internet Initiative Japan 提供的基于云的 identity 和访问管理服务 (IDaaS)。
+它提供单点登录 (SSO)、多因素身份验证 (MFA) 和集中式用户管理，帮助组织
+保护和管理对其资源的访问。
+
+NetBird 的 IIJ ID 集成通过允许你将 IIJ ID 用作身份提供者来增强用户管理。
+此集成可自动执行网络中用户身份验证，增加 SSO 和 MFA 支持，并简化
+对应用程序和资源的网络访问管理。
+
+## 先决条件
+
+在开始集成过程之前，请确保你拥有一个 IIJ ID 管理员账户，且该账户有权在 IIJ ID 控制台中管理
+应用程序、应用程序用户和组。
+
+## 使用 IIJ ID 设置 SSO
+
+在配置 SCIM 配置之前，你必须先使用 IIJ ID 设置单点登录 (SSO)。请按照我们的 [IIJ ID 单点登录指南](/manage/team/single-sign-on/iij-id)中的详细设置说明操作。
+
+一旦 SSO 配置完成，并且你可以使用 IIJ ID 凭据成功登录 NetBird，就可以继续下面的 SCIM 设置。
+
+## 在 NetBird 中启用 IIJ ID SCIM
+
+要在 NetBird 中启用 SCIM 同步，请在 NetBird 控制台中导航到 `Integrations > Identity Provider Sync`（集成 > 身份提供者同步）。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/iij-id-sync/iij-id-connect.png" alt="集成页面上的身份提供者同步选项卡及连接通用 SCIM 按钮" className="imagewrapper-big"/>
+</p>
+
+点击 `Connect Generic SCIM` 按钮，然后在第一个屏幕上点击 `Get Started`（开始使用）启动配置向导。系统将引导你完成几个配置选项：
+
+**要同步的组**
+
+默认情况下，IIJ ID 中导出到 NetBird 应用程序的所有组都会被同步。如果你只想同步以特定前缀开头的已导出组，可以在过滤器中指定它们。请注意，前缀匹配区分大小写。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/iij-id-sync/iij-id-scim-group-filter.png" alt="按名称前缀筛选同步组的向导步骤" className="imagewrapper-big"/>
+</p>
+
+点击 `Continue` 进入下一步。
+
+**要同步的用户**
+
+默认情况下，已导出到 NetBird 应用程序的组中的所有用户都会被同步。如果你想进一步筛选，仅同步特定组中的用户，可以在过滤器中指定这些组名。组名匹配区分大小写。
+
+点击 `Continue` 生成你的 SCIM 凭据。
+
+**SCIM 凭据**
+
+NetBird 将生成配置 IIJ ID 所需的 SCIM 凭据。请记下 **Base URL** 和 **Token Key**，下一节完成 IIJ ID 配置时会用到它们。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/iij-id-sync/iij-id-scim-credentials.png" alt="显示生成的 SCIM Base URL 和 Token Key 的向导步骤" className="imagewrapper-big"/>
+</p>
+
+点击 `Finish Setup`（完成设置）完成 NetBird SCIM 配置。通用 SCIM 卡片现在显示集成已启用，你可以继续使用上面生成的凭据在 IIJ ID 中配置配置。
+
+## 在 IIJ ID 中配置配置
+
+在你的 IIJ ID 控制台中，前往 `Application` > `Application Management`，点击你的 `NetBird` 应用程序上的 `Edit`，然后选择 `Provisioning` 选项卡。
+
+选择 `Export accounts` 并输入以下详细信息：
+
+* **The base URL for the SCIM server**：`https://api.netbird.io/api/scim/v2`
+* **Access token**：粘贴你从 NetBird 复制的 Token Key
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/iij-id-sync/iij-id-provisioning-settings.png" alt="IIJ ID 配置选项卡，已选择导出账户并填写 SCIM base URL 和访问令牌" className="imagewrapper-big"/>
+</p>
+
+点击 `Update Provisioning Information`（更新配置信息）保存配置。
+
+IIJ ID 的默认属性映射与 NetBird 兼容，因此无需更改属性映射。
+
+### 为应用程序用户启用导出
+
+在你的 IIJ ID 控制台中，打开你的 `NetBird` 应用程序并选择 `Application User` 选项卡。点击你要同步的条目上的 `Edit`，然后设置：
+
+* **Export**：`Export`
+
+点击 `Update Applications User Settings`（更新应用程序用户设置）应用更改。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/iij-id-sync/iij-id-enable-export.png" alt="IIJ ID 应用程序用户编辑表单，导出设置为导出" className="imagewrapper-big"/>
+</p>
+
+现在 `Export` 列对该条目显示 `Export`。当你选择一个组作为应用程序用户时，其成员也会成为
+应用程序用户，因此 IIJ ID 会将这些用户导出到 NetBird。
+
+### 添加要导出的组
+
+导出用户不会导出组本身。仍在你的 `NetBird` 应用程序中，选择 `Group` 选项卡，
+输入你希望导出到 NetBird 的组，然后点击 `Add`。
+
+保存后，IIJ ID 将自动把所选用户、组及其成员关系导出到 NetBird。
+
+<Note>
+    要在以后同步更多用户或组，请将它们作为应用程序用户添加到你的 `NetBird` 应用程序中，以相同方式在其上启用 `Export`，并在 `Group` 选项卡中添加其组。
+</Note>
+
+## 验证同步
+
+在 IIJ ID 中配置完成后，同步将自动开始。你可以通过导航到 NetBird 控制台中的 `Users` 来验证用户和组
+是否已成功同步。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/iij-id-sync/netbird-verify-users.png" alt="NetBird 用户表格，列出从 IIJ ID 导出的用户" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    SCIM 配置仅管理通过 IIJ ID 创建的资源。任何直接在 NetBird 中创建的资源都不会由 SCIM 管理。
+</Note>
+
+<Note>
+    同步的组仅可用于成员关系，不会更改 NetBird 中用户的角色。
+</Note>

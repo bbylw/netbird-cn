@@ -1,0 +1,101 @@
+---
+title: "使用 Huntress EDR 限制网络访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 Huntress EDR 限制网络访问
+
+[Huntress](https://www.huntress.com/) 是一个托管检测与响应（MDR）平台，专为 IT 服务提供商和企业设计，用于保护终端免受网络威胁。Huntress 代理持续监控终端，收集安全遥测数据，包括 Windows Defender 状态、防火墙配置和策略合规性，这些数据可用于根据设备安全态势强制执行网络访问控制。
+
+NetBird 与 Huntress 的集成通过确保只有满足你定义的安全标准的设备才能访问受保护网络来提供网络安全保障。这种方法允许管理员基于关键的 Windows 安全设置（如 Defender 健康状态、杀毒软件定义、防火墙状态和策略合规性）强制执行访问限制，确保只有安全配置正确的终端才能通过 NetBird 访问网络资源。
+
+在本指南中，你将学习如何将 NetBird 与 Huntress 集成，并配置访问控制以仅允许合规设备接入你的网络。
+
+<Note>
+    简而言之：未满足 Huntress 安全要求（Defender 策略状态、托管的 Microsoft Defender 或防火墙）的设备将自动失去网络访问权限。一旦设备满足所有合规条件，访问权限将恢复。
+</Note>
+
+
+## 前置条件
+
+在开始创建和配置 Huntress 集成之前，请确保你具备以下条件：
+- 一个具有创建和管理 API 密钥权限的 Huntress 账户。
+  如果你没有所需权限，请向 Huntress 管理员申请授予。
+
+## 创建 Huntress API 密钥
+
+- 导航到你的 Huntress 管理控制台
+- 进入 **Settings**（设置）&raquo; **API Credentials**（API 凭据）
+- 点击 **Create API Credential**（创建 API 凭据）
+- 填写表单：
+  - **Name**（名称）：`NetBird Integration`
+  - **Description**（描述）：`API key for NetBird EDR integration`（可选）
+- 点击 **Create**（创建）
+- 立即复制生成的 API 密钥和机密（它们只会显示一次）
+- 从控制台记下你的 Huntress 组织密钥
+
+<Note>
+    请安全地对待 API 凭据并妥善存储。NetBird 集成配置需要 API 密钥和机密两者。
+</Note>
+
+## 在 NetBird 中配置 Huntress 集成
+
+- 导航到 NetBird 控制台中的[集成 &raquo; EDR](https://app.netbird.io/integrations?tab=edr) 选项卡
+- 点击 **Connect Huntress**（连接 Huntress）以启动配置向导
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/getting-started.png" alt="Huntress 集成入门" className="imagewrapper-big"/>
+</p>
+- 点击 **Get Started**（开始使用）按钮以启动集成流程
+- 输入你在上一步创建的 API 密钥和机密，并点击 **Continue**（继续）以验证连接
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/api-config.png" alt="Huntress API 配置" className="imagewrapper-big"/>
+</p>
+
+- 选择要应用该集成的**组**并点击 **Connect**（连接）
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/group-config.png" alt="Huntress 组配置" className="imagewrapper-big"/>
+</p>
+
+
+<Note>
+    EDR 检查仅应用于所选组中的对等节点，并要求 Huntress 代理正在运行。
+    你也可以使用[从身份提供者（IdP）同步](/how-to/idp-sync)的组。
+</Note>
+
+- 配置设备访问你的网络必须满足的合规条件。这些安全要求确保只有健康、配置正确的设备才能连接。选择与组织安全策略一致的条件：
+  - **Defender Policy Status**（Defender 策略状态）：要求 Windows Defender 配置符合组织的安全策略要求。
+  - **Managed Microsoft Defender**（托管的 Microsoft Defender）：要求 Defender 已启用、为最新、最近已扫描，且未检测到冲突的杀毒软件。
+  - **Firewall**（防火墙）：要求防火墙处于活动状态且所有必需的配置文件都已启用。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/compliance-config.png" alt="edr-集成" className="imagewrapper-big"/>
+</p>
+
+
+- 配置 **Huntress 同步窗口**（默认和最小值为 24 小时）。此设置决定了 NetBird 根据设备在 Huntress 中的近期活动来考虑哪些设备可获得网络访问权限。只有在该时间窗口内处于活跃状态并向 Huntress 报告的设备才会被同步。这些设备随后还必须满足所配置的合规条件才能获得网络访问权限。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/huntress-edr/sync-config.png" alt="edr-集成" className="imagewrapper-big"/>
+</p>
+
+- 可选。开启**宽限期**，以便在设备长时间离线后重新上线时，保持对等节点连接一段时间，让设备重新向 Huntress 签到。参见[针对近期未签到设备的宽限期](/manage/access-control/endpoint-detection-and-response/grace-period)。
+
+- 点击 **Connect**（连接）以完成集成设置
+
+- 只有安装了 Huntress 代理且满足所有配置合规条件的对等节点才会被授予网络访问权限。
+  未安装 Huntress 代理或不满足合规要求的对等节点将在对等节点列表中显示 `Approval required`（需要批准）标记，并且在安装代理并满足所有指定安全要求之前无法访问网络。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="edr-需要批准" className="imagewrapper-big"/>
+</p>
+
+
+<Note>
+    NetBird 使用设备的序列号将 Huntress 代理与对等节点匹配。你必须确保每台设备都有唯一的序列号。
+</Note>
+
+## 管理例外
+
+如果你需要向未通过 Huntress 合规检查的对等节点授予网络访问权限，可以为该对等节点绕过合规检查。详情参见[为不合规的对等节点绕过合规检查](/manage/access-control/endpoint-detection-and-response/bypass-compliance)。

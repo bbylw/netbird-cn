@@ -1,0 +1,204 @@
+---
+title: "NetBird MCP 服务器"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '让 Claude Code、Codex、Cursor 和 VS Code 等 AI 智能体通过模型上下文协议（MCP）管理您的 NetBird 账户：智能体能做什么、获得哪些访问权限、登录如何进行，以及如何撤销访问。'
+
+# NetBird MCP 服务器
+
+NetBird MCP 服务器让 AI 智能体能够管理您的 NetBird 账户。连接 Claude Code、Codex、Cursor 或 VS Code 等 MCP 客户端后，智能体就可以通过对接 NetBird 管理 API 列出对等节点、编辑组和访问策略、设置网络和 DNS，以及读取审计日志。
+
+- **相同的 API 和相同的权限。** 每个 MCP 工具都对应 [NetBird REST API](/api) 的一项操作。工具调用运行与 REST 调用相同的处理器和权限检查，返回相同的 JSON，因此智能体只能执行您的角色所允许的操作。
+- **使用您的 NetBird 登录凭据登录。** MCP 客户端通过 OAuth 为您完成登录，因此无需创建或粘贴令牌。[个人访问令牌](/manage/public-api)也可使用。
+- **可按需设为只读。** 登录时，您可以选择允许智能体进行更改还是仅读取。
+- **每次调用都会经过检查。** 每次工具调用都是独立的经过身份验证的 API 请求，与 REST API 适用相同的速率限制。
+
+<Note>
+    MCP 服务器不是 [Agent Network](/agent-network)。Agent Network 让智能体的 LLM 流量经由 NetBird 路由。MCP 服务器则是让智能体更改您的 NetBird 配置。
+</Note>
+
+## 端点
+
+| 部署方式 | MCP 服务器 URL |
+|---|---|
+| NetBird 云版 | `https://api.netbird.io/api/mcp` |
+| 自托管 | `https://netbird.example.com/api/mcp`，位于控制台用于 API 的主机上 |
+
+在自托管 NetBird 上，MCP 服务器默认关闭，需要管理员开启。请参阅[自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server)。
+
+该服务器使用 MCP 流式 HTTP 传输，因此任何支持远程 HTTP 服务器的 MCP 客户端都可以连接。要将其添加到您的客户端，请参阅[连接 AI 客户端](/manage/mcp-server/connect-clients)。
+
+## 智能体能做什么
+
+工具以其所执行的 API 操作命名。只读工具用于列出或获取对象，其他工具则创建、替换或删除对象。
+
+| 领域 | 只读工具 | 会修改数据的工具 |
+|---|---|---|
+| 账户设置 | `get_account` | `update_account` |
+| [用户](/manage/team/add-users-to-your-network) | `list_users`, `get_current_user` | `create_user`, `update_user`, `delete_user`, `approve_user`, `reject_user` |
+| [对等节点](/manage/peers/add-machines-to-your-network) | `list_peers`, `get_peer`, `list_accessible_peers` | `update_peer`, `delete_peer` |
+| [安装密钥](/manage/peers/register-machines-using-setup-keys) | `list_setup_keys`, `get_setup_key` | `create_setup_key`, `update_setup_key`, `delete_setup_key` |
+| [组](/manage/settings/groups) | `list_groups`, `get_group` | `create_group`, `update_group`, `delete_group` |
+| [访问控制策略](/manage/access-control) | `list_policies`, `get_policy` | `create_policy`, `update_policy`, `delete_policy` |
+| [姿态检查](/manage/access-control/posture-checks) | `list_posture_checks`, `get_posture_check`, `list_countries`, `list_country_cities` | `create_posture_check`, `update_posture_check`, `delete_posture_check` |
+| [网络](/manage/networks) | `list_networks`, `get_network`, `list_network_resources`, `get_network_resource`, `list_network_routers`, `get_network_router`, `list_all_network_routers` | `create_network`, `update_network`, `delete_network`, `create_network_resource`, `update_network_resource`, `delete_network_resource`, `create_network_router`, `update_network_router`, `delete_network_router` |
+| [网络路由](/manage/network-routes) | `list_routes`, `get_route` | `create_route`, `update_route`, `delete_route` |
+| [域名服务器](/manage/dns/nameserver-groups) | `list_nameserver_groups`, `get_nameserver_group` | `create_nameserver_group`, `update_nameserver_group`, `delete_nameserver_group` |
+| [DNS 设置](/manage/dns/dns-settings) | `get_dns_settings` | `update_dns_settings` |
+| [DNS 区域和记录](/manage/dns/custom-zones) | `list_dns_zones`, `get_dns_zone`, `list_dns_records`, `get_dns_record` | `create_dns_zone`, `update_dns_zone`, `delete_dns_zone`, `create_dns_record`, `update_dns_record`, `delete_dns_record` |
+| [审计事件](/manage/activity) | `list_audit_events` | 无 |
+
+服务器会告知智能体 NetBird 的工作方式：组容纳对等节点和资源，组之间的策略使流量得以流通，[网络](/manage/networks)优先于网络路由，后者保留用于出口节点。智能体传入它用 `list_` 工具查到的对象 ID。
+
+API 只返回一次的密钥也会以同样方式返回给智能体：`create_setup_key` 返回的密钥，以及 `create_user` 在嵌入式身份提供者中创建的用户初始密码。安装密钥的 list 和 get 工具从不返回密钥本身。
+
+### MCP 不提供的功能
+
+NetBird 的以下部分没有 MCP 工具。请使用控制台或 [REST API](/api) 操作它们。
+
+- 删除账户
+- 个人访问令牌、用户邀请链接和密码修改
+- 身份提供者设置和实例配置
+- 对等节点上的远程作业和对等节点的临时访问
+- [反向代理](/manage/reverse-proxy)服务、域名和集群
+- [Agent Network](/agent-network)
+- 代理和网络流量事件、活动事件流以及通知
+- NetBird 云版集成：账单、MSP 租户管理、EDR 和身份提供者同步
+
+驻留在设备上的设置，例如 `netbird up` 标志或客户端选择的出口节点，无法通过 MCP 更改。服务器会要求智能体改为告诉您需要在设备上运行的命令。
+
+## 访问级别
+
+智能体通过 MCP 能做的事情是四项限制的交集。
+
+1. **您的角色。** 工具以智能体登录时所用 NetBird 用户的权限运行，与在控制台和 API 中完全相同。`Auditor` 可以使用所有只读工具，但不能使用任何会修改数据的工具。`User` 能看到的内容只是略多于其自身的对等节点。角色变更会在智能体下一次调用时生效。请参阅[用户角色](/manage/team/user-roles)。
+2. **您在登录时授予的访问权限。** 使用 OAuth 时，您可以在只读访问和同时允许更改的访问之间选择。只读连接只能调用只读工具。个人访问令牌没有此选项：它始终携带其用户的完整权限。
+3. **服务器暴露的工具。** 自托管管理员可以将服务器限制为一份工具清单。清单之外的工具既不会展示给智能体，也无法调用。
+4. **单一账户。** 工具只对您登录的账户或 URL 中指定的 MSP 租户生效。没有任何工具接受账户 ID，因此智能体无法将调用指向其他账户。
+
+| | OAuth 登录 | 个人访问令牌 |
+|---|---|---|
+| 设置 | 将 URL 添加到客户端并在浏览器中登录 | 创建令牌，然后将其添加到客户端配置 |
+| 访问权限 | 您的角色、只读或读写 | 您的角色。服务用户的令牌无论角色如何都会读取账户中的所有内容，且只修改其角色允许的内容。 |
+| 有效期 | 30 天，之后需重新登录 | 直到令牌过期或被删除 |
+| 适用于服务用户 | 否 | 是 |
+| 撤销 | 在会撤销令牌的客户端中退出登录，或封禁/移除用户 | 删除令牌 |
+
+服务用户只通过个人访问令牌操作，访问权限与 REST API 上相同。拥有 `User`、`Agent Network Admin` 或 `Usage Viewer` 角色的用户无法创建个人访问令牌，因此他们使用 OAuth 连接。
+
+<Warning>
+    `update_` 工具会替换整个对象。智能体遗漏的字段会被重置，例如 `update_group` 不带 `peers` 会移除组中的所有对等节点，`update_account` 不带 `ipv6_enabled_groups` 会关闭所有对等节点的 IPv6。工具描述会告知智能体先获取对象并回传所有字段，服务器也会拒绝未知或类型错误的字段，但在您批准之前仍请检查智能体发送的内容。
+</Warning>
+
+所有 `update_` 和 `delete_` 工具以及 `reject_user` 在其 MCP 注解中标记为破坏性，只读工具标记为只读。`create_` 工具和 `approve_user` 两者都未标记，因此只在破坏性工具前询问的客户端会不询问就运行它们。请对会修改数据的 NetBird 工具保持批准提示开启，并且不要在可进行修改的连接上使用自动批准工具调用的模式。
+
+## 使用 OAuth 登录
+
+当您添加服务器时不带令牌，MCP 客户端会通过 NetBird 为您完成登录：
+
+1. 客户端会在您的浏览器中打开一个 NetBird 页面，标题为 **Allow &lt;application&gt; to access NetBird?**。它标明应用程序名称以及登录后您将被送回的主机。如果该主机是您自己的计算机，页面只有在您刚刚自行发起连接时才会要求您继续。
+2. 选择要授予的访问权限：
+   - **读取您的 NetBird 配置**始终包含在内。
+   - **进行更改**（创建、更新和删除）默认未勾选，因此连接为只读。勾选它以允许更改。当客户端请求只读访问时，不会显示该选项。
+3. 点击**继续登录**并使用您平常的 NetBird 登录凭据登录。如果您已登录身份提供者，它可能会直接把您送回。
+4. 浏览器将您返回客户端，此时客户端已连接。
+
+点击**取消**即可拒绝。客户端会被告知您已拒绝。
+
+<Note>
+    同意页面上的应用程序名称由应用程序自行选择。请检查您将被送回的主机：那是您的登录结果送达之处。每次客户端登录时，NetBird 都会请求同意。
+</Note>
+
+在只读连接上，智能体仍能看到会修改数据的工具。调用其中一个会返回错误，说明该连接仅被授权读取。要允许更改，请从客户端重新登录服务器并勾选**进行更改**。
+
+如果同意页面没有显示**进行更改**，说明您的客户端请求了只读访问。请移除其 `mcp:read` 作用域设置，例如 Codex 的 `--scopes` 或 Gemini CLI 的 `oauth.scopes`，然后重新登录。
+
+### 会话
+
+| 项目 | 有效期 |
+|---|---|
+| 访问令牌 | 1 小时。客户端会自行刷新，无需询问您。 |
+| 会话 | 自登录起 30 天。刷新不会延长有效期。30 天后需重新登录。 |
+| 登录页面 | 10 分钟用于完成同意页面，之后 10 分钟用于完成登录 |
+
+一次只完成一个登录。在第一个登录尚未完成时，在同一浏览器中发起第二个连接会使第一个连接以错误页面告终。
+
+## 撤销访问
+
+| 要切断 | 执行操作 | 生效时间 |
+|---|---|---|
+| 单个个人访问令牌 | 在**用户**中删除该令牌 | 下一次调用 |
+| 单个 OAuth 连接 | 在会撤销令牌的客户端中退出登录，例如 `claude mcp logout netbird` | 下一次调用 |
+| 某个用户的所有 MCP 连接 | 移除该用户，或封禁该用户 | 下一次调用 |
+| 所有用户的所有 OAuth 连接（自托管） | 设置或更改 `NB_MCP_OAUTH_KEY`。请参阅[自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server#keys-and-restarts) | 管理服务使用新密钥重启时 |
+
+封禁用户只会在用户保持封禁状态期间停止其 OAuth 会话：解封后，尚未达到 30 天期限的会话可能恢复有效，除非客户端在刷新被拒时已丢弃其令牌。移除用户会永久终止这些会话，即使之后再次添加该用户也是如此。封禁用户还会将其对等节点退出登录，移除用户则会移除其对等节点。
+
+<Note>
+    在身份提供者中禁用用户，或将其从 JWT 允许组中移除，并不会结束已经打开的 MCP 会话。该操作会在其下次登录时生效，最迟 30 天后。要在 NetBird 中立即切断访问，请封禁该用户。
+</Note>
+
+## 审计日志
+
+智能体通过工具所做的更改会以登录用户的普通操作形式出现在[审计日志](/manage/activity)中。没有任何标记表明它们是通过 MCP 完成的。OAuth 会话会添加自己的条目，位于用户自己的账户中，该用户既是发起者也是目标：
+
+| 条目 | 活动代码 | 记录时机 |
+|---|---|---|
+| **MCP 客户端已登录** | `mcp.session.start` | 客户端完成登录并接收到其令牌。 |
+| **MCP 客户端已退出登录** | `mcp.session.revoke` | 客户端撤销了仍处于打开状态的会话的令牌。同时撤销其两个令牌只记录一条条目。 |
+| **令牌重用后 MCP 会话被撤销** | `mcp.session.replay` | 被替换的刷新令牌，或被二次兑换的授权码，终止一个仍处于打开状态的会话。 |
+
+这些条目带有以下详情：
+
+- `access`：`read` 或 `read and write`，即用户在同意页面上授予的访问权限。用户的角色仍会限制该会话能做的事。
+- `client_name`：来自同意页面的应用程序名称，其中控制字符和渲染为空的字符会被移除。该名称由应用程序选择，因此不能证明是哪个应用程序登录的。退出登录条目只有在客户端发送其客户端 ID 时才带有该字段。
+- `redirect_host`：登录返回到的主机，出现在登录条目以及授权码被重用的条目上。
+
+登录失败或取消，以及使用个人访问令牌的连接，不会记录 MCP 条目。在 30 天到期时结束的会话，或客户端删除令牌而未撤销令牌的会话，不会留下退出登录条目。封禁或移除用户会改为记录**用户已封禁**或**用户已删除**。
+
+## 安全模型
+
+本节概述服务器如何保护您的账户，供安全评审使用。
+
+- **在自托管 NetBird 上默认关闭。** 在管理员开启之前，管理服务不提供任何 MCP 或 OAuth 路径；请求会收到 `404`。
+- **不引入新权限。** 工具调用会在管理服务中基于您的身份对 REST API 重放。与 REST 调用运行相同的处理器、权限检查和审计日志。更改会以智能体登录用户的操作形式出现在[审计日志](/manage/activity)中。审计日志不会显示某项更改来自 MCP：它看起来与用户在控制台或 API 中所做的更改一样。
+- **登录会被记录。** OAuth 登录、退出登录以及因令牌重用而终止的会话都会出现在用户账户的审计日志中。请参阅[审计日志](#audit-log)。
+- **智能体无法选择账户。** 账户来自凭据，或者在凭据有权管理该租户时来自租户 URL。凭据无法使用的租户 URL 会被拒绝并返回 `403`，绝不会针对其他账户执行。
+- **严格的参数。** 每个工具都有封闭的输入模式。未知、缺失或类型错误的字段会在发出任何 API 请求之前导致调用失败，看起来像路径的 ID 参数会被拒绝。
+- **每个 HTTP 请求一次工具调用。** 服务器不保留 MCP 会话。JSON-RPC 批处理会被拒绝，因此每次工具调用都独立进行身份验证、授权和速率限制。
+- **使用标准 OAuth 2.1 登录。** 客户端自动注册为公共客户端，必须使用带 PKCE（仅 `S256`）的授权码流程。重定向地址必须是 `https`，或者是客户端自己计算机上的 `http`，且必须与注册的地址完全匹配（在客户端自己的计算机上可使用任意端口）。授权码仅在 2 分钟内有效一次。
+- **用户可见的同意。** 每次登录 NetBird 都会请求同意，并显示登录将返回到哪里。该页面无法嵌入其他站点。在运行脚本的浏览器中，批准按钮只有在指针移动、按键或轻触之后才会响应。来自其他站点的表单提交会被拒绝。
+- **常规登录检查。** 登录经由您的身份提供者，并像控制台登录一样验证，包括 JWT 允许组和组同步。被封禁和待批准的用户无法登录。NetBird 在登录后会丢弃身份提供者的令牌，并签发自己的令牌。
+- **身份提供者的会话适用。** NetBird 不会要求身份提供者强制重新登录，因此其现有会话及其 MFA 策略会像对控制台一样适用。
+- **首次登录会创建用户。** 用户首次通过 MCP 登录会在 NetBird 中创建该用户，就像首次控制台登录一样。当新用户需要批准时，登录会失败，直到管理员批准该用户。
+- **登录 URL 来自转发头。** 使用独立身份提供者时，管理服务会根据每个请求的 `X-Forwarded-Proto` 和 `X-Forwarded-Host` 头构建登录 URL。请确保代理覆盖这两个头，并且不要直接暴露管理服务。使用嵌入式身份提供者时，管理服务改用签发者的主机。
+- **仅适用于 MCP 的令牌。** OAuth 访问令牌（`nbmcp_...`）只在签发它们的服务器的 MCP 端点上被接受，在 API 的其他任何地方都不接受。它们使用 AES-256-GCM 封装，携带 ID 和授予的访问权限，绝不携带身份提供者的令牌。
+- **供密钥扫描器使用的前缀。** 访问令牌以 `nbmcp_` 开头，刷新令牌以 `nbmcpr_` 开头，授权码以 `nbmcpk_` 开头，客户端 ID 以 `nbmcpc_` 开头。个人访问令牌以 `nbp_` 开头。
+- **轮换刷新令牌。** 每次刷新都会签发新的刷新令牌。在被替换超过 10 秒后提交已被替换的刷新令牌，或二次兑换授权码，会终止整个会话。
+- **固定有效期。** 访问令牌有效期 1 小时，会话 30 天。两者都不可配置。
+- **每次调用都会检查。** 每次调用都会重新加载用户：被封禁、移除、转移到其他账户或设为待批准的用户会在下一次调用时失去访问权限。
+- **失败即关闭。** 当会话存储或数据库无法响应时，服务器返回 `503`，且不放行任何 OAuth 令牌。在会话存储 (Redis) 中断期间，个人访问令牌仍可继续工作。
+- **其他 API 凭据也可用。** 与 API 其他部分一样，MCP 端点也接受控制台自身的登录令牌。
+
+此模型的限制：
+
+- 被盗的访问令牌可在 MCP 端点上在其授予的权限范围内使用，直到过期（最迟 1 小时后）或其会话被撤销。
+- 被盗的刷新令牌可用到窃贼与客户端的刷新时间相差超过 10 秒为止。较晚的那次刷新会同时终止双方的会话。
+- 会话会持续到 30 天期满，除非您撤销它，或封禁/移除用户。请参阅[撤销访问](#revoke-access)。
+- NetBird 没有打开的 MCP 连接列表。审计日志会显示每次登录，但不显示哪些会话仍处于打开状态，管理员也无法单独终止某个会话。封禁用户会暂停其所有会话，移除用户则会终止这些会话。
+- 账户中的每个用户都可以连接 MCP 客户端，无论其角色如何，并以该角色操作。NetBird 没有账户级设置来关闭 MCP 服务器或限制其工具。在自托管 NetBird 上，管理员可以通过[环境变量](/selfhosted/maintenance/mcp-server)控制这两者。
+
+<Warning>
+    智能体以您的权限操作，并读取工具返回的内容。对等节点名称、组名称、用户名和审计事件详情都是他人可能控制的数据，其中的文本可能试图引导智能体。工具返回的一切，包括对等节点 IP、用户邮箱、新安装密钥和初始用户密码，也都会发送给您的客户端所使用的模型提供者。请从只读连接开始，以角色与任务相匹配的用户身份登录，并在批准智能体提出的每项更改之前进行检查。
+</Warning>
+
+## 相关资源
+
+- [连接 AI 客户端](/manage/mcp-server/connect-clients)
+- [自托管 NetBird 的 MCP 服务器](/selfhosted/maintenance/mcp-server)
+- [用户角色](/manage/team/user-roles)
+- [使用服务用户和令牌访问公共 API](/manage/public-api)
+- [NetBird REST API 参考](/api)
+- [MSP API 访问](/api/guides/msp-api-access)

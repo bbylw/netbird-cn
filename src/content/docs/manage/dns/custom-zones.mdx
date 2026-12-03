@@ -1,0 +1,119 @@
+---
+title: "自定义区域"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '为你的 NetBird 网络配置 DNS 自定义区域'
+
+# 自定义区域
+
+NetBird 的自定义区域定义了直接分发给对等节点的私有 DNS 记录。与将查询转发到外部 DNS 服务器的名称服务器不同，自定义区域托管在 NetBird 内部，并在对等节点上本地解析。
+
+这提供了对内部 DNS 的完全控制，无需运行独立基础设施，并支持基于组的访问控制，使不同团队看到不同的记录。自定义区域非常适合内部服务发现、环境隔离、分离视野 DNS，以及为整个基础设施中的资源提供友好名称。
+
+## 管理区域
+
+### 创建自定义区域
+
+要创建新的自定义 DNS 区域，请在 NetBird 控制台中导航到 **网络** > **DNS** > **区域**并点击 **Add Zone**（添加区域）。如下所述配置区域设置：
+
+<img src="/docs-static/img/manage/dns/zones/add-zone.png" alt="添加自定义区域" className="imagewrapper-big"/>
+
+**域名**
+
+此区域的完全限定域名（例如 `services.company.internal`）。此区域中的所有 DNS 记录都将使用此域名作为后缀。
+
+- 必须是有效的 FQDN 格式
+- 创建后无法更改
+- 不得与 NetBird 对等节点 DNS 域名冲突
+
+**分发组**
+
+选择应接收此区域的一个或多个对等节点组。只有所选组中的对等节点才能解析该区域的 DNS 记录。
+
+- 至少需要选择一个组
+- 对等节点必须属于至少一个所选组才能接收该区域
+- 组成员关系的更改会自动更新区域分发
+
+**启用搜索域**
+
+启用后，区域域名会添加到对等节点的 DNS 搜索列表中，允许短名称查询。
+
+- 默认禁用
+- 启用时：像 `api` 这样的查询会展开为 `api.services.company.internal`
+- 禁用时：必须使用完整的 FQDN（例如 `api.services.company.internal`）
+
+**启用 DNS 区域**
+
+控制区域是否处于活动状态并分发给对等节点。
+
+- 默认启用
+- 禁用时：区域不分发，但记录会被保留
+- 适用于在部署前测试配置
+
+点击 **Add Zone**（添加区域）以创建区域
+
+<img src="/docs-static/img/manage/dns/zones/zone-created.png" alt="区域创建成功" className="imagewrapper-big"/>
+
+### 向区域添加记录
+
+创建区域后，点击它以查看详情，然后点击 **Add Record**（添加记录）以添加 DNS 记录。
+
+**主机名**
+
+此 DNS 记录在区域内的主机名。例如，区域 `dev.local` 中的 `server` 会创建 `server.dev.local`。
+
+**记录类型**
+
+DNS 记录类型。支持的类型有 A（IPv4 地址）、AAAA（IPv6 地址）和 CNAME（指向另一个域名的别名）。
+
+**值**
+
+此 DNS 记录的目标。对于 A 记录，这是 IPv4 地址。对于 CNAME 记录，这是另一个域名。
+
+**生存时间（TTL）**
+
+DNS 解析器在检查更新之前应缓存此记录的时长（以秒为单位）。值越低意味着更改传播越快，但 DNS 查询越多。默认值为 300 秒（5 分钟）。
+
+<img src="/docs-static/img/manage/dns/zones/add-record.png" alt="添加 DNS 记录" className="imagewrapper-big"/>
+
+点击 **Add Record**（添加记录）以创建 DNS 记录。
+
+<img src="/docs-static/img/manage/dns/zones/record-created.png" alt="DNS 记录创建成功" className="imagewrapper-big"/>
+
+### 更新区域
+
+要更新区域设置（例如分发组或搜索域配置），请点击区域旁边的三个点，选择 **Edit**（编辑），进行必要的更改，然后点击 **Save Changes**（保存更改）以应用。
+
+<img src="/docs-static/img/manage/dns/zones/update-zone.png" alt="更新 DNS 区域" className="imagewrapper-big"/>
+
+### 删除区域
+
+要删除区域，请点击区域旁边的三个点，选择 **Delete**（删除），并在提示时确认删除。
+
+<Note>
+删除区域还会移除该区域内的所有现有记录。如果只需移除单条记录，请删除该记录而不是整个区域。
+</Note>
+
+<img src="/docs-static/img/manage/dns/zones/delete-zone.png" alt="删除 DNS 区域" className="imagewrapper-big"/>
+
+
+## 行为
+
+### DNS 解析优先级
+
+当发生冲突时，自定义 DNS 区域优先于名称服务器。如果某个名称服务器配置了与自定义 DNS 区域域名相同的匹配域，则会首先解析该区域的记录，而不会针对该域名查询名称服务器。
+
+## 限制
+
+自定义 DNS 区域有以下限制：
+
+- **域名无法更改**：区域创建后，其域名无法修改。必须删除区域并使用新域名重新创建
+- **不能使用对等节点 DNS 域名**：区域域名不得与你的 NetBird 对等节点 DNS 域名冲突（例如 `netbird.cloud`、`netbird.selfhosted`，或通过 `--dns-domain` 标志或 **设置** > **网络** > **DNS 域名**配置的自定义域名）
+- **CNAME 排他性**：CNAME 记录不能与同一主机名的 A 或 AAAA 记录共存
+- **空区域不分发**：没有任何 DNS 记录的区域不会分发给对等节点
+- **需要托管 DNS**：列在 **网络** > **DNS** > **DNS 设置**（禁用 DNS 管理）下的组中的对等节点，或使用 `netbird up --disable-dns` 启动的对等节点，运行在[非托管模式](/manage/dns/dns-settings#unmanaged-mode)下，即使区域的分发组包含它们，也不会解析区域记录
+
+## 用例
+
+- [路由网络的 DNS 别名](/manage/dns/dns-aliases-for-routed-networks)

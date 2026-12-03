@@ -1,0 +1,1145 @@
+---
+title: "NetBird 客户端命令行界面 CLI"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# NetBird 客户端命令行界面（CLI）
+
+NetBird 客户端安装会在您的系统中添加一个名为 `netbird` 的二进制文件。同一个二进制文件扮演两个角色：
+
+- **守护进程**以 root 权限作为系统服务运行（在 Windows 上为 LocalSystem）。它管理 NetBird 接口、路由、防火墙和 DNS。`netbird service install` 用于注册它，服务管理器负责启动它。
+- **CLI** 是您输入的部分。诸如 `up`、`status` 和 `profile` 等命令会向守护进程发送请求并打印结果。例外情况是 `netbird up --foreground-mode`，它在 CLI 进程内运行客户端，而不是在守护进程中。
+
+了解这两者中哪一个读取某项设置，就能解释大多数关于标志和环境变量的意外行为。例如，您在 shell 中导出的变量会到达 CLI，但不会到达已经作为服务运行的守护进程。
+
+## 语法
+使用以下语法从终端窗口运行 `netbird` 命令：
+```shell
+netbird [command] [subcommand] [flags]
+```
+* `command`：要执行的操作，例如 `up`、`status` 或 `service`。参见[命令一览](#commands-at-a-glance)。
+* `subcommand`：分组了多个操作的命令中的具体操作，例如 `netbird service install` 中的 `install`。
+* `flags`：命令的选项，例如 `up` 和 `login` 的 `--setup-key`。
+
+可通过 `--help` 运行任何命令以查看其标志。命令会拒绝它不接受的标志。例如，`netbird up --setup-key <key>` 可以运行，但 `netbird status --setup-key <key>` 会失败并提示 `unknown flag: --setup-key`。
+
+### 标志值语法
+
+- 默认值为 `false` 的**布尔标志**可通过传入该标志来启用：`--block-inbound`。
+- 默认值为 `true` 的**布尔标志**必须使用 `=false` 来禁用：`--strict-host-key-checking=false`、`--network-monitor=false`。
+- 支持清除先前值的**字符串标志**可接受空字符串：`--dns-resolver-address ""`。
+- 有些标志不能同时使用，例如 `--setup-key` 和 `--setup-key-file`。另一些只能与其他标志一起使用，例如 `--upload-bundle-url` 需要 `--upload-bundle`。此时命令会失败，并给出同时提及这两个标志的错误。
+
+## 命令一览
+
+| 命令 | 功能 | 标志 |
+| --- | --- | --- |
+| [`up`](#up) | 必要时登录并连接到 NetBird 网络。将您传入的客户端设置保存到活动配置文件。 | 客户端设置，如 `--management-url`、`--setup-key`、`--hostname` 和 `--wireguard-port`。参见 [up](#up)。 |
+| [`login`](#login) | 仅登录而不连接，或使用 `--extend` 刷新 SSO 会话。 | `--extend`、`--hostname`、`--management-url`、`--no-browser`、`--preshared-key`、`--profile`、`--qr`、`--setup-key`、`--setup-key-file` |
+| [`down`](#down) | 断开与 NetBird 网络的连接。 | 无 |
+| [`status`](#status) | 显示此对等节点及其对等节点的连接状态。 | `--detail`、`--table`、`--json`、`--yaml`、`--ipv4`、`--ipv6`、`--filter-by-*`、`--anonymize`、`--anonymize-level`、`--check` |
+| [`ssh`](#ssh) | 通过 NetBird SSH 连接到对等节点。 | `--user`、`--port`、`--tty`、`-L`、`-R`、`--known-hosts`、`--strict-host-key-checking`、`--no-browser`、`--no-cache` |
+| [`expose`](#expose) | 通过 NetBird 反向代理暴露本地端口。 | `--protocol`、`--with-pin`、`--with-password`、`--with-user-groups`、`--with-custom-domain`、`--with-name-prefix`、`--with-external-port` |
+| [`networks`](#networks) | 列出、选择及取消选择网络和出口节点。 | `select --append` |
+| [`profile`](#profile) | 添加、列出、选择、重命名、删除和认领配置文件。 | `list --show-id`、`list --show-owner`、`claim --owner` |
+| [`service`](#service) | 安装并管理守护进程服务。 | `install` 和 `reconfigure` 上的守护进程设置。参见 [service install](#service-install)。 |
+| [`debug`](#debug) | 创建调试包、更改日志级别，以及跟踪或捕获数据包。 | 参见 [debug](#debug)。 |
+| [`version`](#version) | 打印客户端版本。 | 无 |
+| `deregister` | 从管理服务中移除此对等节点。 | `--profile` |
+| `state` | 列出、清理或删除守护进程存储的状态。 | 无 |
+| `kubernetes` | 列出 Kubernetes 集群并为其写入 kubeconfig。 | 无 |
+
+每个命令还接受[全局标志](#global-flags)。
+
+## 客户端与守护进程设置
+
+一项设置要么属于客户端，要么属于守护进程。这决定了由哪个命令设置它以及保存在何处。
+
+| | 客户端设置 | 守护进程设置 |
+| --- | --- | --- |
+| 控制内容 | 此设备如何连接：管理 URL、DNS、路由、SSH 和 VNC 服务器以及 WireGuard 端口 | 服务如何运行：配置文件与设置锁定、套接字访问、JSON 套接字以及数据包捕获 |
+| 设置方式 | `netbird up` 和 `netbird login` 的标志 | `netbird service install` 和 `netbird service reconfigure` 的标志 |
+| 保存位置 | 活动配置文件 `<profile>.json` | `service.json` |
+| 生效时机 | 守护进程收到 `up` 或 `login` 请求时 | 服务启动时 |
+
+## 配置优先级
+
+当一项设置在多处被设置时，优先级更高的层生效：
+
+1. **MDM 策略**，适用于 Windows 和 macOS。它覆盖其他所有层，但有一个例外：`NB_LAZY_CONN` 会覆盖 `lazyConnection` MDM 键。参见 [MDM 集成](/client/mdm-integration)。
+2. **环境变量**，例如 `NB_WIREGUARD_PORT`。
+3. **CLI 标志**，例如 `--wireguard-port`。
+4. **已保存的配置**：客户端设置为配置文件（例如 `WgPort` 键），守护进程设置为 `service.json`。
+5. 客户端内置的**默认值**。
+
+环境变量优先于标志，以保持与现有部署的向后兼容性。
+
+对于少数客户端设置（如 MTU 和懒连接），管理服务也可以发送一个值。仅当第 1 至 4 层均未设置时，该值才会生效。
+
+<Note>
+    您传递给 `netbird up` 或 `netbird login` 的客户端设置会保存到配置文件中，包括来自环境变量的值。之后取消设置该变量并不会还原该设置。请再次传入标志并指定所需的值。
+</Note>
+
+## 环境变量
+
+NetBird 读取两种环境变量，具体取决于读取它们的进程：
+
+| | 客户端环境变量 | 守护进程环境变量 |
+| --- | --- | --- |
+| 读取者 | 您运行的 `netbird` 命令 | 守护进程服务 |
+| 设置方式 | 在 shell 中、命令之前 | 在 `netbird service install` 或 `netbird service reconfigure` 上使用 `--service-env` |
+| 名称 | 命令的每个标志对应一个，例如 `NB_SETUP_KEY` | 守护进程的每个标志对应一个，例如 `NB_DISABLE_PROFILES`，以及[高级变量](/client/environment-variables)，例如 `NB_WG_KERNEL_DISABLED` |
+| 生效时长 | 仅对该命令有效。`up` 和 `login` 会将值保存到配置文件。 | 直到您使用 `--service-env` 更改它们为止 |
+
+### 客户端环境变量
+
+除 `--help` 外，`netbird` 命令的每个标志也可以通过环境变量设置：
+* 名称是标志名加上 **NB_** 前缀，连字符改为下划线，并全部大写。例如，`--setup-key` 对应 `NB_SETUP_KEY`。
+* 命令只读取其接受的标志对应的变量。`NB_SETUP_KEY` 适用于 `up` 和 `login`，`netbird status` 会忽略它。
+* 旧版 **WT_** 前缀仍然有效。当两者都设置时，`NB_` 变量优先。
+* 当命令检查不能同时使用的标志时，通过变量设置的标志也算作已设置。例如，当设置了 `NB_SETUP_KEY` 时，`netbird login --extend` 会失败，因为 `--extend` 不能与 `--setup-key` 一起使用。
+
+例如，要向自托管管理服务注册对等节点：
+```shell
+export NB_MANAGEMENT_URL="https://api.self-hosted.com:443"
+export NB_SETUP_KEY="AAAA-BBB-CCC-DDDDDD"
+netbird up
+```
+
+<Note>
+    `sudo` 默认不会传递您在 shell 中导出的变量。请在命令上设置它们：`sudo NB_SETUP_KEY=AAAA-BBB-CCC-DDDDDD netbird up`。
+</Note>
+
+### 守护进程环境变量
+
+服务管理器使用自己的环境启动守护进程，因此您在 shell 中导出的变量不会传递给它。请使用 `--service-env` 设置守护进程变量，它会将这些变量保存在 `service.json` 中：
+```shell
+sudo netbird service reconfigure --service-env NB_WG_KERNEL_DISABLED=true
+```
+
+`--service-env` 会将新键与已保存的键合并，并覆盖现有键。`--service-env ""` 会清除所有键。以这种方式设置的守护进程标志变量（如 `NB_DISABLE_PROFILES`）会覆盖 `service install` 保存的对应标志的值。
+
+守护进程不读取客户端设置的变量。`sudo netbird service reconfigure --service-env NB_WIREGUARD_PORT=51821` 不起作用。请在运行 `netbird up` 或 `netbird login` 的 shell 中设置它们，或直接传入标志。
+
+使用 `netbird up --foreground-mode` 时，客户端在 CLI 进程内运行，因此在 shell 中设置的守护进程变量会生效：
+```shell
+sudo NB_WG_KERNEL_DISABLED=true netbird up --foreground-mode
+```
+
+高级变量请参见[客户端环境变量](/client/environment-variables)。
+
+## 全局标志
+每个命令都接受这些标志：
+```shell
+      --daemon-addr string      Daemon service address to serve CLI requests [unix|npipe]://[path|name]. tcp://host:port is deprecated: it carries no caller identity, so the daemon refuses every request on it (default "unix:///var/run/netbird.sock", "npipe://netbird" on Windows)
+      --log-file console        Sets NetBird log paths written to simultaneously. If "console" is specified the log will be output to stdout. If "syslog" is specified the log will be sent to the syslog daemon. You can pass the flag multiple times or separate entries by comma (default [/var/log/netbird/client.log])
+  -l, --log-level string        Sets NetBird log level (default "info")
+```
+
+在 `service install` 和 `service reconfigure` 上，这些标志用于配置守护进程并保存在 `service.json` 中。在其他命令上，它们仅对该命令生效。
+
+## 命令
+### up
+一条命令即可登录并启动 NetBird 客户端。它可以向守护进程服务发送信号，也可以通过 `--foreground-mode` 标志在前台运行。
+
+该命令会检查对等节点是否已登录并连接到管理服务。如果对等节点未登录，默认情况下会尝试发起 SSO 登录流程。
+#### 标志
+```shell
+      --allow-remote-jobs                   Allow the management server to run remote jobs (e.g. debug bundles) on this peer
+      --allow-server-ssh                    Allow SSH server on peer
+      --allow-server-vnc                    Allow embedded VNC server on peer
+      --block-inbound                       Block inbound connections. If enabled, the client will not allow any inbound connections to the local machine nor routed networks. This overrides any policies received from the management service.
+      --block-lan-access                    Block access to local networks (LAN) when using this peer as a router or exit node
+      --disable-auto-connect                Disables auto-connect feature. If enabled, then the client won't connect automatically when the service starts.
+      --disable-client-routes               Disable client routes. If enabled, the client won't process client routes received from the management service.
+      --disable-dns                         Disable DNS. If enabled, the client won't configure DNS settings.
+      --disable-firewall                    Disable firewall configuration. If enabled, the client won't modify firewall rules.
+      --disable-ipv6                        Disables IPv6 overlay addressing. The client will not receive an IPv6 address or accept IPv6 traffic from peers. (v0.68.0+)
+      --disable-server-routes               Disable server routes. If enabled, the client won't act as a router for server routes received from the management service.
+      --disable-ssh-auth                    Disable SSH JWT authentication. If enabled, any peer with network access can connect without user authentication.
+      --disable-vnc-approval                Disable per-connection user approval prompts for the embedded VNC server
+      --dns-resolver-address string         Sets a custom address for NetBird's local DNS resolver. If set, the client won't attempt to discover the best IP and port to listen on. An empty string "" clears the previous configuration. E.g. --dns-resolver-address 127.0.0.1:5053 or --dns-resolver-address ""
+      --dns-router-interval duration        DNS route update interval (default 1m0s)
+      --enable-local-metrics                Enables a local Prometheus /metrics endpoint exposing connection state (peers, latency, P2P vs relay).
+      --enable-ssh-local-port-forwarding    Enable local port forwarding for SSH server
+      --enable-ssh-remote-port-forwarding   Enable remote port forwarding for SSH server
+      --enable-ssh-root                     Enable root login for SSH server
+      --enable-ssh-sftp                     Enable SFTP subsystem for SSH server
+      --external-ip-map strings             Sets external IPs maps between local addresses and interfaces. You can specify a comma-separated list with a single IP and IP/IP or IP/Interface Name. An empty string "" clears the previous configuration. E.g. --external-ip-map 12.34.56.78/10.0.0.1 or --external-ip-map 12.34.56.200,12.34.56.78/10.0.0.1,12.34.56.80/eth1 or --external-ip-map ""
+      --extra-dns-labels strings            Sets DNS labels. You can specify a comma-separated list of up to 32 labels. An empty string "" clears the previous configuration. E.g. --extra-dns-labels vpc1 or --extra-dns-labels vpc1,mgmt1 or --extra-dns-labels ""
+      --extra-iface-blacklist strings       Extra list of default interfaces to ignore for listening
+      --force-relay                         Force relay. If enabled, the client never tries a direct connection and always connects to peers through a relay. NB_FORCE_RELAY in the daemon environment overrides it.
+  -F, --foreground-mode                     Start service in foreground. Use --config to override the default profile file location
+  -n, --hostname string                     Sets a custom hostname for the device
+      --interface-name string               WireGuard interface name (default "wt0")
+      --local-metrics-address string        Listen address of the local Prometheus /metrics endpoint. (default "127.0.0.1:9191")
+  -m, --management-url string               Management Service URL [http|https]://[host]:[port] (default "https://api.netbird.io:443")
+      --mtu uint16                          Set MTU (Maximum Transmission Unit) for the WireGuard interface (default 1280)
+  -N, --network-monitor                     Manage network monitoring. Defaults to true on Windows and macOS, false on Linux and FreeBSD. E.g. --network-monitor=false to disable or --network-monitor=true to enable.
+      --no-browser                          Do not open the browser for SSO login
+      --preshared-key string                Sets WireGuard PreSharedKey property. If set, then only peers that have the same key can communicate.
+      --profile string                      Profile name to use for the login. If not specified, the last used profile will be used.
+      --qr                                  Show a QR code for the SSO login URL, for headless machines without browser access
+  -k, --setup-key string                    Setup key obtained from the Management Service Dashboard (used to register peer). Cannot be used with --setup-key-file.
+      --setup-key-file string               Path to a file containing a setup key (used to register peer). Cannot be used with --setup-key.
+      --ssh-jwt-cache-ttl int               SSH JWT token cache TTL in seconds (default 0, disabled). When enabled, the client caches the JWT so repeated SSH connections skip the OIDC login flow. The receiving SSH server rejects tokens older than 10 minutes, so values above 600 will result in authentication failures for cached tokens.
+      --wireguard-port uint16               WireGuard interface listening port (default 51820)
+```
+<Note>
+    `--disable-firewall` 关闭的不仅仅是访问控制：路由对等节点 NAT、DNS 53 端口重定向以及用户态包过滤也会一并关闭。有关其影响，请参见[禁用防火墙配置](/client/disable-firewall)。
+</Note>
+#### 用法
+运行该命令的最简形式是：
+```shell
+netbird up
+```
+如果您在自托管环境中运行，可以通过以下命令传入管理服务 URL：
+```shell
+netbird up --management-url https://api.self-hosted.com:443
+```
+要在前台运行客户端而不是由守护进程运行，请添加 `--foreground-mode`。将 `--log-file` 设为 `console` 可在终端中打印日志：
+```shell
+sudo netbird up --foreground-mode --log-file console
+```
+<Note>
+    在 Windows 上，您可能需要从提升权限的终端会话中运行该命令。
+</Note>
+在前台模式下，`--config` 会覆盖默认的配置文件位置。该标志在 `netbird up --help` 中是隐藏的，因为当守护进程作为服务运行时它不起作用：
+```shell
+sudo netbird up --foreground-mode --config /opt/netbird/config.json
+```
+<Note>
+    不使用 `--foreground-mode` 时，`netbird up` 会忽略 `--config` 并打印警告。要更改守护进程的配置文件位置，请运行 `sudo netbird service reconfigure --config <path>`。如果 `NB_CONFIG` 是通过 `--service-env` 保存的，它会覆盖 `--config`。请改用 `sudo netbird service reconfigure --service-env NB_CONFIG=<path>` 来替换它。
+</Note>
+如果需要使用安装密钥，请使用 `--setup-key` 标志：
+```shell
+netbird up --setup-key AAAA-BBB-CCC-DDDDDD
+```
+可以使用 `--extra-dns-labels` 标志设置额外的 DNS 标签：
+```shell
+netbird up --setup-key AAAA-BBB-CCC-DDDDDD --extra-dns-labels vpc1,mgmt1
+```
+<Note>
+    此功能需要启用了 **Allow Extra DNS Labels**（允许额外 DNS 标签）选项的安装密钥。完整详情（包括通配符标签和轮询负载均衡）请参见[额外 DNS 标签](/manage/dns/extra-dns-labels)。
+</Note>
+
+要以 root 或管理员身份开启内置 VNC 服务器，请运行以下命令。添加 `--disable-vnc-approval` 可在不询问已登录用户的情况下接受连接。参见 [VNC 访问](/manage/peers/vnc)：
+```shell
+sudo netbird down; sudo netbird up --allow-server-vnc
+```
+这两个标志仅在您传入时才会生效。要再次关闭服务器或重新开启批准提示，请运行 `netbird down`，然后在 `netbird up` 中传入 `--allow-server-vnc=false` 或 `--disable-vnc-approval=false`。如果环境中设置了 `NB_ALLOW_SERVER_VNC` 或 `NB_DISABLE_VNC_APPROVAL`（或两者的旧版 `WT_` 形式），该变量会覆盖标志。请先取消设置或将其设为 `false`。在已连接的客户端上，`netbird up` 会打印"Already connected"（已连接）并忽略这些标志。在由 [MDM](/client/mdm-integration) 管理的设备上，`allowServerVNC` 和 `disableVNCApproval` 策略键优先，更改会被拒绝：请改为修改策略。
+
+### login
+用于向管理服务认证 NetBird 客户端的命令。如果对等节点未登录，默认情况下会尝试发起 SSO 登录流程。
+#### 标志
+```shell
+      --extend                  Refresh the SSO session expiry without tearing down the tunnel (requires an active connection). Cannot be used with --setup-key or --setup-key-file.
+  -n, --hostname string         Sets a custom hostname for the device
+  -m, --management-url string   Management Service URL [http|https]://[host]:[port] (default "https://api.netbird.io:443")
+      --no-browser              Do not open the browser for SSO login
+      --preshared-key string    Sets WireGuard PreSharedKey property. If set, then only peers that have the same key can communicate.
+      --profile string          Profile name to use for the login. If not specified, the last used profile will be used.
+      --qr                      Show a QR code for the SSO login URL, for headless machines without browser access
+  -k, --setup-key string        Setup key obtained from the Management Service Dashboard (used to register peer). Cannot be used with --setup-key-file.
+      --setup-key-file string   Path to a file containing a setup key (used to register peer). Cannot be used with --setup-key.
+```
+#### 用法
+运行该命令的最简形式是：
+```shell
+netbird login
+```
+如果您在自托管环境中运行，可以通过以下命令传入管理服务 URL：
+```shell
+netbird login --management-url https://api.self-hosted.com:443
+```
+如果需要使用安装密钥，请使用 `--setup-key` 标志：
+```shell
+netbird login --setup-key AAAA-BBB-CCC-DDDDDD
+```
+同时传入管理服务 URL 和安装密钥：
+```shell
+netbird login --setup-key AAAA-BBB-CCC-DDDDDD --management-url https://api.self-hosted.com:443
+```
+要在已连接对等节点的 SSO 会话过期前刷新它，而不中断连接：
+```shell
+netbird login --extend
+```
+
+### down
+用于停止与管理服务及 NetBird 网络中其他对等节点连接的命令。运行此命令后，守护进程服务将进入 `Idle` 状态。
+#### 用法
+运行该命令的最简形式是：
+```shell
+netbird down
+```
+
+### status
+从守护进程服务检索对等节点状态。
+#### 标志
+```shell
+  -A, --anonymize                          Anonymize public IP addresses, MAC addresses, and non-netbird.io domains in the status output. Private, CGNAT, and link-local IP ranges are kept (see --anonymize-level strict)
+      --anonymize-level string             Anonymization level, "default" or "strict". Strict also anonymizes private, CGNAT, and link-local IP ranges, peer names, and WireGuard public keys. Setting this flag implies --anonymize
+  -C, --check string                       Run a health check and exit with code 0 on success, 1 on failure (live|ready|startup)
+  -d, --detail                             Display detailed status information in human-readable format
+  -T, --filter-by-connection-type string   Filter the detailed output by connection type (P2P|Relayed), e.g., --filter-by-connection-type P2P
+  -I, --filter-by-ips strings              Filter the detailed output by a list of one or more IPs (v4 or v6), e.g., --filter-by-ips 100.64.0.100,fd00::1
+  -N, --filter-by-names strings            Filter the detailed output by a list of one or more peer FQDN or hostnames, e.g., --filter-by-names peer-a,peer-b.netbird.cloud
+  -S, --filter-by-status string            Filter the detailed output by connection status (idle|connecting|connected), e.g., --filter-by-status connected
+  -4, --ipv4                               Display only NetBird IPv4 of this peer, e.g., --ipv4 will output 100.64.0.33
+  -6, --ipv6                               Display only NetBird IPv6 of this peer
+  -j, --json                               Display detailed status information in JSON format
+  -t, --table                              Display peers in a table, supports the --filter-by-* flags (v0.82.0+)
+  -y, --yaml                               Display detailed status information in YAML format
+```
+
+<Note>
+    严格匿名化按设计保留两个值：每个远程对等节点的 NetBird IPv4 地址（`netbirdIp`），以及 `netbird.io` 下的对等节点名称。调试包中的状态文件也是如此。如果这些值对您敏感，请在分享输出前将其移除。
+</Note>
+#### 用法
+运行该命令的最简形式是：
+```shell
+netbird status
+```
+输出如下：
+```shell
+OS: linux/amd64
+Daemon version: 0.27.4
+CLI version: 0.27.4
+Management: Connected
+Signal: Connected
+Relays: 2/2 Available
+Nameservers: 1/1 Available
+NetBird IP: 100.119.62.6/16
+Interface type: Kernel
+Quantum resistance: false
+Routes: -
+Peers count: 2/3 Connected
+```
+
+如果想查看有关对等节点连接的更多详细信息，可以使用 `--detail` 或 `-d` 标志：
+```shell
+netbird status -d
+```
+输出如下：
+```shell
+Peers detail:
+ Peer:
+  NetBird IP: 100.119.85.4
+  Public key: 2lI3F+fDUWh58g5oRN+y7lPHpNcEVWhiDv/wr1/jiF8=
+  Status: Disconnected
+  -- detail --
+  Connection type: -
+  Direct: false
+  ICE candidate (Local/Remote): -/-
+  ICE candidate endpoints (Local/Remote): -/-
+  Last connection update: 26 seconds ago
+  Last Wireguard handshake: -
+  Transfer status (received/sent) 0 B/0 B
+  Quantum resistance: false
+  Routes: -
+  Latency: 10.74ms
+
+ Peer:
+  NetBird IP: 100.119.201.225
+  Public key: +jkH8cs/Fo83qdB6dWG16+kAQmGTKYoBYSAdLtSOV10=
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  Direct: true
+  ICE candidate (Local/Remote): host/host
+  ICE candidate endpoints (Local/Remote): -/-
+  Last connection update: 26 seconds ago
+  Last Wireguard handshake: 25 seconds ago
+  Transfer status (received/sent) 2.0 KiB/355 B
+  Quantum resistance: false
+  Routes: 10.0.0.0/24
+  Latency: 20.14ms
+
+ Peer:
+  NetBird IP: 100.119.230.104
+  Public key: R7olj0S8jiYMLfOWK+wDto+j3pE4vR54tLGrEQKgBSw=
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  Direct: true
+  ICE candidate (Local/Remote): host/host
+  ICE candidate endpoints (Local/Remote): -/-
+  Last connection update: 26 seconds ago
+  Last Wireguard handshake: 24 seconds ago
+  Transfer status (received/sent) 2.4 MiB/532 KiB
+  Quantum resistance: false
+  Routes: -
+  Latency: 16.24ms
+
+OS: linux/amd64
+Daemon version: 0.27.4
+CLI version: 0.27.4
+Management: Connected to https://api.netbird.io:443
+Signal:  Connected to https://signal.netbird.io:443
+Relays:
+  [stun:stun.netbird.io:5555] is Available
+  [turns:turn.netbird.io:443?transport=tcp] is Available
+Nameservers:
+  [8.8.8.8:53, 8.8.4.4:53] for [.] is Available
+NetBird IP: 100.119.62.6/16
+Interface type: Kernel
+Quantum resistance: false
+Routes: -
+Peers count: 2/3 Connected
+```
+要按连接状态过滤对等节点输出，可以使用 `--filter-by-status` 标志，取值为 "connected"（已连接）或 "disconnected"（未连接）：
+```shell
+netbird status -d --filter-by-status connected
+```
+输出如下：
+```shell
+Peers detail:
+ Peer:
+  NetBird IP: 100.119.201.225
+  Public key: +jkH8cs/Fo83qdB6dWG16+kAQmGTKYoBYSAdLtSOV10=
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  Direct: true
+  ICE candidate (Local/Remote): host/host
+  ICE candidate endpoints (Local/Remote): -/-
+  Last connection update: 28 seconds ago
+  Last Wireguard handshake: 27 seconds ago
+  Transfer status (received/sent) 2.0 KiB/355 B
+  Quantum resistance: false
+  Routes: 10.0.0.0/24
+  Latency: 20.14ms
+
+ Peer:
+  NetBird IP: 100.119.230.104
+  Public key: R7olj0S8jiYMLfOWK+wDto+j3pE4vR54tLGrEQKgBSw=
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  Direct: true
+  ICE candidate (Local/Remote): host/host
+  ICE candidate endpoints (Local/Remote): -/-
+  Last connection update: 28 seconds ago
+  Last Wireguard handshake: 26 seconds ago
+  Transfer status (received/sent) 2.4 MiB/532 KiB
+  Quantum resistance: false
+  Routes: -
+  Latency: 16.24ms
+
+OS: linux/amd64
+Daemon version: 0.27.4
+CLI version: 0.27.4
+Management: Connected to https://api.netbird.io:443
+Signal:  Connected to https://signal.netbird.io:443
+Relays:
+  [stun:stun.netbird.io:5555] is Available
+  [turns:turn.netbird.io:443?transport=tcp] is Available
+Nameservers:
+  [8.8.8.8:53, 8.8.4.4:53] for [.] is Available
+NetBird IP: 100.119.62.6/16
+Interface type: Kernel
+Quantum resistance: false
+Routes: -
+Peers count: 2/3 Connected
+```
+要按对等节点 IP 地址过滤输出，可以使用 `--filter-by-ips` 标志，值为一个或多个以逗号分隔的 IP：
+```shell
+netbird status -d --filter-by-ips 100.119.201.225
+```
+输出如下：
+```shell
+Peers detail:
+ Peer:
+  NetBird IP: 100.119.201.225
+  Public key: +jkH8cs/Fo83qdB6dWG16+kAQmGTKYoBYSAdLtSOV10=
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  Direct: true
+  ICE candidate (Local/Remote): host/host
+  ICE candidate endpoints (Local/Remote): -/-
+  Last connection update: 32 seconds ago
+  Last Wireguard handshake: 30 seconds ago
+  Transfer status (received/sent) 2.0 KiB/355 B
+  Quantum resistance: false
+  Routes: 10.0.0.0/24
+  Latency: 20.14ms
+
+OS: linux/amd64
+Daemon version: 0.27.4
+CLI version: 0.27.4
+Management: Connected to https://api.netbird.io:443
+Signal:  Connected to https://signal.netbird.io:443
+Relays:
+  [stun:stun.netbird.io:5555] is Available
+  [turns:turn.netbird.io:443?transport=tcp] is Available
+Nameservers:
+  [8.8.8.8:53, 8.8.4.4:53] for [.] is Available
+NetBird IP: 100.119.62.6/16
+Interface type: Kernel
+Quantum resistance: false
+Routes: -
+Peers count: 2/3 Connected
+```
+您可以组合两个过滤器，获取既已连接又具有特定 IP 的对等节点：
+```shell
+netbird status -d --filter-by-status connected --filter-by-ips 100.119.85.4,100.119.230.104
+```
+输出如下：
+```shell
+Peers detail:
+
+ Peer:
+  NetBird IP: 100.119.230.104
+  Public key: R7olj0S8jiYMLfOWK+wDto+j3pE4vR54tLGrEQKgBSw=
+  Status: Connected
+  -- detail --
+  Connection type: P2P
+  Direct: true
+  ICE candidate (Local/Remote): host/host
+  ICE candidate endpoints (Local/Remote): -/-
+  Last connection update: 35 seconds ago
+  Last Wireguard handshake: 33 seconds ago
+  Transfer status (received/sent) 2.4 MiB/532 KiB
+  Quantum resistance: false
+  Routes: -
+  Latency: 16.24ms
+
+OS: linux/amd64
+Daemon version: 0.27.4
+CLI version: 0.27.4
+Management: Connected to https://api.netbird.io:443
+Signal:  Connected to https://signal.netbird.io:443
+Relays:
+  [stun:stun.netbird.io:5555] is Available
+  [turns:turn.netbird.io:443?transport=tcp] is Available
+Nameservers:
+  [8.8.8.8:53, 8.8.4.4:53] for [.] is Available
+NetBird IP: 100.119.62.6/16
+Interface type: Kernel
+Quantum resistance: false
+Routes: -
+Peers count: 2/3 Connected
+```
+<Note>
+    IP 为 `100.119.85.4` 的对等节点未返回，因为它未连接
+</Note>
+
+#### 表格视图
+
+自 v0.82.0 起可用。使用 `--table` 可将对等节点以紧凑表格列出，每个对等节点一行，而不是像 `--detail` 那样打印多行块：
+```shell
+netbird status --table
+```
+示例输出：
+```shell
+Peers (3/5 connected):
+NAME          IP            STATUS       CONN      LATENCY   RX / TX
+web-01        100.64.0.12   Connected    P2P       12ms      1.2 MiB / 3.4 MiB
+db-01         100.64.0.15   Connected    Relayed   48ms      54.0 KiB / 12.1 KiB
+laptop-anna   100.64.0.31   Connected    P2P       9ms       310.2 MiB / 22.8 MiB
+ci-runner     100.64.0.40   Connecting   -         -         0 B / 0 B
+old-nas       100.64.0.77   Idle         -         -         0 B / 0 B
+```
+表格显示不带域名后缀的对等节点名称，不可用值（如未连接对等节点的延迟）显示为 `-`。对等节点按其 NetBird IP 地址以数字顺序排序，因此 `100.64.0.9` 排在 `100.64.0.10` 之前。
+
+`--filter-by-*` 标志可与 `--table` 一起使用并可组合。第一行的已连接数反映过滤后的对等节点：
+```shell
+netbird status --table --filter-by-status connected
+netbird status --table --filter-by-names web,db
+netbird status --table --filter-by-connection-type P2P
+netbird status --table --filter-by-ips 100.64.0.12,fd00::1
+```
+<Note>
+    `--table` 不能与 `--detail`、`--json`、`--yaml`、`--ipv4` 或 `--ipv6` 组合。使用 `--detail` 可查看每个对等节点的公钥、ICE 候选、中继地址、上次握手和网络。
+</Note>
+
+#### 使用哪种输出
+
+| 输出 | 适用场景 |
+|---|---|
+| `--table` | 您想快速概览大量对等节点，例如查看谁已连接、谁通过中继以及每个对等节点的流量。可结合 `--filter-by-*` 标志缩小列表范围。 |
+| `--detail` | 您正在排查某个特定对等节点的问题，需要公钥、ICE 候选及端点、中继地址、上次握手、抗量子、网络以及守护进程、管理服务、信令服务和中继状态。 |
+| `--json` / `--yaml` | 您在编写脚本或将状态输入其他工具。输出是机器可读的，而表格和 `--detail` 文本是面向人的。 |
+
+#### 健康检查
+
+使用 `netbird status --check` 可从脚本或容器编排器运行健康检查探针。这些探针不会显示常规状态报告。成功的探针不产生输出并以代码 `0` 退出；失败的探针以代码 `1` 退出。
+
+- `live`：当守护进程响应状态请求时成功。
+- `ready`：当守护进程状态为 `Idle`、`Connecting` 或 `Connected` 时成功。需要认证的状态（`NeedsLogin`、`LoginFailed` 和 `SessionExpired`）以及意外状态会导致检查失败。
+- `startup`：当管理服务和信令服务已连接，且如果配置了 NetBird 中继则至少有一个中继可用时成功。
+
+例如，以下循环可让每个探针结果可见：
+
+```shell
+for check in live ready startup; do
+  if netbird status --check "$check"; then
+    echo "$check: PASS"
+  else
+    echo "$check: FAIL ($?)"
+  fi
+done
+```
+
+### ssh
+用于通过 SSH 连接到 NetBird 网络中远程对等节点的命令。`ssh` 命令有多个子命令，用于不同操作。
+
+<Note>
+    使用此命令前，请确保目标对等节点和 NetBird 控制台中都已启用 SSH 访问。详细了解[启用 SSH 访问](/manage/peers/ssh)。
+</Note>
+
+#### ssh（连接）
+通过 SSH 连接到远程对等节点，使用交互式 shell 或执行命令。
+
+**标志：**
+```shell
+  -L stringArray                   Local port forwarding [bind_address:]port:host:hostport
+  -R stringArray                   Remote port forwarding [bind_address:]port:host:hostport
+  -o, --known-hosts string         Path to known_hosts file (default: ~/.ssh/known_hosts)
+      --no-browser                 Do not open the browser for SSO login
+      --no-cache                   Skip cached JWT token and force fresh authentication
+  -p, --port int                   Remote SSH port (default 22)
+      --strict-host-key-checking   Enable strict host key checking (default true)
+  -t, --tty                        Force pseudo-terminal allocation
+  -u, --user string                SSH username
+```
+
+<Note>
+    `--login` 已弃用，并在帮助输出中隐藏。它仍会设置 SSH 用户名并打印弃用通知。请改用 `--user`。
+</Note>
+
+**参数：**
+* `[user@]host`：远程用户及 NetBird 对等节点的主机名或 IP 地址
+* `[command]`：在远程对等节点上执行的可选命令
+
+**用法：**
+
+交互式 shell：
+```shell
+netbird ssh user@100.119.230.104
+```
+
+执行单条命令：
+```shell
+netbird ssh user@100.119.230.104 "uptime"
+```
+
+本地端口转发（将本地端口 8080 转发到远程端口 80）：
+```shell
+netbird ssh -L 8080:localhost:80 user@100.119.230.104
+```
+
+远程端口转发（将远程端口 8080 转发到本地端口 3000）：
+```shell
+netbird ssh -R 8080:localhost:3000 user@100.119.230.104
+```
+
+<Note>
+必须使用 `--enable-ssh-local-port-forwarding` 和/或 `--enable-ssh-remote-port-forwarding` 标志在 SSH 服务器上启用端口转发。
+</Note>
+
+<Note>
+对于 SFTP 和 SCP，请使用原生客户端（`sftp` 和 `scp` 命令），它们可自动与 NetBird SSH 配合使用。
+</Note>
+
+#### 故障排查
+
+**连接失败：**
+
+- 确保目标对等节点上已启用 SSH，这需要 root 或管理员权限。
+  以下命令在 Linux 和 macOS 上使用 `sudo`；在 Windows 上，请从提升权限的提示符中运行相同的命令，但不要加 `sudo`：
+  ```shell
+  sudo netbird down; sudo netbird up --allow-server-ssh
+  ```
+- 确认控制台中已启用 SSH 访问（对等节点 > your_peer > SSH 访问）
+- 检查 ACL 策略是否允许 TCP 端口 22022
+
+**认证失败：**
+
+- 出现提示时完成 OIDC 流程（将打开浏览器窗口）
+- 确认您的 IdP 配置正确
+- 要以 root 或管理员身份禁用 JWT 认证：`sudo netbird down; sudo netbird up --allow-server-ssh --disable-ssh-auth`。
+  这会取消该对等节点上 SSH 的逐用户认证，使 ACL 策略允许的任何对等节点都能连接，因此请用它来隔离问题，之后通过
+  `sudo netbird down; sudo netbird up --allow-server-ssh` 重新启用。
+
+**端口转发不工作：**
+
+- 确保服务器设置了相应的标志：
+  ```shell
+  sudo netbird down; sudo netbird up --allow-server-ssh \
+    --enable-ssh-local-port-forwarding \
+    --enable-ssh-remote-port-forwarding
+  ```
+
+<p>
+    <img src="/docs-static/img/manage/peers/ssh/ssh-dashboard.png" alt="netbird ssh 控制台" className="imagewrapper-big" />
+</p>
+
+
+### expose
+用于通过 NetBird 反向代理将本地端口暴露到公共互联网的命令。该命令通过定期续约保持服务存活，并在停止时请求移除。如果该请求失败，服务会一直保持配置状态，直到过期并被清理。
+
+<Note>
+    使用此命令前，请确保 NetBird 客户端已连接（`netbird up`），并且您的账户管理员已在 **设置** > **客户端** 中启用了 **Peer Expose**（对等节点暴露）功能。完整指南请参见[从 CLI 暴露](/manage/reverse-proxy/expose-from-cli)。
+</Note>
+
+#### 标志
+```shell
+      --protocol string             Protocol to use: http, https, tcp, udp, or tls (e.g. --protocol tcp) (default "http")
+      --with-custom-domain string   Custom domain for the exposed service, must be configured to your account (e.g. --with-custom-domain myapp.example.com)
+      --with-external-port uint16   Public-facing external port on the proxy cluster (defaults to the target port for L4)
+      --with-name-prefix string     Prefix for the generated service name (e.g. --with-name-prefix my-app)
+      --with-password string        Protect the exposed service with a password (e.g. --with-password my-secret)
+      --with-pin string             Protect the exposed service with a 6-digit PIN (e.g. --with-pin 123456)
+      --with-user-groups strings    Restrict access to specific user groups with SSO (e.g. --with-user-groups devops,Backend)
+```
+#### 用法
+暴露运行在端口 8080 上的本地服务（默认为 HTTP）：
+```shell
+netbird expose 8080
+```
+输出如下：
+```shell
+Service exposed successfully!
+  Name:     my-service-abc123
+  URL:      https://my-service-abc123.proxy.example.com
+  Domain:   my-service-abc123.proxy.example.com
+  Protocol: http
+  Port:     8080
+
+Press Ctrl+C to stop exposing.
+```
+使用 PIN 保护进行暴露（必须恰好为 6 位数字）：
+```shell
+netbird expose 3000 --with-pin 123456
+```
+使用密码保护和自定义名称前缀进行暴露：
+```shell
+netbird expose 8080 --with-password my-secret --with-name-prefix my-app
+```
+使用 SSO 用户组限制进行暴露：
+```shell
+netbird expose 8080 --with-user-groups engineering,devops
+```
+暴露原始 TCP 服务（例如数据库或游戏服务器）：
+```shell
+netbird expose 5432 --protocol tcp
+```
+暴露 TLS 终止的服务：
+```shell
+netbird expose 8443 --protocol tls
+```
+使用自定义域名进行暴露（必须预先在您的账户中配置）：
+```shell
+netbird expose 8080 --with-custom-domain app.example.com
+```
+按 `Ctrl+C` 停止暴露服务。守护进程会请求从反向代理中移除。如果停止请求成功，服务会被移除；否则，它将一直保持配置状态直到过期和清理，通常在最后一次成功续约后 90–120 秒。详情参见[会话生命周期](/manage/reverse-proxy/expose-from-cli#session-lifecycle)。
+
+<Note>
+    每个对等节点最多可同时拥有 10 个活动的暴露会话。会话每 30 秒续约一次，并在最后一次成功续约后 90 秒过期。管理服务每 30 秒检查一次过期会话；停机或清理积压可能会延迟移除。
+</Note>
+
+### networks
+用于列出、选择或取消选择网络的命令。它取代了旧的 `routes` 命令（后者仍作为别名有效）。
+
+#### 用法
+```shell
+netbird networks [command]
+```
+
+#### 子命令
+- `list`：列出所有可用网络及其选择状态。
+- `select`：选择要连接的网络。
+- `deselect`：取消选择网络。
+
+#### networks select
+通过标识符选择一组网络，或使用 `all` 清除所有选择并接受所有（包括新增的）网络。
+默认模式为替换；使用 `-a` 可追加到当前选择。
+
+```shell
+netbird networks select network...|all [flags]
+```
+
+**标志：**
+```shell
+  -a, --append   Append to current network selection instead of replacing
+```
+
+**示例：**
+```shell
+netbird networks select all
+netbird networks select route1 route2
+netbird networks select -a route3
+```
+
+#### networks deselect
+通过标识符取消选择一组网络，或使用 `all` 取消选择所有网络。
+
+```shell
+netbird networks deselect network...|all
+```
+
+### profile
+用于列出、添加、删除和切换配置文件的命令。配置文件允许您在同一个客户端应用中维护不同的账户。
+
+#### 用法
+```shell
+netbird profile [command]
+```
+
+#### 子命令
+- `list`：列出所有配置文件。添加 `--show-id` 可包含每个配置文件的 ID 列。
+- `add`：按名称添加新配置文件。名称不必唯一；每个配置文件都会生成一个唯一 ID。
+- `rename`：将配置文件（按精确 ID、唯一名称或唯一 ID 前缀）重命名为新的自由格式名称。默认配置文件可以重命名。
+- `remove`：按精确 ID、唯一名称或唯一 ID 前缀删除配置文件。
+- `select`：按精确 ID、唯一名称或唯一 ID 前缀选择要使用的配置文件。
+
+### version
+输出 `netbird` 命令的版本。
+#### 用法
+运行该命令的最简形式是：
+```shell
+netbird version
+```
+输出如下：
+```shell
+0.8.2
+```
+
+### service
+`service` 命令用于安装和管理守护进程服务。请以提升的权限运行它，在 Windows 上使用 `sudo` 或从提升权限的终端运行。
+
+| 子命令 | 功能 |
+| --- | --- |
+| [`install`](#service-install) | 使用您传入的守护进程设置安装守护进程服务，并将其保存在 `service.json` 中。 |
+| [`reconfigure`](#service-reconfigure) | 更改已安装服务的守护进程设置。它会停止服务、保存新设置，并在服务原先运行时重新启动它。 |
+| `start`、`stop`、`restart` | 使用已保存的设置启动、停止或重启服务。 |
+| `status` | 显示守护进程服务的状态。 |
+| `uninstall` | 移除服务。`service.json` 会保留，因此以后 `install` 时会重复使用已保存的设置。 |
+| `reset-params` | 删除 `service.json`，使下次 `install` 或 `reconfigure` 从默认设置开始。 |
+
+每个 `service` 子命令都接受这个不会被保存的标志：
+```shell
+  -s, --service string   NetBird system service name (default "netbird")
+```
+
+守护进程设置（如 `--disable-profiles` 或 `--allow-group`）仅是 `install` 和 `reconfigure` 的标志。`start`、`stop`、`restart`、`status` 和 `uninstall` 作用于已安装的服务，并会以 `unknown flag` 拒绝它们。
+
+`service.json` 存储在状态目录中：Linux 和 macOS 上为 `/var/lib/netbird`，FreeBSD 上为 `/var/db/netbird`，Windows 上为 `%ProgramData%\Netbird`。如果某个服务使用自定义的 `NB_STATE_DIR`，请在为其运行 `install`、`reconfigure` 或 `reset-params` 时设置相同的变量，例如 `sudo NB_STATE_DIR=/opt/netbird netbird service reset-params --service custom-name`。否则，该命令会读取或删除默认状态目录中的 `service.json`。
+
+### service install
+安装守护进程服务。最简形式为：
+```shell
+sudo netbird service install
+```
+要为守护进程设置调试日志级别：
+```shell
+sudo netbird service install --log-level debug
+```
+要为守护进程使用自定义的配置文件位置：
+```shell
+sudo netbird service install --config /opt/netbird/config.json
+```
+
+#### 标志
+`service install` 和 `service reconfigure` 接受相同的标志。使用 `reconfigure` 时，未指定的标志会保留其已保存的值。
+```shell
+      --allow-group strings       Restricts the daemon control socket and the JSON socket to the given group.
+  -c, --config string             Overrides the default profile file location (default "/var/lib/netbird/default.json", "%ProgramData%\Netbird\default.json" on Windows)
+      --disable-networks          Disables network selection.
+      --disable-profiles          Disables profiles feature.
+      --disable-update-settings   Disables update settings feature.
+      --enable-capture            Enables packet capture with netbird debug capture.
+      --enable-json-socket        Enables the HTTP/JSON API socket.
+      --json-socket string        HTTP/JSON API socket address. Requires --enable-json-socket (default "unix:///var/run/netbird-http.sock")
+  -m, --management-url string     Management Service URL [http|https]://[host]:[port] (default "https://api.netbird.io:443")
+      --service-env strings       Sets extra environment variables for the service. You can specify a comma-separated list of KEY=VALUE pairs. New keys are merged with previously saved env vars, and existing keys are overwritten. Use --service-env "" to clear all saved env vars. E.g. --service-env NB_LOG_LEVEL=debug,CUSTOM_VAR=value
+```
+
+- `--disable-networks` 阻止用户通过 CLI 或 UI 列出、选择或取消选择网络，包括出口节点。
+- `--disable-profiles` 阻止用户添加、删除或切换配置文件。客户端会停留在设置该标志时处于活动状态的配置文件上。
+- `--disable-update-settings` 阻止用户通过 CLI 或 UI 更改客户端设置，例如管理 URL 或 DNS 解析器地址。
+- `--allow-group`：参见[将守护进程访问限制到某个组](/client/profile-ownership#restrict-daemon-access-to-a-group)。
+- `--enable-json-socket` 和 `--json-socket`：参见 [JSON 套接字](/client/json-socket)。
+- `--enable-capture` 允许 `netbird debug capture` 在 NetBird 接口上记录数据包。
+- `--config`：如果 `NB_CONFIG` 是通过 `--service-env` 保存的，它会覆盖 `--config`。请改用 `sudo netbird service reconfigure --service-env NB_CONFIG=<path>` 来更改。
+
+MDM 策略会覆盖这些标志。参见[配置优先级](#configuration-precedence)。
+
+#### 锁定受管理设备的配置
+
+IT 管理员可以使用安装密钥部署 NetBird 并锁定配置，使用户无法切换配置文件、更改客户端设置或将客户端指向其他管理服务。如果配置文件所有者是用户本人，他们仍可运行 `netbird down`：
+
+```shell
+sudo netbird service install
+sudo netbird service start
+sudo netbird up --setup-key AAAA-BBB-CCC-DDDDDD   # self-hosted: add --management-url https://netbird.example.com:443
+sudo netbird service reconfigure --disable-profiles --disable-update-settings
+```
+
+请在设置 `--disable-update-settings` 之前先运行 `netbird up`。设置该标志后，`netbird up` 会拒绝除机器上已保存的 URL 之外的任何管理 URL，而全新安装会保存云版 NetBird 的 URL（`https://api.netbird.io:443`）。如果先锁定，`netbird up --management-url <self-hosted URL>` 会失败且对等节点无法注册。要恢复，请解锁服务（下面的第 1 步），运行 `sudo netbird up --setup-key <setup key> --management-url <self-hosted URL>`，然后再次锁定（第 3 步）。
+
+`service reconfigure` 会使用新标志重启服务，对等节点会重新连接而无需再次注册。由于未指定的标志会保留其已保存的值，因此不带任何标志运行 `reconfigure` 不会解锁服务。之后要更改配置：
+
+1. 通过将您设置的每个 `--disable-*` 标志设为 false 来解锁服务：`sudo netbird service reconfigure --disable-profiles=false --disable-update-settings=false`。
+2. 进行更改。
+3. 再次锁定服务：`sudo netbird service reconfigure --disable-profiles --disable-update-settings`。
+
+### service reconfigure
+在不卸载服务的情况下更改已安装服务的守护进程设置。它接受[与 `service install` 相同的标志](#service-install)，未指定的标志会保留其已保存的值：
+```shell
+sudo netbird service reconfigure --service-env NB_LOG_LEVEL=debug
+```
+
+### debug
+`debug` 命令提供用于诊断和理解 NetBird 守护进程内部运行的工具。
+
+#### 用法
+要访问调试选项：
+```shell
+netbird debug [command]
+```
+#### 子命令
+- `bundle`：创建一个包含日志和系统信息的调试包，用于故障排查。
+- `for`：以跟踪日志级别运行守护进程指定时长，并创建调试包。
+- `log`：管理 NetBird 守护进程的日志级别。
+- `trace`：跟踪数据包通过防火墙的过程。
+
+#### 标志
+```shell
+  -h, --help   help for debug
+```
+
+### debug bundle
+生成包含诊断信息的压缩归档，可用于故障排查。
+该文件会在守护进程的临时目录中生成，路径会打印到控制台。在标准服务安装下，Linux 和 macOS 上的位置为
+`/tmp/netbird.debug.<number>.zip`，Windows 上为 `C:\Windows\Temp\netbird.debug.<number>.zip`。自定义的操作系统临时目录可能会改变此路径。
+
+无论是否使用 `--upload-bundle`，都会创建本地 ZIP。使用 `--upload-bundle` 时，命令还会打印一个
+可与 NetBird 团队分享的上传密钥。该文件属于守护进程服务账户（标准 Linux 和 macOS 安装上为 `root`，
+Windows 上为 `LocalSystem`），因此直接访问它可能需要提升的权限。
+
+#### 用法
+要创建调试包：
+```shell
+netbird debug bundle [-A] [-S] [-U] [-C <count>]
+```
+
+#### 示例
+创建调试包：
+```shell
+netbird debug bundle
+```
+
+输出如下：
+```
+/tmp/netbird.debug.676945815.zip
+```
+
+#### 标志
+```shell
+  -A, --anonymize                  Anonymize public IP addresses, MAC addresses, and non-netbird.io domains in the debug output. Private, CGNAT, and link-local IP ranges are kept (see --anonymize-level strict)
+      --anonymize-level string     Anonymization level, "default" or "strict". Strict also anonymizes private, CGNAT, and link-local IP ranges, peer names, and WireGuard public keys. Setting this flag implies --anonymize
+  -C, --log-file-count uint32      Number of rotated log files to include in debug bundle (default 1)
+  -S, --system-info                Adds system information to the debug bundle (default true)
+  -U, --upload-bundle              Uploads the debug bundle to a server
+      --upload-bundle-url string   Service URL to get an upload URL for the debug bundle (default "https://upload.debug.netbird.io/upload-url"). Requires --upload-bundle. A URL other than the default requires root on Linux and macOS, or an administrator on Windows, also with https.
+      --upload-bundle-insecure     Allow uploading to an http or untrusted-TLS upload server (self-hosted). Requires --upload-bundle, and root on Linux and macOS, or an administrator on Windows
+```
+
+### debug for
+将日志级别设为 trace，运行指定时长，然后生成调试包。
+这适用于在问题发生期间捕获详细日志。
+
+#### 用法
+要在特定时间段内运行调试：
+```shell
+netbird debug for <time> [-A] [-S] [-U] [-C <count>]
+```
+
+#### 示例
+运行 5 分钟调试并生成匿名化调试包：
+```shell
+netbird debug for 5m
+```
+
+输出类似于：
+```
+Netbird up
+Log level set to trace.
+Netbird down
+Netbird up
+Remaining time: 00:00:01
+Duration completed
+Creating debug bundle...
+Netbird down
+Log level restored to INFO
+/tmp/netbird.debug.3162242909.zip
+```
+
+#### 标志
+```shell
+  -A, --anonymize                  Anonymize public IP addresses, MAC addresses, and non-netbird.io domains in the debug output. Private, CGNAT, and link-local IP ranges are kept (see --anonymize-level strict)
+      --anonymize-level string     Anonymization level, "default" or "strict". Strict also anonymizes private, CGNAT, and link-local IP ranges, peer names, and WireGuard public keys. Setting this flag implies --anonymize
+  -C, --log-file-count uint32      Number of rotated log files to include in debug bundle (default 1)
+  -S, --system-info                Adds system information to the debug bundle (default true)
+  -U, --upload-bundle              Uploads the debug bundle to a server
+      --upload-bundle-url string   Service URL to get an upload URL for the debug bundle (default "https://upload.debug.netbird.io/upload-url"). Requires --upload-bundle. A URL other than the default requires root on Linux and macOS, or an administrator on Windows, also with https.
+      --upload-bundle-insecure     Allow uploading to an http or untrusted-TLS upload server (self-hosted). Requires --upload-bundle, and root on Linux and macOS, or an administrator on Windows
+```
+
+### debug log
+此子命令管理当前会话期间 NetBird 守护进程的日志级别。
+日志级别的更改是临时的，守护进程重启后会恢复为配置的默认值。
+
+#### 用法
+调整 NetBird 守护进程的日志级别：
+```shell
+netbird debug log level <level>
+```
+
+#### 可用级别
+- `panic`：panic 级别，最高严重级别。
+- `fatal`：导致程序退出的致命级别错误。
+- `error`：错误情况。
+- `warn`：警告情况。
+- `info`：信息性消息。
+- `debug`：调试级别消息。
+- `trace`：跟踪级别消息，包含比 debug 更细粒度的信息。
+
+#### 示例
+将日志级别设为 debug：
+```shell
+netbird debug log level debug
+```
+
+输出如下：
+```
+Log level set successfully to debug
+```
+
+### debug trace
+跟踪数据包通过防火墙规则的过程，以诊断策略问题。您需要指定方向、源 IP、目标 IP、协议以及可选的端口/标志参数。使用 `self` 作为本地对等节点 IP 的别名。
+
+<Note>
+    在 Linux 上，只有内核防火墙后端不可用时才会启用用户态包过滤器。默认情况下，Linux 使用内核模式的 nftables/iptables 后端，因此 `debug trace` 主要适用于始终使用用户态过滤器的 macOS 和 Windows。
+</Note>
+
+#### 用法
+```shell
+netbird debug trace <direction> <source-ip> <dest-ip> [flags]
+```
+
+#### 标志
+```shell
+      --ack               TCP ACK flag
+      --dport uint16      Destination port
+      --fin               TCP FIN flag
+      --icmp-code uint8   ICMP code
+      --icmp-type uint8   ICMP type
+  -p, --protocol string   Protocol: tcp, udp, or icmp (default "tcp")
+      --psh               TCP PSH flag
+      --rst               TCP RST flag
+      --sport uint16      Source port
+      --syn               TCP SYN flag
+      --urg               TCP URG flag
+```
+
+#### 理解输出
+
+跟踪会展示数据包经过防火墙各个处理阶段的过程。每行显示阶段名称及其结果。以下是一个被允许的入站 SSH 连接示例：
+
+```
+$ netbird debug trace in 100.64.1.1 self -p tcp --dport 22 --syn
+
+Packet trace 100.64.1.1:54728 → self:22 (TCP)
+
+Received:            Received TCP packet: 100.64.1.1:54728 -> 100.64.0.1:22
+Inbound Port DNAT:   TCP port DNAT applied: 100.64.0.1:22 -> 100.64.0.1:22022
+Inbound 1:1 NAT:     1:1 NAT not enabled
+Connection Tracking: No existing connection found
+Routing:             Packet destined for local delivery
+Peer ACL:            Allowed by peer ACL rules (d2kab80l3is5mqgsj2b0)
+Completed:           Processing completed
+
+Final disposition: ALLOWED
+```
+
+各阶段按顺序如下：
+
+1. **Received（接收）**：进入过滤器时的原始数据包。
+2. **Inbound Port DNAT（入站端口 DNAT）**：端口级目标 NAT（例如 SSH 端口 22 被重写为 NetBird SSH 服务器监听的 22022）。
+3. **Inbound 1:1 NAT（入站 1:1 NAT）**：如果为此对等节点配置了 1:1 NAT，则进行完整地址重写。
+4. **Connection Tracking（连接跟踪）**：检查此数据包是否属于已建立的连接。如果是，则立即允许并跳过后续阶段。
+5. **Routing（路由）**：确定数据包是发往本地还是需要转发到其他网络。
+6. **Peer ACL / Route ACL（对等节点 ACL / 路由 ACL）**：评估您策略中的访问控制规则。输出包含策略 ID 以便于调试。
+7. **Forwarding（转发）**（仅路由数据包）：显示哪个路由处理器将转发该数据包。
+8. **Completed（完成）**：最终结果。
+
+以下是一个被拒绝的数据包（没有匹配的 ACL 规则）：
+
+```
+$ netbird debug trace in 100.64.2.1 self -p tcp --dport 80 --syn
+
+Packet trace 100.64.2.1:58026 → self:80 (TCP)
+
+Received:            Received TCP packet: 100.64.2.1:58026 -> 100.64.0.1:80
+Inbound Port DNAT:   No matching port DNAT rule
+Inbound 1:1 NAT:     1:1 NAT not enabled
+Connection Tracking: No existing connection found
+Routing:             Packet destined for local delivery
+Peer ACL:            Blocked by peer ACL rules
+Completed:           Packet dropped - ACL denied
+
+Final disposition: DENIED
+```
+
+以及一个被允许并转发的路由数据包：
+
+```
+$ netbird debug trace in 100.64.1.1 10.10.0.1 -p tcp --dport 443 --syn
+
+Packet trace 100.64.1.1:49659 → 10.10.0.1:443 (TCP)
+
+Received:            Received TCP packet: 100.64.1.1:49659 -> 10.10.0.1:443
+Inbound Port DNAT:   No matching port DNAT rule
+Inbound 1:1 NAT:     1:1 NAT not enabled
+Connection Tracking: No existing connection found
+Routing:             Routing enabled, checking ACLs
+Route ACL:           Allowed by route ACLs (d1se3g0l3is3n6ucpmt0)
+Forwarding:          Forwarding to proxy-remote [proxy-remote to 10.10.0.1:443]
+Completed:           Processing completed
+
+Final disposition: ALLOWED
+```
+
+#### 示例
+
+跟踪发往 SSH 的入站 TCP SYN：
+```shell
+netbird debug trace in 100.64.1.1 self -p tcp --dport 22 --syn
+```
+
+跟踪发往端口 53 的出站 UDP 数据包：
+```shell
+netbird debug trace out self 100.64.1.2 -p udp --dport 53
+```
+
+跟踪入站 ICMP 回显请求：
+```shell
+netbird debug trace in 100.64.1.2 self -p icmp --icmp-type 8 --icmp-code 0
+```
+
+## 已弃用和已移除的标志
+
+已弃用的标志仍然有效，但会在 `--help` 中隐藏，并在使用时打印弃用通知。已移除的标志会失败并提示 `unknown flag`。请更新使用这两类标志的脚本。
+
+| 标志 | 命令 | 状态 | 替代方案 |
+| --- | --- | --- | --- |
+| `--enable-lazy-connection` | `up` | 已弃用，无效果 | 控制台中的懒连接设置，或守护进程上的 `NB_LAZY_CONN`。参见[客户端环境变量](/client/environment-variables)。 |
+| `--enable-rosenpass`、`--rosenpass-permissive` | `up` | 已弃用。Rosenpass 支持可能会在未来版本中移除。 | 无替代方案。参见[后量子密码学](/client/post-quantum-cryptography)。 |
+| `--login` | `ssh` | 已弃用 | `--user` |
+| `-i`、`--identity` | `ssh` | 已弃用。它仍会将密钥文件作为额外的 SSH 认证方式加载。 | 无替代方案。如果您依赖密钥认证，请继续使用它。 |
+| `--admin-url` | 所有命令 | 已移除 | 无替代方案。该标志原本就不起作用。 |
+| `-c`、`--config` | 除 `service install`、`service reconfigure` 和 `up` 之外的所有命令 | 已移除。在 `up` 上，它已隐藏且仅在使用 `--foreground-mode` 时生效。 | 使用 `sudo netbird service reconfigure --config <path>` 更改守护进程的配置文件位置 |

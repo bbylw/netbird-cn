@@ -1,0 +1,215 @@
+---
+title: "云到本地访问（VPN 到站点）"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 云到本地访问（VPN 到站点）
+
+本指南展示如何使用网络功能将云工作负载连接到本地数据库和服务。
+
+<Note>
+关于心智模型，请参阅[路由对等节点的工作原理——心智模型](/manage/networks/how-routing-peers-work#mental-model-how-traffic-flows)。
+</Note>
+
+## 你将实现的目标
+
+按照本指南操作后，你的云应用将能够安全访问本地数据库、API 和服务，而无需将它们暴露到公共互联网。
+
+```
+Cloud VM ────► NetBird 隧道 ────► 路由对等节点 ────► 数据库服务器
+(peer)                               (on-prem)         (no NetBird)
+```
+
+## 前置条件
+
+- 一个 [NetBird 云账户](https://app.netbird.io/)或[自托管实例](/selfhosted/selfhosted-quickstart)
+- 有权在云环境中部署 VM 或容器
+- 在云 VPC 中拥有网络配置权限
+
+## 第 1 步：找到本地子网
+
+在配置 NetBird 之前，先确定数据中心网络的子网。
+
+**在你的路由对等节点设备上运行：**
+
+```bash
+# Linux
+ip route | grep -E "^[0-9]"
+```
+
+查找本地子网，通常是 `10.100.0.0/24` 之类的地址。
+
+## 第 2 步：为本地资源创建网络
+
+1. 在 NetBird 控制台中进入**网络** → **网络路由** → **网络**
+2. 点击**添加网络**
+3. 命名为“On-Premise Data Center”并点击**保存**
+
+## 第 3 步：将数据库添加为资源
+
+1. 在新网络中，点击**添加资源**
+2. 在**资源**选项卡中，输入名称，如“Database Servers”
+3. 输入数据库子网或特定 IP（例如 `10.100.0.0/24` 或 `10.100.0.50/32`）
+4. 展开**可选设置**，在**资源组**下创建一个名为 `on-prem-databases` 的组
+5. 点击**继续**进入**访问控制**选项卡
+
+<Note>
+如需更精细的访问，可添加特定的数据库 IP 而非整个子网。例如，添加 `10.100.0.50/32` 以仅允许访问生产数据库。
+</Note>
+
+## 第 4 步：创建访问策略
+
+1. 在**访问控制**选项卡中，点击**添加策略**
+2. 将**来源**设置为 "`cloud-workloads`"（你将在下一步创建此组）
+3. 将**目标**设置为 `on-prem-databases`
+4. 将**协议**设置为 TCP
+5. 将**端口**设置为数据库端口（例如 PostgreSQL 为 `5432`，MySQL 为 `3306`）
+6. 命名为“Cloud to Database Access”并点击**添加策略**
+7. 点击**添加资源**以保存资源及其策略
+
+<p>
+    <img src="/docs-static/img/manage/networks/use-cases/cloud-to-on-premise/add-policy-on-prem-databases.png" alt="添加策略" className="imagewrapper"/>
+</p>
+
+## 第 5 步：在本地设置路由对等节点
+
+路由对等节点将流量从 NetBird 转发到数据中心网络。在一台能访问数据库的服务器上安装 NetBird：
+
+1. 在 NetBird 控制台中，进入**设置** → **安装密钥**
+2. 创建新的安装密钥（建议一次性使用）。将 `on-prem-databases` 添加到**自动分配的组**，然后点击**创建安装密钥**。
+
+<p>
+    <img src="/docs-static/img/manage/networks/use-cases/cloud-to-on-premise/create-new-setup-key-on-prem-db.png" alt="创建安装密钥" className="imagewrapper"/>
+</p>
+
+<Note>
+你也可以在设置后手动将对等节点加入组。进入**对等节点** → **服务器**，选择该对等节点，并在**分配的组**下添加组。
+</Note>
+
+3. 在本地服务器上运行：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+sudo netbird up --setup-key YOUR_SETUP_KEY
+```
+
+4. 在网络视图中，点击你的 On-Premise Data Center 网络上的**添加路由对等节点**
+5. 选择新对等节点并点击**添加路由对等节点**
+
+## 第 6 步：在 `cloud-workloads` 上部署 NetBird
+
+为云工作负载创建安装密钥：
+
+1. 在 NetBird 控制台中，进入**设置** → **安装密钥**
+2. 创建新的安装密钥。将 "`cloud-workloads`" 添加到**自动分配的组**，然后点击**创建安装密钥**。
+
+**对于 VM：**
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+sudo netbird up --setup-key YOUR_CLOUD_SETUP_KEY
+```
+
+**对于容器（Docker Compose）：**
+
+```yaml
+services:
+  netbird:
+    image: netbirdio/netbird:latest
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - NB_SETUP_KEY=YOUR_SETUP_KEY
+    volumes:
+      - netbird-config:/etc/netbird
+    restart: unless-stopped
+
+volumes:
+  netbird-config:
+```
+
+**对于 Kubernetes：**
+
+生产环境部署请使用 [NetBird Kubernetes Operator](/use-cases/kubernetes)。
+
+## 第 7 步：验证云工作负载的组分配
+
+在云工作负载上部署 NetBird 后：
+
+1. 在 NetBird 控制台中进入**对等节点** → **服务器**
+2. 确认云工作负载出现，并被分配到 "`cloud-workloads`" 组
+3. 如果使用带自动分配组的安装密钥，这会自动完成
+
+## 第 8 步：配置应用
+
+更新应用的数据库连接以使用本地 IP：
+
+```python
+# Example: Python with PostgreSQL
+conn = psycopg2.connect(
+    host="10.100.0.50",  # On-premise database IP
+    dbname="production",
+    user="app_user",
+    password="secure_password"
+)
+```
+
+你的云应用现在可以安全访问本地数据库了。
+
+## 云特定注意事项
+
+### AWS
+
+- 尽可能对 AWS 服务使用 VPC 端点
+- 安全组必须允许来自 NetBird 路由对等节点的流量
+- 考虑为路由对等节点使用带静态 ENI 的自动伸缩组
+
+### GCP
+
+- 防火墙规则必须允许来自路由对等节点内部 IP 的流量
+- 使用实例组实现高可用
+- 在路由对等节点实例上启用 IP 转发
+
+### Azure
+
+- 网络安全组必须允许来自路由对等节点的流量
+- 考虑使用虚拟机规模集实现高可用
+- 在路由对等节点 NIC 上启用 IP 转发
+
+## 最佳实践
+
+### 安全
+
+- 每个环境使用专用安装密钥（例如 `dev-workloads`、`staging-workloads`、`prod-workloads`）
+- 将访问策略限制在特定端口和协议
+- 启用[活动日志](/manage/activity)以满足合规要求
+
+### 高可用
+
+- 部署多个路由对等节点并配置故障转移
+- 使用现有工具监控路由对等节点健康状况，或设置[通知](/manage/settings/notifications)以便在路由对等节点断开时收到告警
+- 在适当的地方使用云原生负载均衡
+
+### 性能
+
+- 将路由对等节点放在靠近其服务的资源的位置
+- 尽可能使用直接对等连接（NetBird 会自动优化路径）
+- 监控环境之间的延迟和吞吐量
+
+## 故障排查
+
+**云工作负载无法访问本地：**
+1. 验证路由对等节点在线：`netbird status`
+2. 检查路由对等节点能访问目标：`ping 10.100.0.50`
+3. 验证访问策略配置正确
+
+**延迟高：**
+1. 检查路由对等节点的位置和网络连接
+2. 验证流量使用的是直接点对点连接（而非中继服务）
+3. 检查云网络配置是否存在瓶颈
+
+## 后续步骤
+
+- **需要多云站点到站点？** 如果需要跨提供商连接云 VPC，请参阅[站点到站点](/use-cases/remote-access/site-to-site)
+- **高级配置：** 请参阅[伪装](/manage/networks/masquerade)，了解伪装选项和持久回程路由配置

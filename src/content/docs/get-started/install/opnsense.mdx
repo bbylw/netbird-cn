@@ -1,0 +1,153 @@
+---
+title: "OPNsense 安装"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# OPNsense 安装
+
+NetBird 客户端允许对等节点加入现有的 NetBird 部署。如果尚无 NetBird 部署，
+则有托管版和[自托管](/selfhosted/selfhosted-quickstart)两种选项。
+
+
+<YouTube videoId="AK0Ct-ULFKg" start={669} />
+
+<Note>
+    从 OPNsense `25.7.3` 起，NetBird 软件包已正式包含在内。
+</Note>
+
+
+## 先决条件
+- 可通过 Shell 或 Web UI 访问您的 OPNsense 系统
+- 一个用于认证并注册 OPNsense 设备的[安装密钥](/manage/peers/register-machines-using-setup-keys#types-of-setup-keys)
+
+## 安装
+
+1. **登录 OPNsense 系统**
+
+    您可以使用 Web UI 或 SSH。
+
+2. **安装 NetBird 软件包**
+
+    在 OPNsense Web UI 中，导航到 `System` > `Firmware` > `Plugins`。确保勾选 `Show community plugins`，然后搜索 `os-netbird` 软件包并点击其旁边的安装按钮。
+
+3. **验证安装**
+
+    安装完成后，NetBird 配置界面将出现在 OPNsense 菜单的 `VPN` > `NetBird` 下
+
+## 配置
+
+### 启用服务
+
+导航到 `VPN` > `NetBird` > `Settings`，确保 `General` 部分中的 `Enable` 开关已打开。这样我们才能继续下一步。
+
+### 认证设备
+
+填写以下值的认证表单，然后点击 `Save`：
+
+- **管理 URL**：默认值为 `https://api.netbird.io:443`。如果是自托管，请输入自定义管理服务 URL。
+- **安装密钥**：粘贴您 NetBird 账户中的安装密钥。
+
+<p>
+    <img src="/docs-static/img/get-started/opnsense/authentication.png" alt="认证" className="imagewrapper-big"/>
+</p>
+
+### 验证连接状态
+
+状态页面显示有关已连接对等节点和控制服务的详细信息，帮助您监控部署情况。
+可通过 OPNsense 菜单的 `VPN` > `NetBird` > `Status` 访问。
+
+可使用此部分进行诊断，排查常见的连接或设置问题。
+
+<p>
+    <img src="/docs-static/img/get-started/opnsense/status.png" alt="连接状态" className="imagewrapper-big"/>
+</p>
+
+### 分配 NetBird 接口
+安装后，会出现一个名为 `wt0` 的新接口，但尚未分配。要分配它，请前往 `Interfaces` >
+`Assignments`。在 `Assign a new interface` 下设置以下值：
+- **设备**：`wt0`
+- **描述**：`NetBird`
+
+<p>
+    <img src="/docs-static/img/get-started/opnsense/interface_assignment.png" alt="接口分配" className="imagewrapper-big"/>
+</p>
+
+点击 `Add` 分配接口。
+<p>
+    <img src="/docs-static/img/get-started/opnsense/new_interface.png" alt="接口分配" className="imagewrapper-big"/>
+</p>
+
+
+### 启用 NetBird 接口
+NetBird 接口已添加，现在需要启用它。前往 `Interfaces` > `[NetBird]`，然后配置
+以下选项并点击 `Save`，再点击 `Apply changes` 以激活接口：
+- **启用**：`✓ Enable Interface`
+- **锁定**：`✓ Prevent interface removal`
+
+<p> <img src="/docs-static/img/get-started/opnsense/enable_interface.png" alt="启用接口" className="imagewrapper-big"/> </p>
+
+<Note>
+    OPNsense 原生支持 WireGuard，但请勿通过 OPNsense WireGuard UI 配置或管理 NetBird 接口（wt0）。
+    NetBird 会完全管理 WireGuard 接口和密钥。
+</Note>
+
+### 为 NetBird 接口配置防火墙规则
+要让 NetBird 处理所有访问控制，请在 OPNsense 中允许 NetBird 接口上的所有流量。
+这可确保流量自由流动，而由 NetBird 自身的策略（ACL）管理访问限制。
+
+1. 导航到 `Firewall` > `Rules` > `NetBird`。
+2. 点击 `+ Add` 创建新规则。
+3. 配置规则：
+    - **动作**：`Pass`
+    - **接口**：`NetBird`
+    - **方向**：`in`
+    - **TCP/IP 版本**：`IPv4`
+    - **协议**：`any`
+    - **源**：`any`
+    - **目标**：`any`
+    - **描述**：`Allow all on NetBird (managed by NetBird)`
+4. 点击 `Save`，然后点击 `Apply changes`。
+5. 确保此规则位于 `NetBird` 规则列表的顶部，以免被其他规则遮蔽。
+
+<p>
+    <img src="/docs-static/img/get-started/opnsense/firewall_rules.png" alt="防火墙规则" className="imagewrapper-big"/>
+</p>
+
+### 排查中继连接问题的配置
+
+默认情况下，OPNsense 使用自动出站 NAT，会随机化源端口。这可能导致 NetBird 的 NAT 穿透（打洞）出现问题。为确保可靠的直接连接，必须配置静态端口映射。
+
+1.  **更改出站 NAT 模式**：
+    -   导航到 `Firewall` > `NAT` > `Outbound`。
+    -   选择 `Hybrid outbound NAT rule generation`。
+    -   点击 `Save`。
+
+2.  **添加静态端口规则**：
+    -   点击 `+` 添加新规则。
+    -   **接口**：`WAN`
+    -   **TCP/IP 版本**：`IPv4`
+    -   **协议**：`UDP`
+    -   **源地址**：`Single host or Network`（输入 NetBird 主机的 IP 地址）
+    -   **目标地址**：`any`
+    -   **转换 / 静态端口**：勾选 `Static-port` 复选框
+    -   **描述**：`NetBird Static Port`
+    -   点击 `Save`，然后点击 `Apply changes`。
+
+3.  **重置状态**：
+    -   前往 `Firewall` > `Diagnostics` > `States`。
+    -   按 NetBird 主机 IP 过滤。
+    -   删除这些状态。
+
+4.  **重启 NetBird**：
+    -   在设备上运行 `netbird service restart`。
+    -   运行 `netbird status -d` 验证连接。
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub](https://github.com/netbirdio/netbird) 上为我们点星
+- 在 [X](https://x.com/netbird) 上关注我们
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- GitHub 上 NetBird 的[最新版本](https://github.com/netbirdio/netbird/releases)

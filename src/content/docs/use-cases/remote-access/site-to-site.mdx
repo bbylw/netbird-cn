@@ -1,0 +1,224 @@
+---
+title: "站点到站点"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 站点到站点
+
+站点到站点通过两端的路由对等节点连接两个网络。两端设备都无需安装 NetBird——路由对等节点通过 NetBird 隧道转发流量。本指南使用[网络](/manage/networks)构建，其中每个站点都是一个资源，由各自的策略控制。
+
+## 架构
+
+<div className="not-prose w-fit max-w-full">
+
+```
+站点 A 设备 ──► 路由对等节点 ──► NetBird 隧道 ──► 路由对等节点 ──► 站点 B 设备
+ (no NetBird)       (peer)                              (peer)         (no NetBird)
+```
+
+</div>
+
+<Note>
+网络是构建站点到站点的推荐方式。它提供按资源的访问控制，默认零信任，并且是持续开发的系统。
+
+反过来——站点处的无客户端设备主动发起与 NetBird 对等节点的连接——请参阅[站点到 VPN](/use-cases/remote-access/site-to-vpn)。
+</Note>
+
+## 前置条件
+
+- 每个站点都有一台常开设备作为路由对等节点
+- 各站点使用不同子网。如果两个站点使用相同网段（例如 `192.168.1.0/24`），请参阅[重叠路由](/manage/network-routes/overlapping-routes)
+
+## 示例
+
+两个站点 A 和 B：
+- 站点 A：`10.0.0.0/24`，路由对等节点组 `site-a-routers`
+- 站点 B：`10.1.0.0/24`，路由对等节点组 `site-b-routers`
+
+## 第 1 步：为每个站点创建安装密钥
+
+每个站点创建一个安装密钥，并为该站点的路由对等节点自动分配一个组。
+
+1. 进入**设置** → **安装密钥** → **创建安装密钥**
+2. 站点 A：命名为“Site A Routing Peer”，自动分配组 `site-a-routers`
+3. 对站点 B 重复操作，使用组 `site-b-routers`
+
+<Note>
+你也可以在对等节点连接后手动分配组：进入**对等节点** → **服务器** → 选择对等节点 → **分配的组**。
+</Note>
+
+## 第 2 步：在路由对等节点上安装 NetBird
+
+在每个站点的路由对等节点上：
+
+```bash
+curl -fsSL https://pkgs.netbird.io/install.sh | sh
+sudo netbird up --setup-key YOUR_SETUP_KEY
+```
+
+## 第 3 步：为每个站点创建网络
+
+每个站点成为一个独立的网络：一个资源代表该站点的子网，由该站点的路由对等节点提供服务。
+
+**网络 A：**
+
+1. 进入**网络** → **网络路由** → **网络** → **添加网络**，命名为 `site-a`，然后点击**创建网络**
+2. 在网络内，点击**添加资源**：
+   - 输入名称，如 `site-a-subnet`
+   - 输入地址 `10.0.0.0/24`（子网，或单台主机如 `10.0.0.50/32`）
+   - 展开**可选设置**，在**资源组**下创建一个名为 `site-a-cidr` 的组（该组代表子网，用于策略中）
+3. 点击**添加路由对等节点**，选择 `site-a-routers` 组，并保持**伪装**开启（默认）
+
+<Note>
+两个路由对等节点上都保持伪装开启。NetBird 隧道会丢弃源地址不是对等节点 NetBird IP 的流量，因此伪装是站点到站点正常工作的关键——在路由对等节点上禁用它会中断流量。伪装在所有地方默认开启，关闭它的开关仅存在于 Linux 上。
+
+NetBird 只在 Linux 路由对等节点上自动执行所需的出站 SNAT。其他平台（常见如 OPNsense 和 pfSense）不会执行此 SNAT，除非你手动配置，因此站点到站点请使用 Linux 路由对等节点。
+</Note>
+
+**网络 B：** 重复上述步骤——命名 `site-b`，资源地址 `10.1.0.0/24` 使用组 `site-b-cidr`，路由对等节点组为 `site-b-routers`。
+
+## 第 4 步：创建访问控制策略
+
+网络要求每个资源都有一条策略——没有策略，控制台将不允许访问它。每个网络添加一条策略：
+
+- **网络 A 的资源：** 来源组 = `site-b-routers` → 目标 = `site-a-subnet` 资源
+- **网络 B 的资源：** 来源组 = `site-a-routers` → 目标 = `site-b-subnet` 资源
+
+如需可按协议/端口收紧；使用**全部**则允许任何访问。
+
+## 第 5 步：让无客户端设备知道远程子网
+
+未安装 NetBird 的设备需要一条指向本地路由对等节点的静态路由。
+
+**路由器级（推荐）** —— 在站点路由器上添加静态路由，使所有设备继承：
+
+```
+Destination: 10.1.0.0/24       # remote network
+Gateway:     10.0.0.50         # local routing peer
+```
+
+**逐设备备选** —— 如果你无法改动路由器，请在每台设备上添加路由。
+
+**Windows**（以管理员身份运行 PowerShell）—— `-p` 使其持久：
+
+```powershell
+route -p add 10.1.0.0 mask 255.255.255.0 10.0.0.50
+```
+
+**Linux** —— 先测试路由（这种形式在下次重启后消失）：
+
+```bash
+sudo ip route add 10.1.0.0/24 via 10.0.0.50
+```
+
+当另一站点的对等节点可达后，将其永久化。方法取决于设备使用的网络管理器——通过以下命令检查：
+
+```bash
+ls /etc/netplan/
+```
+
+**只选择**下面两种方法中的**一种**——与 `ls` 显示结果匹配的那种。它们是备选方案，而非连续步骤：如果看到 `.yaml` 文件，使用 Netplan（大多数 Ubuntu 主机）；如果目录为空或不存在，使用 systemd-networkd（Debian、最小化安装）。不要混用——在 Netplan 主机上，手工添加的 systemd-networkd 配置会被静默忽略。
+
+两种方法都需要你的 LAN 接口名称——用 `ip -br addr` 查找（寻找承载设备本地 IP 的连接，例如 `eth0` 或 `ens18`）。在下面步骤显示 `<IFACE>` 的地方替换它。
+
+**选项 A —— Netplan**（你看到了 `.yaml` 文件）——在文本编辑器中打开 `ls` 显示的文件（例如 `50-cloud-init.yaml`）。`nano` 最简单；此命令会在其中打开文件（如未安装，先运行 `sudo apt install nano`）：
+
+```bash
+sudo nano /etc/netplan/50-cloud-init.yaml
+```
+
+在 `ethernets:` 下找到你的接口并添加路由。如果已有 `routes:` 列表，请将 `- to:` 行添加到其中——不要创建第二个 `routes:` 键：
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    <IFACE>:                         # your interface, from ip -br addr
+      dhcp4: true                    # whatever was already here
+      routes:                        # add this block (or reuse an existing routes: list)
+        - to: 10.1.0.0/24            #   remote network
+          via: 10.0.0.50             #   local routing peer
+```
+
+保存并退出。在 nano 中：按 `Ctrl+O` 然后按 `Enter` 写入文件，再按 `Ctrl+X` 退出。然后应用更改：
+
+```bash
+sudo netplan apply
+```
+
+<Note>
+较新的 Netplan 要求 `/etc/netplan/` 下的文件权限为 `0600`。如果 `netplan apply` 发出警告，请运行 `sudo chmod 0600 /etc/netplan/*.yaml`。
+</Note>
+
+**选项 B —— systemd-networkd**（`/etc/netplan/` 目录为空）——为你的接口创建一个 drop-in。将下面两处 `<IFACE>` 都替换为你的接口名称，然后粘贴该块——它会一次性创建文件并重新加载：
+
+```bash
+sudo mkdir -p /etc/systemd/network/<IFACE>.network.d
+sudo tee /etc/systemd/network/<IFACE>.network.d/100-netbird.conf > /dev/null <<'EOF'
+[Route]
+Destination=10.1.0.0/24
+Gateway=10.0.0.50
+EOF
+sudo networkctl reload
+```
+
+在另一站点重复此操作并交换数值，使站点 B 的路由器或设备知道通过本地站点 B 路由对等节点到达 `10.0.0.0/24`。双向站点到站点需要两侧都配置静态路由。
+
+此步骤假设两个路由对等节点都启用了伪装（第 3 步的默认值）。基于网络的站点到站点要求伪装开启——在路由对等节点上禁用它会导致 WireGuard 隧道丢弃源地址不是对等节点 NetBird IP 的流量，因此站点到站点目前不支持保留源 IP。如果你需要端到端保留源 IP，请改用[使用路由的站点到站点配置](/manage/network-routes/use-cases/site-to-site)，它支持在禁用伪装的情况下运行。
+
+## 第 6 步：验证
+
+从站点 A ping 站点 B 的一台设备：
+
+```bash
+ping 10.1.0.100
+```
+
+仅 ping 通过而其它流量被阻止的情况也可能发生，因此还要连接该设备上的服务，例如 Web 服务器：
+
+```bash
+curl http://10.1.0.100
+```
+
+反过来从站点 B 验证，以确认双向都正常。目标端看到的连接来自其本地路由对等节点的 LAN IP——源 IP 在两个路由对等节点上都经过伪装。
+
+## 如果流量停在路由对等节点
+
+如果路由对等节点能到达另一站点，但其 LAN 上的设备无法连接，请检查其转发策略。仅靠 ping 可能会误导：ufw 允许 ping 通过，却阻止其他流量。
+
+```bash
+sudo iptables -S FORWARD | head -n 1
+```
+
+`-P FORWARD DROP` 表示路由对等节点正在丢弃流量。NetBird 允许从隧道到达且你的策略许可的流量，以及返回隧道的应答，但不允许从 LAN 发往隧道的新连接。ufw 会将此策略设为 `DROP`，Docker 开启 IP 转发时也会这样做。仅允许站点到站点流量，其中 `<IFACE>` 为路由对等节点的 LAN 接口，`wt0` 为 NetBird 的接口：
+
+```bash
+sudo iptables -I FORWARD -i <IFACE> -o wt0 -s 10.0.0.0/24 -d 10.1.0.0/24 -j ACCEPT
+```
+
+该规则在重启后会丢失。不要用 `iptables-save` 或 `iptables-persistent` 保留它：它们还会保存 NetBird 自身的规则，这些规则在启动时可能无法加载，导致主机没有任何 IPv4 防火墙规则。在 ufw 主机上，改为添加 `sudo ufw route allow in on <IFACE> out on wt0 from 10.0.0.0/24 to 10.1.0.0/24`，ufw 会保留它。
+
+在防火墙由 nftables 编写的主机上，上述检查可能显示 `ACCEPT`，而 nftables 链却在丢弃流量。在 `sudo nft list ruleset` 中查找带 `policy drop` 的转发链，并将规则插入其中。要使其持久，请将其添加到主机启动时加载的文件（如 `/etc/nftables.conf`）中的同一条链，放在任何 drop 或 reject 规则之前。对于常见的 `inet filter` 表：
+
+```bash
+sudo nft insert rule inet filter forward iifname "<IFACE>" oifname "wt0" ip saddr 10.0.0.0/24 ip daddr 10.1.0.0/24 accept
+```
+
+此处不涵盖 firewalld：这些检查无法检测到它，而且它会在 `firewall-cmd --reload` 时移除以这种方式添加的规则。
+
+如果站点 B 的设备也会主动发起连接，请在站点 B 的路由对等节点上添加相同规则并交换子网。应答不需要规则。
+
+## 云路由对等节点
+
+当路由对等节点是云实例时，VPC 需要允许它代表其他地址转发流量：
+
+- **AWS**：在路由对等节点的 ENI 上禁用源/目标检查。添加一条 VPC 路由表条目，目标为远程 CIDR，下一跳为路由对等节点的 ENI。安全组必须允许来自路由对等节点的流量。
+- **GCP**：在实例上启用 IP 转发。在 VPC 中添加一条自定义路由，目标为远程 CIDR，下一跳为路由对等节点实例。防火墙规则必须允许来自路由对等节点内部 IP 的流量。
+- **Azure**：在路由对等节点的 NIC 上启用 IP 转发。添加一条路由表条目，目标为远程 CIDR，指向路由对等节点。网络安全组必须允许该流量。
+
+## 后续步骤
+
+- [伪装](/manage/networks/masquerade) —— 源 NAT 在路由对等节点上如何工作
+- [站点到 VPN](/use-cases/remote-access/site-to-vpn) —— 无客户端设备主动发起与 NetBird 对等节点的连接
+- [访问家庭设备](/use-cases/remote-access/access-home-devices) —— 从你的 NetBird 对等节点访问单个站点
+- [使用路由实现站点到站点](/manage/network-routes/use-cases/site-to-site) —— 适用于需要保留源 IP 或路由特定行为的旧方案

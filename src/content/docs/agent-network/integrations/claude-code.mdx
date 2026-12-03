@@ -1,0 +1,159 @@
+---
+title: "对 Claude Code 的无密钥访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '通过将 Claude Code 指向你的智能体网络端点作为 Anthropic base URL，让它经由 NetBird 智能体网络路由。客户端无需 API 密钥。'
+
+# 对 Claude Code 的无密钥访问
+
+将 Claude Code 的 Anthropic base URL 指向你的[智能体网络端点](/agent-network/how-it-works#llm-apis-and-ai-gateways)。NetBird 在服务端持有 Anthropic API 密钥，因此你的机器上没有任何密钥。
+
+通过智能体网络运行 Claude Code，可将它从一个需要共享 Anthropic 密钥的工具，转变为团队成员使用现有身份即可访问的工具：
+
+- **通过你的 IdP 实现无密钥访问。**不会向任何开发者的机器分发或存储 Anthropic API 密钥。每个人通过 NetBird 隧道运行 Claude Code，请求会关联到来自你的身份提供者（Okta、Microsoft Entra ID、Google 等）的真实身份。入职和离职沿用你已在管理的同一批 IdP 组。没有需要分发、复制或撤销的密钥。
+- **按开发者和组跟踪使用量。**每个请求都按身份、模型、令牌和成本计量，因此你可以准确看到谁在使用 Claude Code、花费多少，并在[使用量与日志](/agent-network/usage-and-logs)中按个人细分、按 IdP 组（团队、部门、项目）聚合。
+- **预算和令牌限制。**在你的[策略](/agent-network/policies)中为滚动窗口附加按用户或按组的令牌和支出上限，使 Claude Code 的使用保持在预算内，避免单个用户耗尽整个账户的账单。
+
+本页其余部分将介绍如何连接提供商并将 Claude Code 指向你的端点。
+
+## 连接提供商
+
+1. 前往**智能体网络 → 智能体 → 提供商**，单击**连接提供商**。
+2. 选择 **Anthropic** 并粘贴你的 Anthropic API 密钥。
+3. 保存提供商。密钥现在保存在服务端，下一步将授权谁可以使用它。
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-connect-anthropic.png" alt="在 NetBird 智能体网络中连接 Anthropic 提供商" className="imagewrapper" />
+</p>
+
+详细信息请参阅[提供商](/agent-network/providers)。
+
+## 创建策略
+
+默认情况下什么都不允许：必须先让策略将源组连接到 Anthropic 提供商，任何人才可以通过它路由 Claude Code。
+
+1. 前往**智能体网络 → 智能体 → 智能体策略**并添加策略。
+2. 将**源**设置为应能使用 Claude Code 的用户或智能体（例如你 IdP 中的 `Engineering` 组）。
+3. 将**提供商**设置为你刚连接的 Anthropic 提供商。
+4. 可选地附加按用户或按组的[令牌和预算限制](/agent-network/policies/limits)，使 Claude Code 的使用保持在预算内，并添加[护栏](/agent-network/policies/guardrails)（如模型允许列表）。
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-create-policy.png" alt="创建授权 Claude Code 的 NetBird 智能体网络策略" className="imagewrapper" />
+</p>
+
+详细信息请参阅[策略](/agent-network/policies)。
+
+## 使用 `settings.json` 配置
+
+在 NetBird 仪表板中，你的智能体网络端点旁边单击**智能体配置**。该对话框显示 Claude Code、Codex、OpenAI SDK 和 cURL 的选项卡。选择 **Claude Code** 并复制预填的配置。
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-configure-agent-claude-code.png" alt="NetBird 配置智能体对话框，显示 Claude Code 的 settings.json 配置" className="imagewrapper" />
+</p>
+
+将以下内容添加到 `~/.claude/settings.json`。`apiKeyHelper` 返回一个占位值，使 Claude Code 不会提示输入密钥。真正的密钥由 NetBird 提供。
+
+```json
+{
+  "apiKeyHelper": "echo '-'",
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://<your-endpoint>"
+  }
+}
+```
+
+## 使用 Shell 变量配置
+
+或者，在启动 Claude Code 之前导出这些变量：
+
+```bash
+export ANTHROPIC_BASE_URL=https://<your-endpoint>
+export ANTHROPIC_API_KEY=none
+claude
+```
+
+就这么简单。Claude Code 现在通过 NetBird 隧道发送每个请求，请求会关联到你的身份、根据你的策略和限制进行检查，并记录在[使用量与日志](/agent-network/usage-and-logs)中，按开发者细分并按 IdP 组聚合。
+
+<p>
+    <img src="/docs-static/img/agent-network/usage-and-logs/agent-network-access-logs.png" alt="NetBird 智能体网络访问日志，显示逐请求的 Claude Code 身份、组、模型、成本和状态" className="imagewrapper-big" />
+</p>
+
+## 在 Vertex AI 上使用 Claude
+
+如果你通过 **Google Vertex AI** 而非 Anthropic API 访问 Claude，请将 Claude Code 的 Vertex 后端指向你的智能体网络端点。NetBird 在服务端持有 Google 服务账户凭证并签发 Vertex 访问令牌，因此 Claude Code 完全跳过 Google 认证。客户端保持无密钥。
+
+首先在 NetBird 中连接一个 [Google Vertex AI 提供商](/agent-network/integrations/vertex-ai)。将其上游 URL 设置为无区域前缀的主机 `https://aiplatform.googleapis.com`，而不是 `<region>-aiplatform.googleapis.com` 形式，以便与下方的 `CLOUD_ML_REGION=global` 匹配。
+
+然后将以下内容添加到 `~/.claude/settings.json`：
+
+```json
+{
+  "env": {
+    "CLOUD_ML_REGION": "global",
+    "ANTHROPIC_VERTEX_PROJECT_ID": "<your-gcp-project-id>",
+    "CLAUDE_CODE_USE_VERTEX": "1",
+    "CLAUDE_CODE_SKIP_VERTEX_AUTH": "1",
+    "ANTHROPIC_VERTEX_BASE_URL": "https://<your-endpoint>/v1"
+  }
+}
+```
+
+- `CLAUDE_CODE_USE_VERTEX=1` 让 Claude Code 通过 Vertex 后端路由。
+- `CLAUDE_CODE_SKIP_VERTEX_AUTH=1` 跳过客户端的 Google 认证：NetBird 在服务端注入 OAuth 令牌。
+- `ANTHROPIC_VERTEX_BASE_URL` 是你的智能体网络端点加上 `/v1` 后缀。
+- `CLOUD_ML_REGION=global` 与上方无区域前缀的提供商 URL 搭配使用。
+
+## 在 AWS Bedrock 上使用 Claude
+
+如果你通过 **AWS Bedrock** 而非 Anthropic API 访问 Claude，请将 Claude Code 的 Bedrock 后端指向你的智能体网络端点。NetBird 在服务端持有 Bedrock API 密钥并注入它，因此 Claude Code 完全跳过 AWS 认证。客户端保持无密钥。
+
+首先在 NetBird 中连接一个 [AWS Bedrock 提供商](/agent-network/integrations/bedrock)。然后将以下内容添加到 `~/.claude/settings.json`：
+
+```json
+{
+  "env": {
+    "ANTHROPIC_MODEL": "eu.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "ANTHROPIC_BEDROCK_BASE_URL": "https://<your-endpoint>/bedrock",
+    "CLAUDE_CODE_USE_BEDROCK": "1",
+    "CLAUDE_CODE_SKIP_BEDROCK_AUTH": "1"
+  }
+}
+```
+
+- `CLAUDE_CODE_USE_BEDROCK=1` 让 Claude Code 通过 Bedrock 后端路由。
+- `CLAUDE_CODE_SKIP_BEDROCK_AUTH=1` 跳过客户端的 AWS 认证：NetBird 在服务端注入 Bedrock API 密钥。
+- `ANTHROPIC_BEDROCK_BASE_URL` 是你的智能体网络端点加上 `/bedrock` 后缀（这个可选的网关命名空间前缀用于将 Bedrock 与其他提供商区分开）。
+- `ANTHROPIC_MODEL` 是完整的 Bedrock 模型 ID，包含区域前缀（例如 `eu.anthropic.claude-sonnet-4-5-20250929-v1:0`）。某些模型可能在所有区域都不可用。如果上述模型不起作用，请切换到提供商允许列表中的某个模型，或在 Claude Code 中使用 `/model <model-id>` 更改。
+
+## 使用 Kimi（Moonshot AI）
+
+如果你通过 **Moonshot AI** 而非 Anthropic API 访问 Claude，请将 Claude Code 的 Anthropic 后端指向你的智能体网络端点。Moonshot 在 `/anthropic` 路径下提供 Anthropic Messages API，因此 Claude Code 通过与使用 Claude 相同的接口与 Kimi 模型通信。NetBird 在服务端持有 Moonshot API 密钥并注入它，因此客户端保持无密钥。
+
+首先在 NetBird 中连接一个 [Kimi（Moonshot AI）提供商](/agent-network/integrations/kimi)，保持默认上游 URL `https://api.moonshot.ai`。然后将以下内容添加到 `~/.claude/settings.json`：
+
+```json
+{
+  "apiKeyHelper": "echo '-'",
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://<your-endpoint>/anthropic",
+    "ANTHROPIC_MODEL": "kimi-k3",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "kimi-k3",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "kimi-k3",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "kimi-k3",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "kimi-k3",
+    "ENABLE_TOOL_SEARCH": "false"
+  }
+}
+```
+
+- `ANTHROPIC_BASE_URL` 是你的智能体网络端点加上 `/anthropic` 后缀。这是 Moonshot 提供 Anthropic Messages API 的路径，NetBird 会沿该路径透传到裸上游 `https://api.moonshot.ai`。
+- `ANTHROPIC_DEFAULT_*` 和 `CLAUDE_CODE_SUBAGENT_MODEL` 变量将每个模型层级（opus、sonnet、haiku 和子智能体）固定为 `kimi-k3`，避免任何 Claude 模型名称泄漏到 Moonshot 无法服务的请求中。
+- `ENABLE_TOOL_SEARCH=false` 关闭工具搜索，其 `tool_reference` 内容块会被 Moonshot 拒绝。
+
+在**配置智能体**对话框中，在 **Claude Code** 选项卡上选择 **Kimi（Moonshot AI）**，即可复制已填入你的端点的此配置：
+
+<p>
+    <img src="/docs-static/img/agent-network/integrations/agent-network-configure-agent-claude-code-kimi.png" alt="NetBird 配置智能体对话框，显示 Kimi（Moonshot AI）的 Claude Code settings.json 配置" className="imagewrapper" />
+</p>

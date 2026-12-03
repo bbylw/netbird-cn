@@ -1,0 +1,117 @@
+---
+title: "agentgateway"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '通过严格的虚拟密钥认证和受信任的主调方身份请求头，将私有 agentgateway 监听器连接到 NetBird 智能体网络。'
+
+# agentgateway
+
+[agentgateway](https://agentgateway.dev/) 是一个 AI 原生数据平面，可将请求路由到多个模型提供商。将其接到 NetBird 后面，可让智能体在 NetBird 网络上获得一个无密钥端点，同时 agentgateway 继续负责提供商路由、认证和可观测性。
+
+NetBird 通过一个 agentgateway 提供商支持 OpenAI 和 Anthropic 请求格式。为你打算暴露的路径配置 agentgateway 路由，例如 `/v1/chat/completions`、`/v1/responses`、`/v1/embeddings` 和 `/v1/messages`。有关配置路由的详细信息，请参阅 agentgateway 针对 [Kubernetes](https://agentgateway.dev/docs/kubernetes/latest/llm/providers/) 或[独立部署](https://agentgateway.dev/docs/standalone/latest/llm/providers/)的提供商文档。
+
+## 准备 agentgateway
+
+在 NetBird 中连接提供商之前，配置一个满足以下条件的 agentgateway 监听器：
+
+- 可从 NetBird 智能体网络代理访问。
+- 将你想支持的 OpenAI 和 Anthropic 路径路由到相应的后端。
+- 使用严格的 API 密钥认证，并为 NetBird 使用专用虚拟密钥。
+- 是私有的，客户端无法通过其他网络路径访问。
+
+Agentgateway 存储虚拟密钥的 SHA-256 哈希值。在 NetBird 中输入对应的原始密钥。NetBird 代理会在每个上游请求中将其作为 `Authorization: Bearer <virtual-key>` 请求头发送给 agentgateway。
+
+## 将 agentgateway 连接为提供商
+
+1. 前往**智能体网络 → 智能体 → 提供商**，单击**连接提供商**。
+2. 选择 **agentgateway**。
+3. 将**上游 URL** 设置为 NetBird 代理可访问的私有 agentgateway 代理监听器。
+4. 粘贴在 agentgateway 中为严格 API 密钥认证配置的原始**虚拟 API 密钥**。
+5. 将模型列表留空以使 agentgateway 成为通配网关，或添加确切的模型 ID 及定价，供 NetBird 用于路由和成本报告。
+6. 保持**转发身份元数据**开启，并保存提供商。
+
+NetBird 在服务端存储虚拟密钥。客户端使用生成的智能体网络端点，而不会收到此密钥或上游提供商的凭证。
+
+## 创建策略
+
+在策略授权之前，智能体网络会拒绝请求：
+
+1. 前往**智能体网络 → 智能体 → 智能体策略**并添加策略。
+2. 选择应可访问 agentgateway 的用户或智能体所属的源组。
+3. 选择 agentgateway 提供商作为目标。
+4. 可选地添加[限制](/agent-network/policies/limits)和[护栏](/agent-network/policies/guardrails)，然后保存策略。
+
+完整的策略行为请参阅[策略](/agent-network/policies)。
+
+## 受信任的身份请求头
+
+对于已获授权的请求，NetBird 代理会移除主调方提供的值，并根据已认证的 NetBird 身份添加以下请求头：
+
+| 请求头 | 值 |
+| --- | --- |
+| `x-netbird-user-id` | 用户的电子邮件地址；无用户邮箱时为对等节点名称；最终回退为内部用户 ID。 |
+| `x-netbird-groups` | 已授权此请求的组的显示名称，排序后的 CSV 列表。 |
+
+Agentgateway 可将这些请求头映射到其标准请求日志属性：
+
+```yaml
+spec:
+  rawConfig:
+    config:
+      standardAttributes:
+        user: 'request.headers["x-netbird-user-id"]'
+        group: 'request.headers["x-netbird-groups"]'
+```
+
+<Warning>
+  私有 agentgateway 监听器必须保持只能通过 NetBird 代理访问。虚拟密钥用于对 NetBird 进行认证，但它不会使通过其他网络路径收到的身份请求头变得可信。请使用 NetworkPolicy、服务网格、防火墙或等效的私有网络控制来强制实施此边界。
+</Warning>
+
+`x-netbird-groups` 包含用于归属的显示名称。它不是分隔符安全的稳定组 ID 集合，不得用作 agentgateway 的授权声明。请使用 NetBird 智能体网络策略强制执行用户和组授权。
+
+## 验证集成
+
+从受策略覆盖的 NetBird 对等节点运行请求。将 `<your-endpoint>` 替换为**智能体网络 → 智能体 → 提供商**页面上显示的端点，并选择在 agentgateway 后端配置的模型。
+
+OpenAI 请求使用常规的 OpenAI 路径和请求体：
+
+```bash
+curl -fsS "https://<your-endpoint>/v1/chat/completions" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "<openai-model>",
+    "messages": [{"role": "user", "content": "Reply with connected."}],
+    "max_tokens": 16
+  }'
+```
+
+Anthropic 请求使用常规的 Anthropic 路径和请求体：
+
+```bash
+curl -fsS "https://<your-endpoint>/v1/messages" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "<anthropic-model>",
+    "messages": [{"role": "user", "content": "Reply with connected."}],
+    "max_tokens": 16
+  }'
+```
+
+两个请求都不包含提供商密钥或 agentgateway 虚拟密钥。NetBird 根据对等节点连接识别主调方，执行智能体网络策略，注入虚拟密钥和受信任的身份请求头，并将请求转发给 agentgateway。
+
+如果请求失败，请检查两个系统：
+
+- 来自智能体网络端点的 `403` 通常表示对等节点未被选定的 NetBird 策略授权。
+- 来自 agentgateway 的 `401` 通常表示 NetBird 中存储的原始虚拟密钥与 agentgateway 中配置的哈希不匹配。
+- 某个模型路由的成本为零，通常需要在 NetBird 中为其显式添加模型和定价行。
+
+## 后续步骤
+
+此集成不需要 agentgateway 的请求日志数据库、模型目录或 Admin UI。如果你还想要 agentgateway 侧的分析功能，可以添加它们：
+
+- 按照 agentgateway 针对 [Kubernetes](https://agentgateway.dev/docs/kubernetes/latest/llm/cost-controls/dashboard/) 或[独立部署](https://agentgateway.dev/docs/standalone/latest/llm/cost-controls/dashboard/)的成本仪表板指南操作。该仪表板可按从 NetBird 受信任身份请求头填充的 `agentgateway.user` 和 `agentgateway.group` 属性，对请求、令牌和成本进行分组。没有模型目录时，请求和令牌使用量仍然可用，但成本报告为零。
+- 在使 Admin UI 可在其默认私有接口之外访问之前，请查阅 agentgateway 针对 [Kubernetes](https://agentgateway.dev/docs/kubernetes/latest/observability/ui/) 或[独立部署](https://agentgateway.dev/docs/standalone/latest/operations/ui/)的 Admin UI 指南。
+
+由于 `x-netbird-groups` 是一个 CSV 字符串，agentgateway 会将完整的排序值视为一个组维度。由 `Engineering,Platform` 授权的请求会归属到这个组合值，而不是两个独立的组。

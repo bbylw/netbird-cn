@@ -1,0 +1,110 @@
+---
+title: "禁用本地身份验证"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '在自托管 NetBird 部署中禁用本地电子邮件/密码身份验证，使所有用户都必须通过外部身份提供者登录。'
+
+# 禁用本地身份验证
+
+如果你希望将所有凭据存储和身份验证交给 IdP 处理，同时又想利用 NetBird 新的简化 IdP 连接流程，可以完全禁用本地（电子邮件/密码）身份验证。
+
+这在以下情况下很有用：
+
+- 强制所有用户仅通过外部身份提供者进行身份验证
+- 通过在登录 NetBird 时将用户引导到外部 IdP，简化最终用户登录
+- 阻止基于本地密码的登录，同时仍使用 NetBird 的简化 IdP 连接流程
+- 在外部 IdP 中为用户凭据维护单一事实来源
+
+<Note>
+禁用本地身份验证会保留数据库中现有的本地用户账户。
+如果你以后重新启用本地身份验证，这些用户将能够使用其现有凭据再次登录。
+</Note>
+
+## 先决条件
+
+在禁用本地身份验证之前：
+
+1. 按照[身份验证指南](/selfhosted/identity-providers)配置外部 IdP 连接器。
+2. 退出登录，并通过外部 IdP 使用你的新管理员账户登录。NetBird 会通知你该用户需要审批。
+3. 以原来的 NetBird 本地管理员身份重新登录，并导航到 **Users**（用户）。你应该能看到等待审批的新 IdP 用户：
+
+<img src="/docs-static/img/selfhosted/identity-providers/approve_user.png" alt="批准用户" className="imagewrapper-big"/>
+
+4. 批准该请求，点击该用户，选择 **Owner**（所有者）作为角色，确认所有权转移并保存。
+
+<img src="/docs-static/img/selfhosted/identity-providers/change-owner.png" alt="更改所有者" className="imagewrapper-big"/>
+
+5. 验证你可以通过外部 IdP 以完整的所有者权限登录。
+
+<Warning>
+在禁用本地身份验证之前，请完成所有先决步骤。如果你在没有先将外部 IdP 用户提升为所有者之前就禁用了本地登录，你将失去对实例的管理员访问权限。
+</Warning>
+
+<Note>
+如果未配置任何外部身份提供者连接器，NetBird 将拒绝禁用本地身份验证。
+这可以防止你被锁在自己的实例之外。
+</Note>
+
+## 配置
+
+### 组合式设置（config.yaml）
+
+<Note>
+如果你使用 [`getting-started.sh`](/selfhosted/selfhosted-quickstart) 快速启动脚本（v0.65.0 之后）部署，或已经[迁移到组合容器](/selfhosted/migration/combined-container)，你的部署使用 `config.yaml`。
+</Note>
+
+在 `config.yaml` 的 `server.auth` 部分下将 `localAuthDisabled` 设置为 `true`：
+
+```yaml
+server:
+  auth:
+    issuer: "https://netbird.example.com/oauth2"
+    localAuthDisabled: true
+    signKeyRefreshEnabled: true
+    dashboardRedirectURIs:
+      - "https://netbird.example.com/nb-auth"
+      - "https://netbird.example.com/nb-silent-auth"
+    cliRedirectURIs:
+      - "http://localhost:53000/"
+```
+
+重启服务器以应用更改：
+```bash
+docker compose restart netbird-server
+```
+
+### 较旧的多容器设置（management.json）
+
+<Note>
+本节适用于使用较旧多容器架构的部署，即 Dashboard、管理、信令、中继和 coturn 各自独立容器。如果你使用 v0.65.0 之后的 [`getting-started.sh`](/selfhosted/selfhosted-quickstart) 部署，你使用的是组合式设置，应使用上面的 `config.yaml` 说明。请参阅[迁移指南](/selfhosted/migration/combined-container)进行升级。
+</Note>
+
+更新你的 `management.json`：
+
+```json
+{
+  "EmbeddedIdP": {
+    "Enabled": true,
+    "LocalAuthDisabled": true
+  }
+}
+```
+
+重启管理服务：
+```bash
+docker compose restart management
+```
+
+---
+
+更新配置后，本地登录选项将不再出现在登录页面上——用户将只看到已配置的外部身份提供者。
+
+## 重新启用本地身份验证
+
+要恢复本地身份验证，请撤销配置更改并重启服务器：
+
+- **组合式设置：** 在 `config.yaml` 中将 `localAuthDisabled` 改回 `false`，并运行 `docker compose restart netbird-server`。
+- **较旧的多容器设置：** 在 `management.json` 中将 `LocalAuthDisabled` 设置为 `false`，并运行 `docker compose restart management`。
+
+所有之前创建的本地用户都将能够使用其现有密码再次登录。

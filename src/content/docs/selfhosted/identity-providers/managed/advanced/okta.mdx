@@ -1,0 +1,191 @@
+---
+title: "Okta SSO 与 NetBird 自托管（旧版）"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Okta SSO 与 NetBird 自托管（旧版）
+
+[Okta](https://www.okta.com/) 是一款面向企业的基于云的身份和访问管理服务，提供单点登录、多因素身份验证和生命周期管理。
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置由嵌入式身份提供者驱动的[本地用户管理](/selfhosted/identity-providers/local)，你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户并存地添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置方式，直接在 NetBird 管理控制台中将 Okta 添加为外部身份提供者。这种方式所需配置极少，可与本地用户共存，且无需替换你的嵌入式身份提供者。请参阅 Okta 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/okta#management-setup-recommended)一节。
+
+以下独立设置会完全替换你的嵌入式身份提供者，仅推荐给需要对身份验证和用户管理拥有完全控制权的资深 Okta 管理员。
+</Note>
+
+使用 Okta 作为你的主要身份提供者，以替代 NetBird 的嵌入式身份提供者。此选项让你完全掌控身份验证和用户管理，推荐给经验丰富的 Okta 管理员，因为它还需要额外的设置和持续维护。
+
+对于大多数部署，[嵌入式身份提供者](/selfhosted/identity-providers/local)是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。如果采用此方案，请返回上方的[管理设置（推荐）](#management-setup-recommended)一节。
+
+<Note>
+如果你希望对身份验证拥有完全控制权，可以考虑[PocketID](/selfhosted/identity-providers/pocketid)等自托管替代方案。
+</Note>
+
+### 前提条件
+
+- Okta Workforce Identity Cloud 账户（在 https://www.okta.com/free-trial/ 注册）
+- 用于 NetBird 的 Docker 和 Docker Compose
+
+### 第 1 步：创建单页应用
+
+1. 导航到 Okta 管理控制台
+2. 点击 **Applications** → **Applications**
+3. 点击 **Create App Integration**
+4. 选择：
+   - **Sign-in method**：`OIDC - OpenID Connect`
+   - **Application type**：`Single-Page Application`
+5. 点击 **Next**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/advanced/okta-new-single-page-application.png" alt="新建单页应用" className="imagewrapper"/>
+</p>
+
+6. 填写：
+   - **App integration name**：`Netbird`
+   - **Grant type**：`Authorization Code` 和 `Refresh Token`
+   - **Sign-in redirect URIs**：
+     - `https://<yournetbirddomain.com>/auth`
+     - `https://<yournetbirddomain.com>/silent-auth`
+     - `http://localhost:53000`
+   - **Sign-out redirect URIs**：`https://<yournetbirddomain.com>/`
+7. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/advanced/okta-single-page-application.png" alt="单页应用配置" className="imagewrapper-big"/>
+</p>
+
+8. 记下 **Client ID**
+9. 点击 **Sign On** 选项卡
+10. 在 **OpenID Connect ID Token** 下，点击 **Edit** 并将 **Issuer** 设置为使用 `Okta URL`
+11. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/advanced/okta-single-sign-on-configuration.png" alt="登录配置" className="imagewrapper-big"/>
+</p>
+
+### 第 2 步：创建原生应用（用于设备授权）
+
+1. 点击 **Applications** → **Applications**
+2. 点击 **Create App Integration**
+3. 选择：
+   - **Sign-in method**：`OIDC - OpenID Connect`
+   - **Application type**：`Native Application`
+4. 点击 **Next**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/advanced/okta-new-native-application.png" alt="新建原生应用" className="imagewrapper-big"/>
+</p>
+
+5. 填写：
+   - **App integration name**：`Netbird Native App`
+   - **Grant type**：`Device Authorization`
+6. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/advanced/okta-native-application.png" alt="原生应用配置" className="imagewrapper-big"/>
+</p>
+
+7. 记下 **Client ID**（用于设备授权）
+8. 点击 **Sign On** 选项卡
+9. 在 **OpenID Connect ID Token** 下，将 **Issuer** 设置为使用 `Okta URL`
+10. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/advanced/okta-native-sign-on-configuration.png" alt="原生登录配置" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：生成 API 令牌
+
+1. 点击 **Security** → **API**
+2. 点击 **Tokens** 选项卡
+3. 点击 **Create token**
+4. 输入：
+   - **Name**：`Netbird`
+5. 点击 **Create token**
+6. 复制令牌值并点击 **OK, got it**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/managed/okta/advanced/okta-generate-token.png" alt="生成令牌" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：配置 NetBird
+
+你的授权机构 OIDC 配置位于：
+
+```bash
+https://<YOUR_OKTA_ORGANIZATION_URL>/.well-known/openid-configuration
+```
+
+<Note>
+请在浏览器中调用该端点，仔细检查它是否返回 JSON 响应。
+</Note>
+
+在 `setup.env` 文件中设置以下属性：
+
+```shell
+NETBIRD_DOMAIN="<YOUR_DOMAIN>"
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://<YOUR_OKTA_ORGANIZATION_URL>/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_AUTH_AUDIENCE="<NETBIRD_CLIENT_ID>"
+NETBIRD_AUTH_CLIENT_ID="<NETBIRD_CLIENT_ID>"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email"
+NETBIRD_AUTH_REDIRECT_URI="/auth"
+NETBIRD_AUTH_SILENT_REDIRECT_URI="/silent-auth"
+NETBIRD_TOKEN_SOURCE="idToken"
+
+NETBIRD_AUTH_DEVICE_AUTH_PROVIDER="hosted"
+NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID="<NETBIRD_NATIVE_CLIENT_ID>"
+NETBIRD_AUTH_DEVICE_AUTH_AUDIENCE="<NETBIRD_NATIVE_CLIENT_ID>"
+NETBIRD_AUTH_DEVICE_AUTH_SCOPE="openid email"
+NETBIRD_AUTH_DEVICE_AUTH_USE_ID_TOKEN=true
+
+NETBIRD_MGMT_IDP="okta"
+NETBIRD_IDP_MGMT_EXTRA_API_TOKEN="<API_TOKEN>"
+```
+
+### 第 5 步：继续 NetBird 设置
+
+你已在 Okta 中配置好所有必需资源。继续执行 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)。
+
+---
+
+## 故障排查
+
+### “Invalid redirect URI”错误
+
+- 确保所有重定向 URI 都已在 Okta 中配置
+- 检查是否存在尾部斜杠
+- 确认应用类型与使用场景匹配
+
+### “Invalid issuer”错误
+
+- 确保 issuer 设置为使用 Okta URL（而非动态获取）
+- 验证 OIDC 配置端点返回有效的 JSON
+
+### 设备授权不起作用
+
+- 确保原生应用具有“Device Authorization”授权类型
+- 确认设备授权设置使用的是原生客户端 ID
+
+### 用户未同步
+
+- 验证 API 令牌有效且未过期
+- 检查该令牌是否具备相应权限
+
+---
+
+<Note>
+NetBird 内置由嵌入式身份提供者驱动的[本地用户管理](/selfhosted/identity-providers/local)，你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户并存地添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置方式，直接在 NetBird 管理控制台中将 Okta 添加为外部身份提供者。这种方式所需配置极少，可与本地用户共存，且无需替换你的嵌入式身份提供者。请参阅 Okta 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/managed/okta#management-setup-recommended)一节。
+</Note>
+
+## 相关资源
+
+- [Okta 开发者文档](https://developer.okta.com/docs/)
+- [Okta 管理控制台](https://help.okta.com/en/prod/Content/Topics/Apps/Apps_App_Integration_Wizard_OIDC.htm)
+- [嵌入式身份提供者概览](/selfhosted/identity-providers/local)

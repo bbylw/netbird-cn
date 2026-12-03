@@ -1,0 +1,179 @@
+---
+title: "通过 API 从 Microsoft Entra ID 配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 通过 API 从 Microsoft Entra ID 配置用户和组
+
+[Microsoft Entra ID](https://www.microsoft.com/en-us/security/business/identity-access/microsoft-entra-id)，
+旧称 Azure Active Directory (Azure AD)，是一种基于云的 identity 和访问管理服务，为组织提供
+安全的身份验证、单点登录和用户管理能力。在网络安全的语境下，
+它可以有效地用于基于组织结构（例如组和单个用户账户）控制网络访问。
+
+NetBird 的 Microsoft Entra ID 集成允许你将用户和组从 Entra ID 同步到 NetBird。
+然后你可以使用这些同步的组来配置网络、创建网络访问策略，并自动化
+入职和离职流程。
+
+
+<Note>
+    如果你运行的是带有[商业许可证](https://netbird.io/pricing#on-prem)和嵌入式 IdP 的自托管部署，请改用本指南的[嵌入式 IdP 版本](/manage/team/idp-sync/embedded/microsoft-entra-id-sync)。
+</Note>
+
+<Note>
+    NetBird 控制台一次仅支持一个身份提供者同步集成。如果你想同时使用 API 集成和 SCIM，可以通过 NetBird API 配置第二个集成，但它必须从不同的 Entra 租户同步，以避免身份冲突。
+</Note>
+
+## 开始使用 NetBird-Entra ID 集成
+
+要开始使用，请打开 **[Integrations](https://app.netbird.io/integrations)** 并选择
+**Identity Provider Sync**（身份提供者同步）选项卡。点击 `Entra ID (Azure AD)` 按钮。此操作将触发一个弹出窗口，
+向你展示一个易于使用的向导，引导你完成 NetBird 与 Azure AD 之间的同步过程。
+
+![NetBird 身份提供者同步选项卡上的 Entra ID (API) 卡片](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/entra-req-permissions.png)
+
+## 先决条件
+
+在开始集成过程之前，请验证你在 Microsoft Entra ID (Azure AD) 中具备所需的权限。
+要创建和配置应用注册，请使用至少具有以下角色之一的 Azure 用户账户：
+
+* Application Administrator（应用程序管理员）
+* Cloud Application Administrator（云应用程序管理员）
+* Global Administrator（全局管理员）
+
+<Note>
+    在本指南后面授予 Microsoft Graph `User.Read.All` 和 `Group.Read.All` **应用程序权限**需要 **Privileged Role Administrator** 或 **Global Administrator**。请参阅 Microsoft 的[管理员同意要求](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent#prerequisites)。
+</Note>
+
+要检查你的权限：
+
+* 登录 [Azure 门户](portal.azure.com)。
+* 导航到管理 Microsoft Entra ID 并点击 `View`。
+* 展开 `Manage` 选项卡并点击左侧菜单中的 `Roles and administrators`。
+* 查找你的用户名并验证你是否被分配了上述任何角色。
+
+如果你没有所需权限，请在继续 NetBird 集成之前联系你的 Azure AD 管理员授予你适当的角色。
+
+## 为 NetBird 集成创建并配置 Microsoft Entra ID 应用程序
+
+现在你已具备所需权限，请返回 NetBird 控制台。点击 `Get Started`（开始使用）按钮启动集成过程。
+
+将出现一个新的向导屏幕，提供创建和配置 Microsoft Entra ID 应用程序的逐步说明。为简化流程，向导还提供关键信息的快速复制按钮：
+
+* Name（名称）
+* Account Type（账户类型）
+* Redirect Type（重定向类型）
+* Redirect URI（重定向 URI）
+
+为方便起见，点击 [Azure Active Directory](https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/~/Overview)（第 1 步）。这将打开 Azure 控制台。在左侧菜单导航到 `App registrations`，然后点击 `+New registration`。
+
+使用 NetBird 向导中显示的名称、支持的账户类型和重定向 URI 填写注册表单，可使用其复制按钮。然后点击表单底部的 `Register` 按钮完成应用注册过程。
+
+注册成功后，你将被重定向到一个类似以下的确认屏幕：
+
+![Entra ID 中已注册的 NetBird 应用概览，显示应用程序(客户端) ID 和目录(租户) ID](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/netbird-app-azure.png)
+
+复制并安全存储生成的 `Application (client) ID` 和 `Directory (tenant) ID`，你很快就会用到它们。
+
+## 为 NetBird-Entra ID 集成配置 API 权限
+
+在 NetBird 控制台中点击 `Continue →` 按钮。将出现一个新的向导屏幕，这次提供设置 API 权限的逐步说明。
+
+回到 Azure，在 `App registrations` 屏幕中，点击左侧菜单中的 `Manage` 展开它，然后点击 `API permissions`。
+
+查找位于权限列表顶部附近的 `+ Add a permission` 按钮并点击它。
+
+将出现一个新的弹出窗口，要求你选择 API。点击 `Microsoft Graph`。
+
+在下一个屏幕上，点击 `Application permissions` 按钮（而不是 `Delegated permissions`），这将允许你选择适当的权限，使 NetBird 在你的 Microsoft Entra ID 环境中正常工作。
+
+要分配用户权限：
+
+* 找到顶部的搜索栏。在搜索栏中输入 `User.Read.All` 并按 `Enter`。
+* 在搜索结果中，点击 `User` 选项卡展开它并查看可用权限。
+* 点击复选框以选择并启用 `User.Read.All` 权限。
+
+![已选中 User.Read.All 的 Microsoft Graph 应用程序权限选择器](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/request-api-perms.png)
+
+`User.Read.All` 权限允许 NetBird 读取已登录用户和你组织中其他用户的完整配置文件属性集、组成员关系和报告。
+
+接下来，重复该过程。这次搜索 `Group.Read.All`，展开 `Group` 选项卡，并以相同方式启用它。
+
+完成后，点击 `Add permissions` 按钮。你会看到几条警告：
+
+![API 权限列表，User.Read.All 和 Group.Read.All 在授予管理员同意按钮旁显示未授予警告](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/needed-netbird-api-perms.png)
+
+让 **Privileged Role Administrator** 或 **Global Administrator** 打开应用注册的 **API permissions** 页面，点击 `Grant admin consent for [Your Organization Name]` 授予所需权限。
+
+将出现一个确认对话框，要求你验证此操作。查看对话框中列出的权限并点击 `Yes` 确认。等待过程完成，这可能需要几秒钟。
+
+完成后，权限状态应变为 `Granted for [Your Organization Name]`。验证所有选定的权限现在都显示绿色对勾，表明它们已成功授予。
+
+## 创建客户端密钥以实现安全的 NetBird-Entra ID 身份验证
+
+回到 NetBird 控制台，点击 `Continue →` 按钮。将出现一个新的向导屏幕，显示在 Entra ID 中生成客户端密钥的说明。
+
+在 Azure 上，点击左侧菜单中的 `Certificates & secrets` 按钮打开管理页面。点击 `+New client secret`。选择符合你安全需求的过期时间，然后点击 `Add` 按钮。
+
+将生成一个新的客户端密钥并显示在屏幕上。立即复制并安全存储 `Value` 字段，因为下一步会用到它。
+
+![Entra ID 中的新客户端密钥，包含要复制的 Value 列](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/certs-secrets.png)
+
+## 在 NetBird 中输入应用程序 ID 和目录 ID
+
+将上一步中的密钥 `Value` 粘贴到 NetBird 中，然后点击 `Continue →` 按钮。将出现一个新的向导屏幕，要求输入之前生成的 `Application (client) ID` 和 `Directory (tenant) ID` 凭据。
+
+粘贴这些值并点击 `Continue →` 按钮。
+
+![要求输入应用程序(客户端) ID 和目录(租户) ID 的 NetBird 向导步骤](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/entra-copy-ids.png)
+
+## 选择要从 Entra ID 同步的组
+
+在此阶段，NetBird 默认设置为同步你的 Microsoft Entra ID 中的所有组。你有两个选项：
+
+* 如果你想同步所有组，只需点击 `Continue →` 按钮。
+* 要仅同步特定组，请点击 `+ Add group filter` 按钮，这将打开一个新面板，你可以在其中设置包含或排除组的条件。
+
+![NetBird 组同步步骤，带有添加组过滤器按钮](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/add-group-filter.png)
+
+## 选择要从 Entra ID 同步的用户
+
+配置组同步后，你现在将设置用户同步。与之前类似，NetBird 默认配置为同步你的 Microsoft Entra ID 中的所有用户。
+
+* 如果你想同步所有用户，无需执行任何操作，只需点击 `Continue →` 按钮。
+* 要仅同步特定用户，请点击 `+ Add user filter` 按钮。这会打开一个新面板，你可以在其中设置包含或排除用户的条件。
+
+<Note>
+    如有必要，你可以稍后修改这些同步设置。
+</Note>
+
+配置用户和组同步后，设置向导将完成流程，你将自动返回主身份提供者屏幕。
+
+在此屏幕上，你会看到两个成功集成的关键指标：
+
+* Microsoft Entra ID 开关将被打开（启用）。
+* 开关旁边你会看到一个按钮，状态消息显示 `Synced a few seconds ago`（几秒前已同步）。
+
+这些指标确认：
+
+* NetBird 与 Microsoft Entra ID 之间的集成处于活动状态。
+* 初始同步已成功完成。
+* NetBird 现在将定期与你的 Microsoft Entra ID 自动同步。
+
+<Note>
+    你可以通过点击身份提供者屏幕中的 Microsoft Entra ID 部分来手动触发同步或调整设置。
+</Note>
+
+![身份提供者同步选项卡，Entra ID 集成已启用并标记为已同步](/docs-static/img/manage/team/idp-sync/microsoft-entra-id-sync/idp-synced.png)
+
+## 验证集成
+
+要验证同步，请在左侧菜单中导航到 `Users`。
+你应该会在 NetBird 控制台中看到你的 Microsoft Entra ID 环境中的所有用户和组列出的清单。
+
+现在你可以继续使用同步的组配置[访问控制策略](/manage/access-control/manage-network-access#creating-policies)，以允许或拒绝对同步用户的访问。
+
+## 同步行为
+
+NetBird API 集成大约每 5 分钟轮询一次 Microsoft Graph。NetBird 控制此间隔，并在每个周期主动从你的 Entra 租户获取用户和组。
+
+这与[SCIM 集成](/manage/team/idp-sync/microsoft-entra-id-scim-sync)不同，后者由 Entra 事件驱动。Entra 按其自身计划（通常每 40 分钟）将变更推送到 NetBird，你可以使用按需配置 (Provisioning on Demand) 立即同步单个用户或组。

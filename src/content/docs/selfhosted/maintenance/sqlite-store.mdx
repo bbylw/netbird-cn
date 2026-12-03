@@ -1,0 +1,147 @@
+---
+title: "管理服务的 SQLite 存储"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 管理服务的 SQLite 存储
+
+SQLite 是 NetBird 管理服务的默认存储引擎。它不需要任何外部依赖，开箱即可用于新安装。
+
+<Note>
+如果您需要多个管理服务实例的并发访问或高可用，请考虑改用 [PostgreSQL](/selfhosted/maintenance/postgres-store)。
+</Note>
+
+## SQLite 实体关系图
+
+要大致了解 SQLite 模式，请参阅下面的实体关系图（ERD）：
+
+<p>
+    <img src="/docs-static/img/selfhosted/sqlite-erd.png" alt="高层概览图" className="imagewrapper-big"/>
+</p>
+
+## 配置
+
+### 组合式设置（config.yaml）
+
+SQLite 是默认引擎。如果您需要在 `config.yaml` 中显式设置它：
+
+```yaml
+server:
+  store:
+    engine: "sqlite"
+```
+
+通过查看启动时的服务器日志确认 SQLite 已启用：
+```bash
+docker compose logs netbird-server
+```
+您应该看到：
+```
+INFO management/server/store.go:77: using SQLite store engine
+```
+
+<Note>
+有关可用配置选项的完整列表，请参阅 [config.yaml.example](https://github.com/netbirdio/netbird/blob/main/combined/config.yaml.example) 参考文件。
+</Note>
+
+### 旧版多容器设置（management.json）
+
+<Note>
+本节适用于使用旧版多容器架构的部署，即 `management`、`signal`、`relay` 和 `coturn` 容器相互独立。如果您使用 [`getting-started.sh`](/selfhosted/selfhosted-quickstart) 脚本进行部署，则采用的是组合式设置，应使用上面的 `config.yaml` 说明。请参阅[迁移指南](/selfhosted/migration/combined-container)进行升级。
+</Note>
+
+要启用 SQLite，请在 `setup.env` 中添加：
+```bash
+NETBIRD_STORE_CONFIG_ENGINE=sqlite
+```
+这会在您的 `management.json` 中设置以下内容：
+```json
+    "StoreConfig": {
+        "Engine": "sqlite"
+    }
+```
+
+## 从 JSON 存储迁移到 SQLite 存储
+
+<Note>
+此迁移仅适用于旧版多容器设置。组合式设置始终默认使用 SQLite，不支持 JSON 文件存储。
+</Note>
+
+<Note>
+自 [0.28.0](https://github.com/netbirdio/netbird/releases/tag/v0.28.0) 版本起，已移除对 JSON 文件存储的支持。所有安装都应使用 SQLite 或 PostgreSQL。
+</Note>
+
+此迁移过程使用户能够在保持数据完整性的同时，从 JSON 文件存储无缝过渡到 SQLite。
+请确保您已升级到 0.24.0 或更高版本后再运行下述命令。
+
+### 迁移命令
+
+自 0.24.0 版本起，NetBird 管理提供一个子命令来简化向 SQLite 的迁移。该命令是官方 docker 镜像中附带二进制文件的一部分。
+<Note>
+    以下命令假设您使用带 compose 插件的最新版 docker。如果您将 docker-compose 作为独立程序安装，请使用 docker-compose 作为命令。
+</Note>
+```bash
+$ docker exec -it netbird-management /go/bin/netbird-mgmt sqlite-migration
+```
+这将产生类似以下的输出：
+```bash
+Contains sub-commands to perform JSON file store to SQLite store migration and rollback
+
+Usage:
+  netbird-mgmt sqlite-migration [command]
+
+Available Commands:
+  downgrade   Rollback SQLite store to JSON file store. Please make a backup of the SQLite file before running this command.
+  upgrade     Migrate JSON file store to SQLite store. Please make a backup of the JSON file before running this command.
+
+Flags:
+      --datadir string   server data directory location (default "/var/lib/netbird/")
+  -h, --help             help for sqlite-migration
+
+Global Flags:
+      --log-file string    sets Netbird log path. If console is specified the the log will be output to stdout (default "/var/log/netbird/management.log")
+      --log-level string   (default "info")
+
+Use "netbird-mgmt sqlite-migration [command] --help" for more information about a command.
+```
+
+### 按以下步骤进行迁移：
+要从 JSON 文件存储迁移到 SQLite，请按以下步骤操作：
+<Note>
+    以下命令假设您使用带 compose 插件的最新版 docker。如果您将 docker-compose 作为独立程序安装，请使用 docker-compose 作为命令。
+</Note>
+1. 进入包含 docker-compose.yml 和 management.json 文件的路径后，停止 NetBird 管理服务。
+```bash
+  docker compose stop management
+```
+2. 备份数据存储（`datadir` 中的 `store.json`，默认为 "/var/lib/netbird/"）。
+```bash
+  mkdir backup
+  docker compose cp -a management:/var/lib/netbird/ backup/
+```
+3. 启动 NetBird 管理服务：
+```bash
+  docker compose start management
+```
+4. 运行迁移到 SQLite 的子命令：
+```bash
+  docker exec -it netbird-management /go/bin/netbird-mgmt sqlite-migration upgrade --log-file console
+```
+5. 更新 `management.json` 文件，将 `Engine` 字段设置为 `sqlite` 以启用 SQLite：
+```json
+    "StoreConfig": {
+        "Engine": "sqlite"
+    }
+```
+6. 重启管理服务。
+```bash
+  docker compose restart management
+```
+7. 查看日志以确认存储切换：
+```bash
+  docker compose logs management
+```
+您应该看到类似以下的条目：
+```
+2023-10-19T18:55:29Z INFO management/server/store.go:75: using SQLite store engine
+```

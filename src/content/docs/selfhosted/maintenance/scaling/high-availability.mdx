@@ -1,0 +1,955 @@
+---
+title: "运行高可用自托管部署"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 运行高可用自托管部署
+
+
+单台 NetBird 服务器适用于许多部署，但生产环境可能需要在一台主机或服务实例故障时仍保持可用。高可用部署通过将服务分散到不同的故障域并将流量路由到健康实例，消除了这些单点故障。
+
+NetBird 企业版支持管理和信令的**主动-主动高可用（HA）**。本指南介绍如何将现有自托管部署迁移到该模式：管理、信令和中继作为独立的资源池运行：管理和信令位于负载均衡器之后，中继的每个实例都有自己的地址。PostgreSQL、Redis 和 NATS 提供共享状态，使健康的管理或信令实例能在另一个实例故障时继续处理流量。
+
+当你需要容忍管理、信令、中继或 NATS 节点的丢失，并以最小中断执行滚动升级时，请使用本指南。它假设现有企业版部署已使用 PostgreSQL。对于没有主动-主动管理和信令的分布式部署，请参见[拆分自托管部署](/selfhosted/maintenance/scaling/scaling-your-self-hosted-deployment)。
+
+<Note>
+    管理和信令的主动-主动 HA 需要 NetBird 企业版商业许可证。价格和许可证详情见
+    [本地部署价格页面](https://netbird.io/pricing#on-prem)。
+</Note>
+
+## 开始之前
+
+这是一次基础设施迁移，而不是就地切换。在更改现有部署使用的公共端点之前，请先构建并验证新的依赖项。
+
+| 确认事项 | 为何重要 |
+|---|---|
+| 你有一份最近的、可恢复的 PostgreSQL 备份。 | 数据库迁移或端点更改应始终有回滚路径。 |
+| 你已记录当前的 `server.store.encryptionKey` 值。 | 每个管理副本必须使用完全相同的密钥才能读取已有的加密数据。 |
+| 你可以在不同的故障域中部署实例。 | 同一主机上的两个容器无法提供高可用。 |
+| 你有稳定的管理和信令 DNS 名称与负载均衡器，以及每个中继实例的 DNS 名称。 | 对等节点和控制台在后端变化时必须继续使用稳定的 URL。中继实例通过各自的名称访问，而不是通过负载均衡器。 |
+| PostgreSQL 和 Redis 各自能提供一个高可用的读写端点。 | 管理副本需要共享数据库和缓存，而不是每个实例各自的存储。 |
+| 你可以先在预发布环境中测试变更。 | 故障测试是验证 HA 部署的一部分。 |
+
+### 部署顺序
+
+按以下顺序构建 HA 部署：
+
+1. 使 PostgreSQL 和 Redis 高可用。
+2. 部署并验证三节点 NATS 集群。
+3. 创建管理和信令的负载均衡器前端，以及每项服务的 DNS 记录，包括每个中继实例一条。
+4. 部署中继和信令资源池。
+5. 配置并部署管理资源池。
+6. 验证正常运行，然后运行故障测试。
+
+### 范围与端点选择
+
+本指南使用以下公共服务 URL：
+
+| 服务 | 示例 URL | 使用者 |
+|---|---|---|
+| 管理 | `https://netbird.example.com` | 控制台、管理 API、管理 gRPC 和 OAuth |
+| 信令 | `https://signal.example.com` | 用于信令的 NetBird 对等节点 |
+| 中继 | 每个实例一个，例如 `rels://us-1.relay.example.com:443` 和 `rels://eu-1.relay.example.com:443`。使用 geo-DNS 选项时，还要有一个共享的 `rels://relay.example.com:443`。 | 需要中继连接的 NetBird 对等节点 |
+
+管理 URL 可以保持为现有部署使用的 URL。如果更改它，请更新控制台环境以使用新的管理 API 和 gRPC 端点；参见[控制台环境配置](/selfhosted/maintenance/configuration-files#dashboardenv)。控制台本身是无状态的，可以放在管理负载均衡器之后或单独提供服务，只要浏览器能访问配置的管理 URL。
+
+## 架构
+
+高可用部署包含三个服务池。它们的连接模式不同，因此各自独立扩展和故障转移，而不是强制每台主机处理所有工作负载。
+
+- **管理池：** 企业管理副本提供控制台 API、管理 gRPC 和 OAuth2 端点。完全无状态：任何副本都可以处理任何请求，因为所有持久状态都在 PostgreSQL 中，所有短期状态都在 Redis 中。副本可以水平扩展以吸收控制台流量、对等节点同步和 OAuth 流程。
+- **信令池：** 企业信令副本提供信令 gRPC API。对等节点通过负载均衡器连接到一个信令实例。NATS 集群协调跨实例的对等节点信令，因此任何信令实例都可以向任何对等节点传递消息，无论它连接到哪个实例。这使企业版构建中的信令成为主动-主动模式。参见[主动-主动信令如何工作](#how-active-active-signal-works)。
+- **中继池：** 中继实例为无法直接互连的对等节点承载流量。与管理、信令不同，中继不放在负载均衡器之后。中继实例之间不共享状态，因此只有当两个对等节点都能通过各自实例的地址访问对方的实例时，才能通过中继互连。因此每个实例都有自己的 URL，失去中继的对等节点会自行迁移到另一个实例。参见[步骤 5](#step-5-deploy-the-relay-pool)。
+
+如果你使用流量事件，管理池旁边还会运行两项服务：流接收器和流富化器。参见[部署流接收器和富化器](#deploy-the-flow-receiver-and-enricher)。
+
+这些资源池依赖以下共享基础设施：
+
+- **NATS 集群：** 路由跨实例信令消息、分发动态配置（日志级别和速率限制），并承载流量事件流。必须有法定票数（quorum）。失去法定票数会停止跨实例信令。
+- **PostgreSQL HA 端点：** 存储持久管理数据，包括账户、对等节点、策略、OAuth 状态和集成。由运营方管理。NetBird 将其视为不透明的连接字符串，并期望故障转移在 DSN 之后透明发生。
+- **Redis HA 端点：** 存储临时缓存数据，包括 OAuth PKCE 验证器、对等节点缓存数据和动态配置。由运营方管理。丢失 Redis 会中断进行中的 OAuth 流程，但不会破坏已建立的对等连接。
+
+管理和信令池各自使用一个由负载均衡实例支撑的稳定 URL，因此增减其中一个实例的对等节点是透明的。中继池则通过每个实例自己的地址访问。
+
+```mermaid
+flowchart TB
+    Peers[NetBird Peers]
+
+    LBM[Load Balancer<br/>netbird.example.com]
+    LBS[Load Balancer<br/>signal.example.com]
+
+    subgraph Mgmt[Management pool: Enterprise]
+        M1[Management 1]
+        M2[Management 2]
+    end
+
+    subgraph Sig[Signal pool: Enterprise]
+        S1[Signal 1]
+        S2[Signal 2]
+    end
+
+    subgraph Rel[Relay pool]
+        R1[Relay us-1<br/>us-1.relay.example.com]
+        R2[Relay eu-1<br/>eu-1.relay.example.com]
+    end
+
+    subgraph NATSC[NATS cluster: 3 nodes with JetStream]
+        N1[nats-1]
+        N2[nats-2]
+        N3[nats-3]
+    end
+
+    PG[(PostgreSQL HA<br/>operator-managed)]
+    RD[(Redis HA endpoint<br/>operator-managed)]
+
+    Peers --> LBM
+    Peers --> LBS
+    Peers -.->|relay traffic, direct to each instance| R1 & R2
+
+    LBM --> M1 & M2
+    LBS --> S1 & S2
+
+    M1 & M2 --> PG
+    M1 & M2 --> RD
+    M1 & M2 --> NATSC
+    S1 & S2 --> NATSC
+```
+
+两个负载均衡器可以是独立的负载均衡器、同一个共享负载均衡器上的前端，或托管的负载均衡器资源。选择适合你基础设施的模式。管理和信令必须各自通过一个稳定 URL 访问，且至少有两个后端实例和一个能在数秒内故障转移的负载均衡器。
+
+### 主动-主动信令如何工作
+
+在单节点模式下，信令服务将对等连接状态保存在内存中，无法复制。在企业 HA 构建中，每个信令实例都连接到 NATS 集群，并使用它在连接到不同实例的对等节点之间路由信令消息。当通过负载均衡器连接到信令 1 的对等节点 A 需要联系连接到信令 2 的对等节点 B 时，信令 1 将信令消息发布到 NATS。信令 2 的 NATS 订阅将其转发给对等节点 B。信令负载均衡器可以自由地将对等节点分配到各实例，因为 NATS 负责协调跨实例路由。健康的 NATS 集群是必需的。
+
+## 先决条件
+
+- 有效的 **NetBird 企业版商业许可证**。
+- 至少 **2 个企业管理实例**，位于不同故障域。
+- 至少 **2 个企业信令实例**，位于不同故障域。
+- 至少 **2 个中继实例**，位于不同故障域。
+- 至少 **3 个 NATS 实例**用于协调集群，位于不同故障域。NATS 可以与 NetBird 主机同机部署，但 3 个 NATS 实例必须位于不同故障域。
+- 用于管理和信令池的**负载均衡器**。它们可以是两个独立的负载均衡器、同一共享负载均衡器上的两个前端，或两个托管的负载均衡器资源，只要每个池都能通过单一稳定 URL 访问。两者都需要支持 HTTP/2 和 gRPC。中继池不使用负载均衡器。
+- 管理和信令的公网 **FQDN**，例如 `netbird.example.com` 和 `signal.example.com`，各自解析到其负载均衡器。每个中继实例再各有一个，例如 `us-1.relay.example.com` 和 `eu-1.relay.example.com`，各自解析到该实例。使用 geo-DNS 选项时，还要有一个共享的 `relay.example.com`。
+- 在你的环境中部署服务、挂载配置和机密、暴露网络端口、管理 DNS 记录以及向负载均衡器注册实例的权限。
+
+## 步骤 1：使 PostgreSQL 高可用
+
+NetBird 将 PostgreSQL 视为不透明的连接字符串。你给它一个 DSN；NetBird 不对该 DSN 之后的复制、故障转移或拓扑做任何假设。PostgreSQL HA 由你负责。
+
+### NetBird 的要求
+
+- **单一稳定的连接端点**，能够在节点故障后继续存在。NetBird 不实现只读副本、分区或针对主机列表的客户端连接池。
+- 每个存储 DSN 都需要**读写权限**。NetBird 会写入每个存储；只读副本是不够的。
+- 三个 NetBird 存储（`server.store`、`server.activityStore`、`server.authStore`）都配置 PostgreSQL DSN。根据隔离要求，它们可以指向同一数据库/实例或不同实例。
+- 推荐 **TLS**（DSN 中使用 `sslmode=require`）。
+
+### 常见 HA 模式
+
+| 模式 | 说明 |
+|---|---|
+| **托管 PostgreSQL**（AWS RDS Multi-AZ、GCP Cloud SQL HA、Azure Database for PostgreSQL、Aiven、Neon） | 最简单。服务暴露单一端点并在内部处理故障转移。 |
+| **流复制 + Patroni 或 Stolon**，前端使用 PgBouncer 或 HAProxy | 自托管。Patroni 负责主节点选举；PgBouncer/HAProxy 暴露一个跟随当选主节点的虚拟端点。 |
+| **使用 `pg_auto_failover` 的 PostgreSQL** | Patroni 的轻量级替代方案。 |
+
+完整的 PostgreSQL 高可用文档请参见 [PostgreSQL：高可用、负载均衡和复制](https://www.postgresql.org/docs/current/high-availability.html)。
+
+### 如果你当前的 PostgreSQL 不是 HA
+
+如果你当前的 PostgreSQL 部署不是高可用的，请在添加多个管理副本之前将其移到 HA 端点之后。使用你的组织已经信任的数据库平台，例如托管 PostgreSQL 服务、Patroni 或 Stolon 集群、`pg_auto_failover` 或其他标准 HA 模式。NetBird 只依赖端点行为，因此实现可以遵循你现有的数据库运维模型。无论选择哪种方式，以下约束都适用。
+
+<Warning>
+    配置为 `server.store.encryptionKey` 的加密密钥在 PostgreSQL 迁移前后必须保持**逐字节一致**。数据库中的敏感字段使用该密钥加密；在迁移期间轮换它会使已有加密数据无法读取。保留当前部署中的值，并将其应用到 HA 设置中的每个管理副本。
+</Warning>
+
+至少，你的迁移必须：
+
+1. 对当前 PostgreSQL 数据进行逻辑一致的备份。例如使用 `pg_dump`、快照或时间点副本。
+2. 将数据恢复到新的 HA PostgreSQL 环境中，保留 schema 和表所有权。
+3. 将 `config.yaml` 中的 `server.store.dsn`、`server.activityStore.dsn` 和 `server.authStore.dsn` 更新为指向新的 HA 端点。
+4. 保持 `server.store.encryptionKey` 与原始部署使用的值完全一致。
+
+迁移后，用一个副本指向新端点启动并确认它能干净启动、控制台能加载、现有对等节点能重新连接，以此验证。
+
+### 管理如何指向 PostgreSQL
+
+每个管理副本的 `config.yaml` 通过三个存储 DSN 引用 PostgreSQL HA 端点。三者可以指向同一数据库（如果你希望在管理、活动和认证存储之间隔离，也可以指向不同数据库）：
+
+```yaml
+server:
+  store:
+    engine: "postgres"
+    dsn: "host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require"
+    encryptionKey: "<preserved from existing deployment; identical on every replica>"
+
+  activityStore:
+    engine: "postgres"
+    dsn: "host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require"
+
+  authStore:
+    engine: "postgres"
+    dsn: "host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require"
+```
+
+完整的 `config.yaml` 在[步骤 7](#step-7-configure-and-deploy-the-management-pool)中组装。
+
+## 步骤 2：设置 Redis HA 端点
+
+NetBird 使用 Redis 作为管理池的共享缓存。Redis 不保存持久的 NetBird 状态。如果 Redis 不可用，进行中的 OAuth 流程会失败，直到它恢复。已建立的对等连接会继续工作，因为它们不会为每条消息查询 Redis。
+
+### NetBird 的要求
+
+NetBird 以**单机实例**方式连接 Redis，使用一个 URL 和标准 Redis 协议。该 URL 必须指向一个在内部处理故障转移的稳定端点。NetBird 不自行协商故障转移。
+
+- **URL 协议：** `redis://` 或 `rediss://`（TLS）。对于任何跨网络流量，强烈建议使用 TLS。
+- **只能有一个 URL。** NetBird 不接受主机列表，也不执行客户端故障转移。URL 后面的部分负责故障转移。
+- **不支持集群感知或 Sentinel 感知行为。** NetBird 不协商 [Redis Cluster](https://redis.io/docs/management/scaling/) 协议（MOVED 重定向、按槽路由）或 [Redis Sentinel](https://redis.io/docs/management/sentinel/) 发现协议。从 NetBird 的角度看，该端点必须表现得像标准单机 Redis 实例。
+
+### 适用于 HA 的方案
+
+| 方案 | 可行？ | 说明 |
+|------|--------|------|
+| **具有单一主端点的托管 Redis**：AWS ElastiCache for Redis（集群模式**禁用**/带副本的复制组）、GCP Memorystore for Redis（标准层）、Azure Cache for Redis（标准或高级层，无集群）、Upstash Redis（区域级）、Redis Enterprise Cloud（主动-被动） | **可以** | 最简单的路径。服务暴露一个 DNS 名称并在内部处理故障转移。DNS 名称会自动跟随新主节点。 |
+| **自托管 Redis Sentinel + TCP 代理**（使用支持 Sentinel 的后端选择器的 HAProxy、Nginx `stream` 模块，或跟随 Sentinel 选举出的主节点的 keepalived 管理 VIP） | **可以** | Sentinel 选举主节点。TCP 代理暴露一个稳定地址并转发到当前主节点。NetBird 连接代理，不与 Sentinel 通信。 |
+| **Redis Cluster（启用集群模式、多分片）**，即使前面有单一 VIP | **不可以** | NetBird 的键可能哈希到不同集群槽。只有 VIP 后面分片所提供的键可访问。其他读写会因 NetBird 无法跟随的 `MOVED` 错误而失败。 |
+| **多个 Redis URL**（轮询 DNS、逗号分隔列表等） | **不可以** | NetBird 只接受单个 URL 字符串。故障转移必须在 URL 之下透明进行，而不是在客户端协商。 |
+
+### 推荐路径
+
+- **如果你在大型云上运行：** 使用**非集群/带复制的单机模式**的托管 Redis。在提供商的界面中寻找“禁用集群模式”、“复制组”或“带故障转移的标准层”等选项。此选项运维负担最小，因为提供商将故障转移隐藏在一个 DNS 名称之后。
+- **如果你自托管：** Redis Sentinel + TCP 代理是正确的模式。有关 Sentinel 设置，请参见 [Redis Sentinel 文档](https://redis.io/docs/management/sentinel/)。对于代理层，通常使用带 Sentinel 感知健康检查的 HAProxy（或使用 keepalived 实现 IP 级 VIP）。
+
+<Warning>
+    如果你不小心将 NetBird 指向**集群模式的 Redis**（例如启用了多分片的 ElastiCache 集群模式），部署一开始可能看起来正常，因为某些键恰好落在可访问的分片上。随后当其他键哈希到不可访问的分片时，可能会间歇性失败。在将 NetBird 指向托管 Redis 之前，请确认它处于非集群模式。
+</Warning>
+
+### 存储内容
+
+| 数据 | TTL / 模式 |
+|---|---|
+| OAuth PKCE 验证器、一次性代理令牌 | 10 分钟 |
+| 对等节点缓存（公钥 → 账户/对等节点 ID） | 30 分钟 + 抖动 |
+| 动态日志级别和速率限制配置 | 每 5 分钟轮询一次，通过 pub/sub 即时更新 |
+
+如果 Redis 变得不可达，进行中的 OAuth 流程会失败。已建立的对等连接在缓存条目过期前会继续工作。
+
+### 管理如何指向 Redis
+
+每个管理副本的 `config.yaml` 通过 `server.ha.redisAddr` 引用 Redis HA 端点：
+
+```yaml
+server:
+  ha:
+    enabled: true
+    redisAddr: "redis://redis.example.com:6379"
+    # natsEndpoints set in Step 3 below
+```
+
+完整的 `config.yaml` 在[步骤 7](#step-7-configure-and-deploy-the-management-pool)中组装。
+
+## 步骤 3：设置 NATS HA 集群
+
+NetBird 使用 NATS 在管理和信令实例之间进行协调。与 PostgreSQL 和 Redis 一样，NATS 部署由运营方拥有：你可以使用托管 NATS 服务、Kubernetes operator 或自托管集群，只要它暴露 NetBird 所需的行为。
+
+### NetBird 的要求
+
+- 一个**高可用 NATS 集群**，至少三个节点分布在不同故障域。
+- 启用 **JetStream** 并使用持久化存储。
+- 写入需要**法定票数**。在三节点集群中，至少两个节点必须健康。
+- 每个管理和信令实例都能访问客户端端点。
+- 与你的网络边界相适应的 TLS 和认证。
+- 一个复制的 `traffic-events` JetStream 流，用于流量事件。
+
+| NATS 端口 | 用途 | 暴露范围 |
+|---|---|---|
+| `4222/tcp` | 来自 NetBird 和信令实例的客户端连接 | 可从管理和信令池访问 |
+| `6222/tcp` | 集群路由（NATS 到 NATS） | 仅在自托管集群时可在 NATS 节点之间访问 |
+| `8222/tcp` | 监控 / 健康端点 | 内部可观测性，如果 NATS 部署启用了它 |
+
+### 常见 HA 模式
+
+| 模式 | 说明 |
+|---|---|
+| **带 JetStream 的托管 NATS** | 运维负担最低。提供商负责节点放置、存储、升级和故障转移。 |
+| **NATS Kubernetes operator** | 当 NetBird 运行在 Kubernetes 中，或你的平台团队已经在那里运维有状态服务时，非常合适。使用持久卷并将 Pod 分散到不同可用区或节点。 |
+| **自托管 NATS 集群** | 当你已经运维虚拟机或裸机服务时表现良好。将每个节点放在独立故障域，并为 JetStream 提供持久化存储。 |
+
+<Warning>
+    不要把所有 NATS 节点跑在同一台主机上。集群可能看起来健康，但该主机仍是单点故障。
+</Warning>
+
+### 示例：使用 Docker Compose 的自托管集群
+
+此示例在三台主机上每台运行一个 NATS 节点：`nats-1.example.com`、`nats-2.example.com` 和 `nats-3.example.com`。NATS 节点可以与 NetBird 节点或信令实例共用主机，但任何主机都不能运行两个 NATS 节点。
+
+生成两个密码，一个供 NetBird 和信令连接使用，一个供 NATS 节点之间互连使用。使用十六进制，这样它们在 URL 中是安全的：
+
+```bash
+openssl rand -hex 24
+```
+
+在每台主机上，创建一个包含两个文件的目录。第一个 `nats-server.conf` 在 `server_name` 和 `client_advertise` 上每台主机不同：
+
+```text
+server_name: nats-1
+port: 4222
+client_advertise: "nats-1.example.com:4222"
+http_port: 8222
+
+jetstream {
+  store_dir: /data
+}
+
+authorization {
+  user: netbird
+  password: "<client password>"
+}
+
+cluster {
+  name: netbird
+  port: 6222
+  authorization {
+    user: route
+    password: "<route password>"
+  }
+  routes: [
+    "nats-route://route:<route password>@nats-1.example.com:6222"
+    "nats-route://route:<route password>@nats-2.example.com:6222"
+    "nats-route://route:<route password>@nats-3.example.com:6222"
+  ]
+}
+```
+
+`client_advertise` 是每个节点提供给客户端用于重连的地址。没有它，容器中的节点会通告其 Docker 内部地址，而 NetBird 和信令无法访问该地址。
+
+第二个文件 `docker-compose.yml` 在每台主机上都相同：
+
+```yaml
+services:
+  nats:
+    image: nats:2.14
+    container_name: nats
+    restart: unless-stopped
+    command: ["-c", "/etc/nats/nats-server.conf"]
+    ports:
+      - "4222:4222"
+      - "6222:6222"
+      - "127.0.0.1:8222:8222"
+    volumes:
+      - ./nats-server.conf:/etc/nats/nats-server.conf:ro
+      - nats-data:/data
+
+volumes:
+  nats-data:
+```
+
+配置包含两个密码，因此请仅限 root 可读，然后启动节点：
+
+```bash
+chmod 600 nats-server.conf
+docker compose up -d
+```
+
+只允许来自管理和信令主机的端口 `4222`，以及仅在 NATS 主机之间的端口 `6222`。在网络防火墙或安全组上设置这些规则：Docker 发布的端口会绕过 UFW 和 firewalld 等主机防火墙。监控端口 `8222` 只在主机自身监听。
+
+三个节点都运行后，检查每个节点：
+
+```bash
+curl -s http://127.0.0.1:8222/healthz
+curl -s http://127.0.0.1:8222/jsz | grep -E '"cluster_size"|"leader"'
+```
+
+每个节点都回答 `{"status":"ok"}`，报告 `"cluster_size": 3`，并指向同一个 leader。在三个节点全部启动之前，节点会为尚未启动的节点记录 `Error trying to connect to route`。
+
+NetBird 和信令以 `netbird` 用户连接，因此你给它们的 NATS URL 带有客户端密码：`nats://netbird:<client password>@nats-1.example.com:4222`。两者都会在启动时将这些 URL（含密码）写入日志。请像保护配置一样保护这些日志。
+
+此示例没有配置 TLS，因此密码和所有 NATS 流量都以明文跨网络传输。请将 NATS 放在私有网络中，或按照 [NATS 文档](https://docs.nats.io/running-a-nats-service/configuration/securing_nats/tls)添加 TLS。
+
+下面的 `nats` CLI 命令也需要凭据：添加 `--user netbird --password "<client password>"`。`server report` 命令需要系统账户，本示例没有创建；请改用上面的 `curl` 检查。
+
+### 流量事件流
+
+NetBird 期望 `traffic-events` JetStream 流可用于流量事件。按如下方式配置：
+
+| 设置 | 值 |
+|---|---|
+| 流名称 | `traffic-events` |
+| Subjects | `traffic-events.>` |
+| 存储 | 文件支持的持久化存储 |
+| 副本数 | `3` |
+| 保留策略 | 基于限制的保留 |
+| 最大时长 | `168h` |
+| 丢弃策略 | 先丢弃旧消息 |
+
+如果你直接管理 NATS，等效的 `nats` CLI 命令是：
+
+```bash
+nats --server nats://nats-1.example.com:4222 \
+  stream add traffic-events \
+  --subjects "traffic-events.>" \
+  --storage file \
+  --replicas 3 \
+  --retention limits \
+  --max-age 168h \
+  --discard old \
+  --defaults
+```
+
+流接收器默认向 `netbird.flow.events` 发布，这是一个与该流不匹配的 subject。步骤 7 会将其设置为 `traffic-events.` 下的某个 subject；参见[部署流接收器和富化器](#deploy-the-flow-receiver-and-enricher)。
+
+如果你的 NATS 平台以声明方式管理流，请通过该平台应用相同设置。如果流已存在但只有一个副本，请将其更新为三个副本：
+
+```bash
+nats stream edit traffic-events --replicas 3
+```
+
+### 验证集群
+
+使用你的 NATS 平台的健康检查确认集群健康且 JetStream 有法定票数。如果使用 `nats` CLI，典型检查是：
+
+```bash
+nats --server nats://nats-1.example.com:4222 server report jetstream
+```
+
+你应该看到三个节点，其中一个被选为 JetStream meta-leader，`traffic-events` 流显示三个副本且所有 peer 健康。
+
+### 管理如何指向 NATS
+
+每个管理副本的 `config.yaml` 通过 `server.ha.natsEndpoints` 引用 NATS 集群，它是**所有集群端点的逗号分隔列表**。每个管理和信令实例连接到其中之一，并在内部处理其余节点的故障转移和重连：
+
+```yaml
+server:
+  ha:
+    enabled: true
+    natsEndpoints: "nats://nats-1.example.com:4222,nats://nats-2.example.com:4222,nats://nats-3.example.com:4222"
+    # redisAddr from Step 2 also goes here
+```
+
+信令实例通过 `NATS_ENDPOINTS` 环境变量引用同一列表（见[步骤 6](#step-6-deploy-the-signal-pool)）。完整的管理 `config.yaml` 在[步骤 7](#step-7-configure-and-deploy-the-management-pool)中组装。
+
+**为什么使用显式列表而不是单一 DNS 轮询 URL？** 一个具有多条 A/AAAA 记录的主机名（例如 `nats://nats.example.com:4222`）可以工作，因为底层客户端会解析并重连，但恢复时间取决于 DNS TTL 和缓存。显式的节点地址逗号分隔列表能立即看到每个节点，并在某个节点不可用时提供最快的故障转移。**优先使用显式列表。**
+
+## 步骤 4：配置负载均衡器
+
+使用你的组织已经在运维的负载均衡器。NetBird 可与任何支持 HTTP/2 和 gRPC 的七层负载均衡器配合工作，包括 HAProxy、NGINX、AWS Application Load Balancer、Google Cloud Load Balancing、Azure Application Gateway 和 Envoy。
+
+<Warning>
+不要让 NetScaler 在管理和信令副本之前终止 TLS。请改用 TLS 透传（见[使用 TLS 透传](#with-tls-pass-through)）。当 NetScaler（CPX 14.1-73.30）终止 TLS 时，无论它以明文（h2c）转发还是重新加密（TLS 上的 HTTP/2），都会丢弃副本的 gRPC trailer。trailer 是结束每个响应并携带 gRPC 状态码的字段。随后对等节点的管理和信令连接会以 `COMPRESSION_ERROR` 失败。在 NetScaler 上删除 `Trailer` 响应头（宣布 trailer 的头）并不是解决办法：这样对等节点可以连接管理和信令，但每个 gRPC 错误都会以成功的形式传达给对等节点。例如，管理对一个新对等节点的首次登录返回要求提供安装密钥的错误；对等节点看到的是成功，于是不发送密钥，无法登录。
+</Warning>
+
+为管理和信令池各规划一个负载均衡器前端。它们可以是独立的负载均衡器，也可以是同一共享负载均衡器上的两个前端。每个前端都需要自己的 DNS 名称和后端池。现在先配置前端和空的后端池，然后在步骤 6 和 7 部署信令和管理服务时添加实例。中继池不放在负载均衡器之后；见步骤 5。
+
+| 资源池 | 公网 FQDN | 后端端口 | 前端协议 | 健康检查 |
+|---|---|---|---|---|
+| 信令 | 例如 `signal.example.com` | 443 | HTTPS、HTTP/2、gRPC | `GET /` → 仅 HTTP 405（信令以 405 响应 `GET /`；任何其他状态都视为失败） |
+| 管理 | 例如 `netbird.example.com` | 443 | HTTPS、HTTP/2、gRPC | `GET /oauth2/.well-known/openid-configuration` → HTTP 200 |
+
+每个池的通用要求：
+
+| 要求 | 说明 |
+|---|---|
+| **TLS 终止** | **优先在负载均衡器上终止 TLS。** 在管理副本上将 `server.tls` 设为空。如果你的负载均衡器无法满足下面的 HTTP/2 + gRPC 要求（NetScaler，见上面的警告），或你的环境要求 TLS 透传，则改为在每台后端主机的反向代理上终止 TLS；见[使用 TLS 透传](#with-tls-pass-through)。 |
+| **端到端 HTTP/2 + gRPC 支持** | 无论由谁终止 TLS（负载均衡器，或在 TLS 透传下每台后端主机的反向代理），都必须支持管理和信令池的 HTTP/2 和 gRPC，包括转发 gRPC trailer。 |
+| **连接级亲和性** | 这是四层负载均衡器和使用 HTTP/2 流式传输的七层负载均衡器的默认行为。长连接在其整个生命周期内保持在一个后端上。**不需要应用层粘性会话。** NATS 协调跨实例信令状态，PostgreSQL 和 Redis 保存管理状态。 |
+| **主动健康检查** | 在数秒而非数分钟内将故障后端移出池。 |
+| **滚动升级时排空连接** | 移除后端时，负载均衡器应让进行中的 gRPC 流先完成再拆除。 |
+| **宽松的空闲超时** | 管理和信令的 gRPC 流可能长期存在。将空闲超时设置为高于对等节点同步间隔。对两者而言，10 到 30 分钟是舒适的范围。 |
+
+有关 NetBird 向每个负载均衡器暴露的完整路径和协议集，请参见[配置文件参考](/selfhosted/maintenance/configuration-files)。
+
+管理检查确认副本已启动并在提供服务。当 PostgreSQL 或 Redis 不可达时它仍返回 200，因此要单独监控它们。
+
+使用池表中的 HTTP 检查，而不是 TCP 检查：当后端仍能接受连接但不再响应请求（例如副本挂起）时，TCP 检查会把它留在池中。不要使用 gRPC 健康检查（`grpc.health.v1` 健康检查协议）：管理和信令服务器没有实现它，因此负载均衡器会把健康后端标记为宕机。
+
+如果你使用托管云负载均衡器，请使用提供商的界面或基础设施即代码配置与上表每一行等效的设置。如果你使用自托管反向代理，请为每项服务创建一个后端池，附加健康检查，并按需为每个池启用 HTTP/2 或 WebSocket 支持。
+
+### 使用 TLS 透传
+
+负载均衡器将 TCP（四层）转发到每台后端主机。后端主机上的反向代理（如 Traefik）终止 TLS，并将请求路由到 NetBird 副本，在管理主机上还会路由到控制台。在每个管理副本上，将 `server.tls` 设为空，`server.listenAddress` 设为 `":80"`。在每台信令主机上，让信令在代理之后运行在端口 10000 上，不配置证书也不发布端口；[步骤 6](#step-6-deploy-the-signal-pool)展示了 compose 更改。
+
+**健康检查。** 每项检查都通过 TLS 发送，并使用该池的 FQDN 作为 `Host` 头。反向代理按主机名路由，因此错误或缺失的 `Host` 头会让它返回 HTTP 404 或 400，导致健康后端上的检查失败。请显式设置 `Host` 头：某些负载均衡器默认发送后端的 IP 地址和端口（例如 NetScaler）。
+
+- **管理：** 通过 TLS 发送 `GET /oauth2/.well-known/openid-configuration`，`Host` 设为管理 FQDN，无需 SNI；HTTP 200 为健康。
+- **信令：** 通过 TLS 发送 `GET /`，`Host` 设为信令 FQDN，无需 SNI；仅 HTTP 405 为健康。当代理后面的信令副本宕机时，代理返回 502。
+
+在透传模式下，仅 TCP 检查是不够的：即使副本宕机，代理仍接受连接，因此访问该后端的对等节点会得到 `502 Bad Gateway`。
+
+**证书。** 每台后端主机上的反向代理都需要该池 FQDN 的证书。要么获取一个证书并复制到每台后端（每次续期后还要再复制一次），要么让每台后端通过 DNS-01 挑战自行获取证书，该挑战不经过负载均衡器。当每台后端都使用 DNS-01 时，如果某台后端的请求在另一台后端对同一名称的请求完成后约 30 秒内发出，可能会因 `Incorrect TXT record` 而失败，例如后端在尚无证书的情况下先后启动时（使用 Cloudflare DNS 和 Let's Encrypt）。要避免 `Incorrect TXT record` 失败，请让每台后端的 ACME 客户端在发布 TXT 记录后等待 60 秒，再请求 Let's Encrypt 验证。在 Traefik 的静态配置中，将 `certificatesResolvers.<name>.acme.dnsChallenge.propagation.delayBeforeChecks` 设为 `60s`，其中 `<name>` 是你的证书解析器名称。不要从每台后端通过负载均衡器使用 TLS-ALPN-01 或 HTTP-01 挑战：Let's Encrypt 的验证连接可能到达并未请求证书的后端，此时请求会失败（TLS-ALPN-01 为 `remote error: tls: unrecognized name`，HTTP-01 为挑战的 404）。
+
+## 步骤 5：部署中继池
+
+在不同故障域中部署至少两个中继实例。中继池使用**上游中继镜像**（`netbirdio/relay`）。没有企业版专用的中继镜像。中继不验证许可证。它根据共享的 `NB_AUTH_SECRET` 对传入连接进行认证。
+
+中继实例之间不共享状态，这就是该池工作方式与管理、信令不同的原因。对等节点连接到的实例成为它的主中继，并向该对等节点通告自己的地址。当两个对等节点位于不同实例上时，各自通过该通告地址直接访问对方的实例。因此**每个实例都需要有自己的 `NB_EXPOSED_ADDRESS`**，以及一个对等节点可以访问的 DNS 名称和 TLS 证书。
+
+<Warning>
+不要把中继实例放在给它们一个共享地址的负载均衡器之后。这样两个连接落到不同实例的对等节点就无法通过中继互连：每个都等待对方在自己的实例上线，连接永远无法建立。每个对等节点仍会将中继报告为 `Available`，因此唯一症状是对等节点一直处于 `Connecting`，客户端日志中出现 `peer not available: ..., context deadline exceeded`。
+</Warning>
+
+选择对等节点如何找到实例：
+
+| 选项 | `server.relays.addresses` | 对等节点使用哪个实例 | 何时选择 |
+|---|---|---|---|
+| **1. 列出每个实例** | 每个实例的 URL | 最先响应的那个：客户端并行连接所有实例并保留最快的，通常是最近的 | 默认。无需额外运行任何东西。 |
+| **2. Geo-DNS** | 一个由 DNS 提供商解析到附近实例的共享名称 | DNS 针对对等节点位置返回的那一个 | 你在多个区域运行许多实例，且不希望每个对等节点都与所有实例竞速。 |
+
+两种选项下，失去中继的对等节点都会自行迁移到另一个实例，不同实例上的对等节点仍能互连。
+
+### 选项 1：列出每个实例
+
+给每个实例自己的 DNS 名称，并让它为该名称自行获取 Let's Encrypt 证书。在 `us-1` 上创建 `/etc/netbird/relay/relay.env`：
+
+```bash
+NB_LOG_LEVEL=info
+NB_LISTEN_ADDRESS=:443
+# This instance's own address. Different on every instance.
+NB_EXPOSED_ADDRESS=rels://us-1.relay.example.com:443
+NB_AUTH_SECRET=<shared secret, identical on every Relay instance and on the Management pool>
+NB_LETSENCRYPT_DOMAINS=us-1.relay.example.com
+NB_LETSENCRYPT_EMAIL=admin@example.com
+NB_LETSENCRYPT_DATA_DIR=/data/letsencrypt
+NB_ENABLE_STUN=true
+NB_STUN_PORTS=3478
+```
+
+该文件包含共享密钥，因此请仅限 root 可读：
+
+```bash
+chmod 600 /etc/netbird/relay/relay.env
+```
+
+然后创建 `/etc/netbird/relay/docker-compose.yml`：
+
+```yaml
+services:
+  relay:
+    image: netbirdio/relay:latest
+    container_name: netbird-relay
+    restart: unless-stopped
+    ports:
+      - "443:443/tcp"    # relay over WebSocket
+      - "443:443/udp"    # relay over QUIC
+      - "3478:3478/udp"  # STUN
+    env_file:
+      - relay.env
+    volumes:
+      - relay_data:/data
+
+volumes:
+  relay_data:
+```
+
+在每个实例上重复上述步骤，使用各自的名称，例如 `eu-1.relay.example.com`。在每台实例上向互联网开放 443/tcp、443/udp 和 3478/udp。不需要入站端口 80：中继通过 443 向 Let's Encrypt 证明其域名。
+
+### 选项 2：geo-DNS
+
+选项 2 保留选项 1 的所有内容，并增加一个共享名称 `relay.example.com`，它解析到附近的实例。对等节点连接到共享名称，落到某个实例上，之后就以该实例自己的地址被识别。你的 DNS 提供商必须支持基于位置或基于延迟的解析，例如 Route 53 的地理位置路由或延迟路由。
+
+与选项 1 完全一样，在每个实例上保持 `NB_EXPOSED_ADDRESS` 唯一。共享名称只放在 `server.relays.addresses` 中，绝不要放在 `NB_EXPOSED_ADDRESS` 中。
+
+有两处变化：
+
+- **证书。** 对等节点的首次连接使用共享名称，而它连接到另一个对等节点实例时使用那个实例的名称，因此每个实例都必须提供一张对两者都有效的证书。例如 `relay.example.com` 加上 `*.relay.example.com`。缺少哪个名称决定故障表现：
+  - 没有共享名称，任何对等节点都无法连接：`x509: certificate is valid for us-1.relay.example.com, not relay.example.com`。
+  - 没有实例自己的名称，所有对等节点都能连接且看起来健康，但不同实例上的对等节点无法通过中继互连：`x509: certificate is valid for relay.example.com, not us-1.relay.example.com`。
+
+  通配符证书需要你的 CA 进行基于 DNS 的验证。中继内置的 Let's Encrypt 不适用：它通过端口 443 证明域名，而 Let's Encrypt 对共享名称的检查会到达 DNS 返回给 Let's Encrypt 的那个实例。其他每个实例都会失败并报 `acme/autocert: ... no viable challenge type found`。请自行提供证书。删除三行 `NB_LETSENCRYPT_*`，同时设置 `NB_TLS_CERT_FILE` 和 `NB_TLS_KEY_FILE`，并挂载文件。每次续期后都要重启每个实例，因为中继只在启动时读取文件。
+- **DNS 记录上的健康检查。** 故障实例的对等节点会通过共享名称重连，因此该记录必须在数秒内停止返回该实例。附加健康检查并保持较低的 TTL，否则对等节点会被送回故障实例，直到记录更新。记录更新后，对等节点会在下一次重连时自行迁移，这可能需要一分钟或更久。
+
+### 启动并验证每个实例
+
+```bash
+cd /etc/netbird/relay
+docker compose up -d
+docker compose logs -f relay  # verify startup
+```
+
+然后从外部通过每个实例自己的名称检查它：
+
+```bash
+curl -v https://us-1.relay.example.com/
+```
+
+返回 `404 page not found` 且 `SSL certificate verify ok` 即为健康。使用选项 2 时，从客户端对 `relay.example.com` 运行相同的检查，并确认证书对该名称同样有效。
+
+### STUN 处理
+
+STUN 由**中继实例自身**提供。每个设置 `NB_ENABLE_STUN=true` 的中继容器都会在中继监听器旁边运行一个嵌入式 STUN 服务器，监听 UDP/3478。你**不需要**单独的 STUN/TURN 服务。
+
+通过管理配置中的 `server.stuns` 告诉对等节点在哪里找到 STUN，每个中继实例一条，使用该实例自己的名称。
+
+### 管理如何指向中继池和 STUN
+
+每个管理副本的 `config.yaml` 在 `server.relays.addresses` 中列出中继池，在 `server.stuns` 中列出 STUN。使用选项 1 时，列出每个实例：
+
+```yaml
+server:
+  stuns:
+    - uri: "stun:us-1.relay.example.com:3478"
+      proto: "udp"
+    - uri: "stun:eu-1.relay.example.com:3478"
+      proto: "udp"
+
+  relays:
+    addresses:
+      - "rels://us-1.relay.example.com:443"
+      - "rels://eu-1.relay.example.com:443"
+    secret: "<NB_AUTH_SECRET; identical on every Relay instance>"
+    credentialsTTL: "24h"
+```
+
+使用选项 2 时，`relays.addresses` 只包含共享名称：
+
+```yaml
+  relays:
+    addresses:
+      - "rels://relay.example.com:443"
+```
+
+完整的管理 `config.yaml` 在[步骤 7](#step-7-configure-and-deploy-the-management-pool)中组装。
+
+## 步骤 6：部署信令池
+
+在不同故障域中部署至少两个信令实例。每个实例连接到步骤 3 的 NATS 集群，并使用它协调跨实例的对等节点信令。信令负载均衡器可以自由地将对等节点分配到各实例，因为 NATS 负责协调路由。
+
+信令池需要**企业版信令镜像**，它包含主动-主动复制所需的 NATS 协调路径。上游社区信令镜像（`netbirdio/signal`）仅以单节点模式运行，不能用于 HA。请使用随许可证提供的企业版信令镜像 URL；下面的 compose 示例展示了当前发布的路径。
+
+在每台信令主机上运行：
+
+```yaml
+# /etc/netbird/signal/docker-compose.yml on each Signal host
+services:
+  signal:
+    image: ghcr.io/netbirdio/signal-cloud:latest
+    container_name: netbird-signal
+    restart: unless-stopped
+    ports:
+      - "443:443"   # Signal gRPC (registered with the Signal LB); with TLS pass-through, see below
+    environment:
+      - NB_LICENSE_KEY=<your enterprise license key>
+      - NATS_ENDPOINTS=nats://nats-1.example.com:4222,nats://nats-2.example.com:4222,nats://nats-3.example.com:4222
+      - SINGLE_NODE_MODE=false
+    command:
+      - --log-level
+      - info
+      - --log-file
+      - console
+      - --port
+      - "443"
+```
+
+| 环境变量 | 必需 | 说明 |
+|---|---|---|
+| `NB_LICENSE_KEY` | 是 | 企业许可证密钥。每个信令实例使用相同值。 |
+| `NATS_ENDPOINTS` | 是 | 步骤 3 中 NATS 集群端点的逗号分隔列表。每个信令实例上完全相同。 |
+| `SINGLE_NODE_MODE` | 是 | 必须为 `false`。未设置或设为 `true` 时，信令以没有 NATS 协调的单节点模式运行。该模式与 HA 不兼容。 |
+| `NB_SIGNAL_PEER_QUEUE_SIZE` | 否 | 来自其他信令实例、可为一个已连接对等节点排队等待的信令消息数量。默认 `32`。当某个对等节点的队列满时，发往它的新消息会被丢弃，发送方对等节点会重试，因此连接仍会建立，只是更慢。该限制防止突发信令流量耗尽信令的内存。除非 `dispatcher_messages_dropped_total` 持续增长，否则保持默认值；如何调整大小请参见[信令丢弃消息](#signal-drops-messages-dispatcher-messages-dropped-total-increases)。一个满队列每条消息约使用 1 KB 内存，因此最坏情况随此值乘以已连接对等节点数增长。 |
+
+当 NATS URL 带有密码时，如[步骤 3 示例](#example-a-self-hosted-cluster-with-docker-compose)所示，请将 `NATS_ENDPOINTS` 设置在 `env_file` 列出的文件中且仅 root 可读，而不是写在 `docker-compose.yml` 里。
+
+对等节点只通过 TLS 访问信令，但信令本身提供明文 HTTP/2（h2c），不需要证书。可通过以下两种方式之一在它前面终止 TLS：
+
+- **在信令负载均衡器上**，将 h2c 转发到每台信令主机的端口 443。上面的 compose 示例适用于此情况。
+- **使用 TLS 透传**，在每台信令主机上的反向代理处终止（见[使用 TLS 透传](#with-tls-pass-through)）。在 compose 示例中，将 `--port` 设为 `"10000"` 并移除 `ports:` 条目。将代理作为服务添加到同一 compose 文件中，使其共享信令的网络，从代理发布端口 443，并将信令 FQDN 以明文 HTTP/2 路由到 `netbird-signal:10000`（`netbird-signal` 是上面的 `container_name`；在 Traefik 中使用 `h2c://netbird-signal:10000`）。
+
+在每台主机上启动信令：
+
+```bash
+docker compose -f /etc/netbird/signal/docker-compose.yml up -d
+docker compose logs -f signal
+```
+
+在日志中，查找启动时的 NATS 连接成功消息。如果看到 `NATS_ENDPOINTS environment variable not set` 或 NATS 连接错误，请先修复再继续。没有 NATS，信令无法在 HA 下工作。
+
+### 在信令负载均衡器中注册信令实例
+
+将每台信令主机以端口 `443` 添加到信令 LB 的后端池。所有实例注册并健康后，验证 LB：
+
+```bash
+# Quick TCP probe via the LB hostname
+nc -zv signal.example.com 443
+```
+
+跨实例路由将在管理池启动且对等节点连接后（步骤 8）进行端到端验证。
+
+### 管理如何指向信令 LB
+
+每个管理副本的 `config.yaml` 通过 `server.signalUri` 中的**单一负载均衡器 URL** 引用信令池。负载均衡器在信令实例之间分发流量，因此这里始终只有一条条目：
+
+```yaml
+server:
+  signalUri: "https://signal.example.com:443"
+```
+
+完整的管理 `config.yaml` 在[步骤 7](#step-7-configure-and-deploy-the-management-pool)中组装。
+
+## 步骤 7：配置并部署管理池
+
+现在配置管理副本，使其指向你设置的一切：Postgres、Redis、NATS、中继实例和信令 LB URL。每个副本运行企业版合并服务器镜像 `ghcr.io/netbirdio/netbird-server-cloud`，企业安装程序也会部署它。将同一份 `config.yaml` 分发到每个副本。
+
+保留现有部署 `config.yaml` 中的 `auth:` 块。没有它，服务器会在启动时以 `failed to create embedded IDP service: issuer is required` 退出。
+
+`server.signalUri` 接受**一个 URL**，即信令负载均衡器的 URL，由它在信令实例间分发流量。`server.relays.addresses` 在选项 1 下接受每个中继实例的 URL，在选项 2 下只接受 geo-DNS 名称。参见[步骤 5](#step-5-deploy-the-relay-pool)。
+
+```yaml
+server:
+  exposedAddress: "https://netbird.example.com:443"
+  dataDir: "/var/lib/netbird/"
+
+  # Embedded identity provider: keep the block from your existing config.yaml
+  auth:
+    issuer: "https://netbird.example.com/oauth2"
+    localAuthDisabled: false
+    signKeyRefreshEnabled: false
+    sessionCookieEncryptionKey: "<preserved from existing deployment; identical on every replica>"
+    dashboardRedirectURIs:
+      - "https://netbird.example.com/nb-auth"
+      - "https://netbird.example.com/nb-silent-auth"
+    cliRedirectURIs:
+      - "http://localhost:53000/"
+
+  # External STUN: one entry per Relay instance, see Step 5
+  stuns:
+    - uri: "stun:us-1.relay.example.com:3478"
+      proto: "udp"
+    - uri: "stun:eu-1.relay.example.com:3478"
+      proto: "udp"
+
+  # Relay pool: every instance (option 1). With option 2, only the geo-DNS name.
+  relays:
+    addresses:
+      - "rels://us-1.relay.example.com:443"
+      - "rels://eu-1.relay.example.com:443"
+    secret: "<NB_AUTH_SECRET; same value as on every Relay instance>"
+    credentialsTTL: "24h"
+
+  # External Signal pool: one URL pointing at the Signal load balancer
+  signalUri: "https://signal.example.com:443"
+
+  # HA: enables active-active mode in the Management pool
+  ha:
+    enabled: true
+    natsEndpoints: "nats://nats-1.example.com:4222,nats://nats-2.example.com:4222,nats://nats-3.example.com:4222"
+    redisAddr: "redis://redis.example.com:6379"
+
+  # PostgreSQL stores: all three must use PostgreSQL in HA
+  store:
+    engine: "postgres"
+    dsn: "host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require"
+    encryptionKey: "<preserved from existing deployment; identical on every replica>"
+
+  activityStore:
+    engine: "postgres"
+    dsn: "host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require"
+
+  authStore:
+    engine: "postgres"
+    dsn: "host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require"
+
+  trafficFlow:
+    enabled: true
+    address: "https://netbird.example.com:443"
+    interval: "60s"
+```
+
+<Warning>
+    向每个管理副本分发**完全相同的 `config.yaml`**，包括相同的 `encryptionKey`。PostgreSQL 中的敏感字段使用该密钥加密。如果副本使用不同的值，它们将无法读取彼此的记录，集群在每次故障转移时看起来都在损坏数据。请使用 Vault、AWS Secrets Manager、SOPS 或 sealed-secrets 等机密管理工具保持该值同步。如果你改为通过 `NB_STORE_ENCRYPTION_KEY` 传递密钥（NetBird v0.83.0 及更高版本），该变量会覆盖 `encryptionKey`，因此每个副本上的值必须相同。
+</Warning>
+
+### 部署管理副本
+
+一次启动一个副本，每个副本健康后在管理 LB 中注册。
+
+1. **验证从管理主机可以访问依赖项**：
+   ```bash
+   psql 'host=pg.example.com sslmode=require user=netbird dbname=netbird' -c '\dt'
+   redis-cli -u "redis://redis.example.com:6379" ping        # expect: PONG
+   nats --server nats://nats-1.example.com:4222 server check connection  # expect: OK
+   ```
+2. 将 `config.yaml` **分发**到每台管理副本主机。在每台主机上验证文件一致（`sha256sum config.yaml`）。
+3. **启动副本 1**。等待 `/oauth2/.well-known/openid-configuration` 返回 200，并检查日志中是否依次出现 `Management server created` 和 `Starting CloudServer`。
+4. 在管理 LB 中**注册副本 1**。确认可通过 `https://netbird.example.com/` 访问控制台。
+5. **启动副本 2**，验证健康，在 LB 中注册。
+6. **对其他副本重复上述步骤。**
+
+### 部署流接收器和富化器
+
+上面的 `trafficFlow` 块告诉对等节点将流量事件发送到 `https://netbird.example.com:443`。管理服务并不接收它们。有两项企业服务负责接收：
+
+- **流接收器**（`ghcr.io/netbirdio/flow-receiver-cloud`）通过 gRPC 接受来自对等节点的事件，并将其发布到 NATS 中的 `traffic-events` 流。
+- **流富化器**（`ghcr.io/netbirdio/flow-enricher-cloud`）读取该流并将事件写入 PostgreSQL，控制台从那里读取它们。
+
+没有它们，对等节点仍会正常连接，但不会出现任何流量事件，客户端日志会反复出现 `flow receiver sent no headers`。
+
+在每个管理副本旁边运行一个接收器和一个富化器。如果某台主机故障，对等节点会通过另一台主机上的接收器发送事件，富化器共享该流，不会重复存储同一事件。
+
+```yaml
+services:
+  receiver:
+    image: ghcr.io/netbirdio/flow-receiver-cloud:latest
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    environment:
+      - NB_LICENSE_KEY=<your enterprise license key>
+      - NB_FLOW_LISTEN_PORT=8084
+      - NB_FLOW_ADAPTER_TYPE=nats
+      - NB_FLOW_NATS_ENDPOINTS=nats://netbird:<client password>@nats-1.example.com:4222,nats://netbird:<client password>@nats-2.example.com:4222,nats://netbird:<client password>@nats-3.example.com:4222
+      - NB_FLOW_NATS_STREAM=traffic-events
+      - NB_FLOW_NATS_SUBJECT=traffic-events.flow
+      - NB_FLOW_AUTH_SECRET=<server.relays.secret from config.yaml>
+
+  enricher:
+    image: ghcr.io/netbirdio/flow-enricher-cloud:latest
+    restart: unless-stopped
+    volumes:
+      - netbird_enricher:/var/lib/netbird
+    environment:
+      - NB_LICENSE_KEY=<your enterprise license key>
+      - NB_DATADIR=/var/lib/netbird
+      - NB_MANAGEMENT_STORE_ENGINE=postgres
+      - NB_MANAGEMENT_POSTGRES_DSN=host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require
+      - NETBIRD_STORE_ENGINE_POSTGRES_DSN=host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require
+      - NB_TRAFFIC_EVENT_STORE_ENGINE=postgres
+      - NB_TRAFFIC_EVENT_POSTGRES_DSN=host=pg.example.com user=netbird password=*** dbname=netbird port=5432 sslmode=require
+      - NB_MANAGEMENT_STORE_KEY=<server.store.encryptionKey from config.yaml>
+      - NB_FLOW_ADAPTER_TYPE=nats
+      - NB_FLOW_NATS_ENDPOINTS=nats://netbird:<client password>@nats-1.example.com:4222,nats://netbird:<client password>@nats-2.example.com:4222,nats://netbird:<client password>@nats-3.example.com:4222
+      - NB_FLOW_NATS_STREAM=traffic-events
+      - NB_METRICS_PORT=9091
+      - NB_PERSISTENCE_RETENTION_PERIOD=168h
+
+volumes:
+  netbird_enricher:
+```
+
+有两个值必须与你之前配置的内容一致。不一致时都会静默失败：
+
+| 设置 | 必须为 | 如果不一致 |
+|---|---|---|
+| `NB_FLOW_NATS_SUBJECT` | `traffic-events.` 下的某个 subject，即[步骤 3](#traffic-flow-stream)中该流的 subjects | 默认值 `netbird.flow.events` 不匹配任何流。每次发布都会失败，接收器记录 `failed to publish message to nats: nats: no response from stream`。 |
+| `NB_FLOW_AUTH_SECRET` | 与 `server.relays.secret` 相同的值 | 管理用中继密钥为对等节点的流令牌签名。接收器会以 `invalid token validation: invalid signature` 拒绝每个对等节点。 |
+
+然后将事件路由到接收器。在管理负载均衡器上，将 `netbird.example.com` 上路径前缀 `/flow.FlowService/` 的流量发送到每个接收器的端口 8084，像其他 gRPC 路径一样通过 HTTP/2。没有该路由，事件永远不会到达接收器。
+
+要验证，在一个启用了流量事件的组中让两个对等节点之间产生流量。`nats stream info traffic-events` 显示消息数上升，`GET /api/events/network-traffic` 返回事件。
+
+## 步骤 8：端到端验证 HA
+
+运行每个故障场景并确认预期行为。请先在预发布环境中执行此操作。
+
+| 场景 | 预期行为 |
+|---|---|
+| 停止一个管理副本 | 管理 LB 在数秒内将其标记为不健康；API 流量继续由其余副本处理。已建立的对等连接（信令、中继）不受影响，因为它们流经信令 LB 并直接到达中继实例，而不经过管理 LB。 |
+| 停止一个信令实例 | 信令 LB 将其标记为不健康；连接到该实例的对等节点通过 LB 重连并落到仍存活的信令实例上。对于已经连接到其他实例的对等节点，跨对等节点信令通过 NATS 继续进行，不会中断。 |
+| 停止一个中继实例 | 主中继在该实例上的对等节点会自行迁移：选项 1 迁移到下一个响应的实例，选项 2 迁移到 DNS 在其健康检查移除停止实例后返回的那一个。经过停止实例的中继连接会断开并重新建立。主中继在其他实例上的对等节点不受影响。 |
+| 停止所有管理和信令实例 | 已打开的直接连接继续工作。已打开的中继连接只要其自己的中继实例仍在运行就继续工作，即使超过 `credentialsTTL`（管理签发的中继凭据生命周期）。中继只在对等节点连接到它时检查凭据。在中断期间仍有两件事可能关闭连接：重启客户端或其所在设备会关闭其所有连接；启用[惰性连接](/manage/peers/lazy-connection)后，如果空闲时间超过不活跃阈值（默认 15 分钟），且任一对等节点运行用户态 WireGuard（Windows 和 macOS 客户端总是如此），连接会关闭。打开连接需要信令，因此在信令恢复前无法打开任何连接，包括设备从未连接过的对等节点、已断开的连接，以及因客户端重启或不活跃而关闭的连接。信令恢复后，这些连接中的每一个都会在下次向其对等节点发送流量时打开。管理恢复前，你无法更改策略或其他配置，也无法注册对等节点。 |
+| 停止一个 NATS 节点 | 集群保留法定票数（3 个中 2 个健康）。对 `traffic-events` 流的写入继续。跨实例信令路由继续。 |
+| 断开 Redis | 新的 OAuth 流程会失败，直到 Redis 恢复；已建立的对等连接继续工作。动态日志/速率限制更改暂停。 |
+| 触发 PostgreSQL 故障转移（托管服务） | 故障转移期间短暂中断；管理副本重新连接到新主节点并恢复。现有对等连接能挺过这一间隙，因为它们不会为每条消息访问 PostgreSQL。 |
+
+如果任何场景与预期行为不符，请参见下面的[故障排除](#troubleshooting)。
+
+## 运维
+
+### 滚动升级
+
+对于管理和信令池，排空一个实例、升级它、将其放回 LB，然后重复。管理池的 schema 迁移会在任何副本首次启动时自动运行；后续副本检测到已迁移的 schema，无需重新运行即可启动。
+
+1. 在负载均衡器中将实例 #1 标记为正在排空。等待活跃的 gRPC 流或 WebSocket 连接排空（或达到排空超时）。
+2. 停止实例 #1 并重新拉取镜像：`docker compose pull && docker compose up -d`。
+3. 等待该实例的健康检查通过。
+4. 将实例 #1 加回 LB 池。
+5. 对池中的其余实例重复上述步骤。
+
+中继池没有可排空的负载均衡器。一次升级一个实例，其上的对等节点会自行迁移到其他实例。使用选项 2 时，先从 DNS 记录中移除该实例。
+
+可以按任意顺序升级中继、信令和管理池。池之间的协议在补丁版本间保持稳定。
+
+### 增减实例
+
+要**添加**管理或信令实例，请准备主机，安装与现有实例相同的镜像和配置，启动服务，并在健康后将其加入负载均衡器池。无需额外协调，因为新实例读取相同的共享状态。
+
+中继实例不同：它需要自己的名称、证书和 `NB_EXPOSED_ADDRESS`。使用选项 1 时，在每个管理副本上将其 URL 添加到 `server.relays.addresses`，将其 STUN 条目添加到 `server.stuns`，然后一次重启一个副本。使用选项 2 时，以相同方式将其添加到 `server.stuns`，并在其健康后加入 geo-DNS 记录。
+
+要**移除**管理或信令实例：在 LB 中将其标记为正在排空，等待流排空，停止服务。其余实例继续处理流量。要移除中继实例，先将其从 `server.relays.addresses`（选项 1）或 geo-DNS 记录（选项 2）以及 `server.stuns` 中移除，然后停止它。
+
+### 轮换密钥
+
+| 密钥 | 如何轮换 |
+|---|---|
+| `POSTGRES_PASSWORD` / Postgres 用户密码 | 在 PostgreSQL 中更新密码，在每个管理副本的 `config.yaml` 中更新 DSN，一次重启一个管理副本。 |
+| Redis 密码 | 更新 Redis，在每个管理副本上更新 `server.ha.redisAddr`，一次重启一个管理副本。 |
+| `NB_AUTH_SECRET`（中继认证） | 同时更新每个中继实例，然后同时更新每个管理副本上的 `server.relays.secret`。值不一致期间，对等节点的中继会话可能被拒绝。一起重启管理和中继以尽量缩短该窗口。在每个中继实例上，使用 `docker compose up -d` 应用新值：`docker compose restart` 会保留旧值。 |
+| `server.store.encryptionKey` | **不要轮换。** 此密钥加密 PostgreSQL 中的静态数据。轮换它会使已有加密数据无法读取。如果需要更改，请规划一次全新部署。 |
+
+## 故障排除
+
+### 管理副本无法解密记录：`cipher: message authentication failed`
+
+各管理副本的 `server.store.encryptionKey` 不同。请确认每个副本上的值逐字节一致（没有机密管理工具添加的尾随换行或引号），包括任何设置了 `NB_STORE_ENCRYPTION_KEY` 的副本上的该变量，因为变量会覆盖字段。修复后重启每个副本，如果更改的是变量，则用 `docker compose up -d` 重建它：单纯重启会保留容器的旧环境。
+
+### 故障转移后 OAuth 流程失败并提示 "invalid PKCE verifier"
+
+流程进行中 Redis URL 发生了变化，或 Redis 不可达。请验证该 URL 从每个副本都解析到单一稳定端点：
+
+```bash
+redis-cli -u "<server.ha.redisAddr>" ping
+```
+
+预期：`PONG`。
+
+### 信令记录 `NATS_ENDPOINTS environment variable not set`
+
+信令实例上的 `SINGLE_NODE_MODE` 未设置（或设为 `true`），或 `NATS_ENDPOINTS` 为空。在 HA 中，每个信令实例都必须有 `SINGLE_NODE_MODE=false` 和非空的 `NATS_ENDPOINTS`，指向 NATS 集群。
+
+### 信令丢弃消息：`dispatcher_messages_dropped_total` 增长
+
+某个对等节点接收来自其他信令实例的信令消息的速度超过了其连接接受的速度，导致队列被填满。信令会丢弃发往该对等节点的后续消息，直到队列排空，发送方对等节点会重试。与另一侧没有连接的对等节点会以短退避重试直到连接成功，因此这些连接仍会建立，只是更慢。已经具有可用中继连接的对等节点只会重试几次直接连接，然后每小时重试一次，因此它可能比平常更久地停留在中继上。
+
+当许多对等节点同时重连时会短暂发生这种情况，例如中继重启之后，主要影响连接数较多的对等节点。此类事件期间的短时爆发无需处理。如果计数在此类事件之外持续增长，请将每个信令实例上的 `NB_SIGNAL_PEER_QUEUE_SIZE` 加倍（先 `64`，若仍增长再 `128`），再次检查计数后再考虑继续提高。使用 `docker compose up -d` 应用新值，一次一个实例：`docker compose restart` 会保留旧值。在启动时的信令日志中确认它：`buffering up to <N> inbound messages per peer`。不是正整数的值会被忽略并产生警告，信令使用 `32`。
+
+在提高该值之前，请检查实例是否有足够内存容纳所有已连接对等节点队列同时满时的容量。按每条排队消息约 1 KB 规划：已连接对等节点数 × 队列大小 × 1 KB。例如，一个实例上有 10,000 个对等节点时，默认 `32` 下队列最多可容纳约 320 MB，而 `256` 下约为 2.6 GB。空队列每个槽位花费 8 字节。
+
+信令在指标端点 `http://<signal-host>:9090/metrics` 上提供该计数器（用 `--metrics-port` 设置端口）。该计数器只在第一条消息被丢弃后出现。compose 示例没有发布指标端口；只向你的监控网络暴露它。
+
+### 信令消息未到达连接到其他信令实例的对等节点
+
+NATS 集群连接中断，或某个信令实例上的 `NATS_ENDPOINTS` 配置错误。请检查收到原始对等节点消息的那个实例上的信令日志。成功的跨实例路由会记录发布到 NATS。如果发布失败，请验证该信令实例能在端口 4222 上访问每个 NATS 节点。
+
+### 流量事件不再出现在控制台
+
+NATS 集群失去了法定票数。验证三个节点中有两个健康：
+
+```bash
+nats --server nats://nats-1.example.com:4222 server check jetstream
+```
+
+如果某个节点宕机，重启它并等待其重新加入集群。`traffic-events` 流会在法定票数恢复后立即继续写入。
+
+### 中继拒绝对等节点连接：`invalid signature`
+
+中继实例上的 `NB_AUTH_SECRET` 与管理副本上的 `server.relays.secret` 不同。中继会为每个被拒绝的对等节点记录 `failed to handshake: validate ... invalid signature`。两者必须逐字节一致。请在每个中继容器和每个管理副本的 `config.yaml` 中确认。
+
+### 某些对等节点之间始终无法建立中继连接：`peer not available`
+
+某些对等节点对一直处于 `Connecting`，而其他节点能正常中继，每个对等节点都将中继报告为 `Available`，客户端日志显示 `peer not available: ..., context deadline exceeded`。中继实例共享了同一个 `NB_EXPOSED_ADDRESS`，通常是因为它们位于负载均衡器之后，因此不同实例上的对等节点找不到彼此。请按[步骤 5](#step-5-deploy-the-relay-pool)为每个实例指定自己的地址。
+
+如果客户端日志显示的是 `x509: certificate is valid for relay.example.com, not us-1.relay.example.com`，则地址是正确的，但某个实例的证书缺少它自己的名称。参见[步骤 5](#step-5-deploy-the-relay-pool)中的选项 2。
+
+### 管理副本拒绝启动：Redis
+
+`server.ha.enabled: true` 需要一个可访问的 `server.ha.redisAddr`。如果为空，副本会以 `server.ha.redisAddr is required when ha.enabled is true` 退出。如果无法访问 Redis，它会以 `failed to create shared cache store: dial tcp ...: connect: connection refused` 退出。请设置地址并从副本确认连通性：
+
+```bash
+redis-cli -u "<server.ha.redisAddr>" ping
+```
+
+### 负载均衡器健康检查同时全部失败
+
+所有副本很可能因同一原因启动失败。常见原因是 PostgreSQL 端点不可达或加密密钥不匹配。在任意一个副本上检查日志：
+
+```bash
+docker compose logs netbird-server | tail -100
+```
+
+查找 `failed to connect to postgres`、`decode encryption key: illegal base64 data` 或 `cipher: message authentication failed`。

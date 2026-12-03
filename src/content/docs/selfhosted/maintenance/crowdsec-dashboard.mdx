@@ -1,0 +1,494 @@
+---
+title: "用 CrowdSec AppSec 保护控制台"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '使用 CrowdSec AppSec 和 Traefik CrowdSec bouncer 插件保护自托管 NetBird 控制台。'
+
+# 用 CrowdSec AppSec 保护控制台
+
+本指南介绍当 NetBird 使用内置 Traefik 反向代理部署时，如何用 [CrowdSec AppSec](https://docs.crowdsec.net/docs/appsec/intro) 保护自托管 NetBird 控制台。
+
+该配置复用了 NetBird 快速启动在你启用 NetBird Proxy CrowdSec 集成时创建的 CrowdSec LAPI 容器。NetBird Proxy 和 Traefik 使用各自独立的 bouncer 密钥访问同一个 CrowdSec 服务。
+
+有关 NetBird Proxy 的 IP 信誉集成，请参见 [CrowdSec IP 信誉](/selfhosted/maintenance/crowdsec)。
+
+有关 Traefik、CrowdSec 或 bouncer 插件的更新，请参见[升级 Traefik 和 CrowdSec](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)。
+
+<YouTube videoId="v6Mc0JnRjE8" title="自托管 NetBird 的 CrowdSec AppSec 设置" />
+
+## 先决条件
+
+- 使用内置 Traefik 反向代理的自托管 NetBird 部署。
+- 已启用 NetBird Proxy 并开启 CrowdSec IP 信誉拦截。
+- 一台可通过 TCP `80`、`443` 和 UDP `3478` 访问的 Linux 主机。
+- 一个指向该主机的域名，例如 `netbird.example.com`。
+- 如果使用 NetBird Proxy，还需要一个指向同一主机的通配符记录，例如 `*.netbird.example.com`。
+- 安装了 Compose v2 的 Docker。
+- `curl`、`jq` 和 `openssl`。
+
+<Warning>
+  在更改现有部署之前，请按照[备份指南](/selfhosted/maintenance/backup)备份安装目录以及 `netbird_data` 和 `crowdsec_db` Docker 卷。仅复制安装目录无法保留管理服务数据库或 CrowdSec 状态。在由 `getting-started-enterprise.sh` 创建的安装中，CrowdSec 卷是 `netbird_crowdsec_config` 和 `netbird_crowdsec_data`。
+</Warning>
+
+在运行本指南中的命令之前，请设置以下 shell 变量：
+
+```bash
+export NETBIRD_INSTALL_DIR="/path/to/netbird/install"
+export NETBIRD_DOMAIN="netbird.example.com"
+```
+
+`NETBIRD_INSTALL_DIR` 是包含生成的 `docker-compose.yml`、`proxy.env`、`dashboard.env` 和 `crowdsec/` 文件的目录。
+
+## 使用 Traefik 和 CrowdSec 部署 NetBird
+
+对于新部署，请遵循[自托管快速入门指南](/selfhosted/selfhosted-quickstart)。当快速启动询问部署选项时，选择：
+
+```text
+Reverse proxy: 0, Traefik
+Enable proxy: y
+Enable CrowdSec IP reputation blocking: y
+Enable AppSec: y
+```
+
+启用 CrowdSec 会创建一个本地 `crowdsec` 服务，注册一个 `netbird-proxy` bouncer，并将 `NB_PROXY_CROWDSEC_API_URL` 和 `NB_PROXY_CROWDSEC_API_KEY` 写入 `proxy.env`。
+
+对 AppSec 回答“是”会写入本指南的其余配置：`.env` 中的控制台 bouncer 密钥（模式 `600`）、`crowdsec/acquis.d/appsec.yaml`、版本为 `v1.7.1` 的 Traefik 插件、中间件、一个针对 `/api` 和 `/oauth2` 且优先级为 `110` 的路由器，以及一个等待端口 `7422` 的健康检查。中间件定义放在 Traefik 服务上，因此重启控制台不会丢失它。控制台路由器和 API 路由器都引用该中间件。中继、gRPC 和代理 TCP 透传不引用。请从[验证保护](#verify-protection)继续。
+
+如果你保持 AppSec 关闭，可以稍后按照从[添加控制台 bouncer 密钥](#add-a-dashboard-bouncer-key)到[应用更改](#apply-the-change)的步骤添加它。重新运行快速启动不会为已存在的安装添加 AppSec。
+
+[企业脚本](/selfhosted/enterprise/getting-started)在添加代理且你启用 CrowdSec 时会询问同样的问题。它不会向已在运行的代理添加 CrowdSec 或 AppSec。仅当企业技术栈中已有 `crowdsec` 服务且 NetBird Proxy 已配置为使用它时，才按照下面的手动步骤操作。目前没有文档说明如何在代理已在运行的企业安装上就地添加 CrowdSec。
+
+在企业安装上手动添加 AppSec 后，在 `.env` 中添加这一行：
+
+```bash
+NETBIRD_CROWDSEC_APPSEC_ENABLED=yes
+```
+
+在下次使用 `--enable-proxy` 或 `--enable-traffic-events` 运行之前设置它。脚本会根据 `.env` 中的功能标志重建 `docker-compose.yml`；没有这一行，它会认为 AppSec 已禁用，并建议移除其 Compose 配置。
+
+如果你已有一个没有 NetBird Proxy 的自托管 NetBird 部署，请先按照[启用反向代理功能](/selfhosted/migration/enable-reverse-proxy)操作。
+
+<Warning>
+  此 CrowdSec 控制台保护配置需要[合并容器配置](/selfhosted/migration/combined-container)。如果你的部署使用独立容器架构（`management`、`signal`、`relay` 和 `coturn`），请在启用 NetBird Proxy 之前迁移到合并容器配置。
+</Warning>
+
+## 添加控制台 bouncer 密钥
+
+为 Traefik 插件创建一个专用 bouncer 密钥，并将其存储在 Compose 项目的 `.env` 文件中：
+
+```bash
+cd "$NETBIRD_INSTALL_DIR"
+umask 077
+if ! grep -q '^CROWDSEC_DASHBOARD_BOUNCER_KEY=.' .env 2>/dev/null; then
+  CROWDSEC_DASHBOARD_BOUNCER_KEY=$(openssl rand -hex 32) || exit 1
+  if [ -z "$CROWDSEC_DASHBOARD_BOUNCER_KEY" ]; then
+    echo "Failed to generate a dashboard bouncer key." >&2
+    exit 1
+  fi
+  printf 'CROWDSEC_DASHBOARD_BOUNCER_KEY=%s\n' "$CROWDSEC_DASHBOARD_BOUNCER_KEY" >> .env || exit 1
+fi
+chmod 600 .env
+```
+
+重新运行此命令会保留已有的非空密钥。`chmod 600` 将 `.env` 限制为仅所有者可读，因为该文件现在保存了 bouncer 密钥。
+
+## 添加 CrowdSec AppSec 采集配置
+
+创建 AppSec 采集文件：
+
+```bash
+mkdir -p "$NETBIRD_INSTALL_DIR/crowdsec/acquis.d"
+cat >"$NETBIRD_INSTALL_DIR/crowdsec/acquis.d/appsec.yaml" <<'EOF'
+appsec_configs:
+  - crowdsecurity/appsec-default
+labels:
+  type: appsec
+listen_addr: 0.0.0.0:7422
+source: appsec
+EOF
+```
+
+## 更新 docker-compose.yml
+
+从快速启动在启用代理 CrowdSec 时生成的 `docker-compose.yml` 开始。该文件已经包含 `crowdsec` 服务，且 `proxy.env` 已经将 NetBird Proxy 指向 `http://crowdsec:8080`。
+
+<Note>
+  **企业安装的差异**
+
+  对于由 `getting-started-enterprise.sh` 创建的安装，请相应调整下面的快速启动示例：
+
+  - 保留 `image: traefik:${NETBIRD_TRAEFIK_TAG}` 和 `image: crowdsecurity/crowdsec:${NETBIRD_CROWDSEC_TAG}`。如果要升级镜像，请更新 `.env` 中相应的标签。
+  - 保持 `services.crowdsec.environment` 为列表形式，并保留其他条目。替换现有的 `COLLECTIONS` 条目，并按如下方式添加控制台 bouncer 密钥：
+
+    ```yaml
+    environment:
+      - "COLLECTIONS=crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
+      - BOUNCER_KEY_netbird_dashboard=${CROWDSEC_DASHBOARD_BOUNCER_KEY}
+    ```
+
+  - 保留命名卷 `netbird_crowdsec_config` 和 `netbird_crowdsec_data`，包括它们的顶层声明。跳过下面的 `crowdsec_db` 声明。只需要在服务的现有卷挂载中添加 `./crowdsec/acquis.d:/etc/crowdsec/acquis.d:ro`。
+  - 将控制台和 `netbird-dashboard-api` 路由器的中间件列表设置为 `netbird-dashboard-crowdsec@docker,nb-security@docker`。让 gRPC 和中继路由器仅保留 `nb-security@docker`，以保持企业安全头正常工作。
+  - 手动设置完成后，在 `.env` 中设置 `NETBIRD_CROWDSEC_APPSEC_ENABLED=yes`，然后再使用 `--enable-proxy` 或 `--enable-traffic-events` 重新运行企业脚本。
+</Note>
+
+对于快速启动安装，将 Traefik 镜像设置为 `v3.7.18`。在现有的 `services.traefik.command` 列表中添加请求头处理和 bouncer 插件参数：
+
+```yaml
+services:
+  traefik:
+    image: traefik:v3.7.18
+    command:
+      - '--entrypoints.web.http.aliasHeadersStrategy=delete'
+      - '--entrypoints.websecure.http.aliasHeadersStrategy=delete'
+      - '--experimental.plugins.bouncer.modulename=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin'
+      - '--experimental.plugins.bouncer.version=v1.7.1'
+```
+
+请求头设置会移除名称中包含字母、数字和连字符以外字符的请求头。如果你使用自定义请求头或已经设置了 `underscoreHeadersStrategy`，请在应用这些设置前查看 [Traefik 请求头处理](/selfhosted/maintenance/upgrade#traefik-header-handling)。
+
+确认现有的 `--providers.docker.network` 值与实际 Docker 网络名称一致，该名称可能包含 Compose 项目前缀。按照 [Traefik Docker 网络](/selfhosted/maintenance/upgrade#traefik-docker-network)检查它并替换不匹配的值。请更新现有参数，而不是添加第二份副本。
+
+在 `services.traefik.depends_on` 下，让 Traefik 等待 CrowdSec 健康：
+
+```yaml
+services:
+  traefik:
+    depends_on:
+      crowdsec:
+        condition: service_healthy
+```
+
+在 `services.dashboard.labels` 下，将 CrowdSec 中间件添加到现有的控制台路由器：
+
+```yaml
+services:
+  dashboard:
+    labels:
+      - traefik.http.routers.netbird-dashboard.middlewares=netbird-dashboard-crowdsec@docker
+```
+
+在 `services.traefik.labels` 下定义中间件。安装脚本就是把它放在这里，将定义保留在 Traefik 服务上意味着重启控制台不会丢失它。Traefik 以 `exposedbydefault=false` 运行，因此在读取自身容器的标签之前需要 `traefik.enable=true` 标签：
+
+```yaml
+services:
+  traefik:
+    labels:
+      - traefik.enable=true
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.enabled=true
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecMode=stream
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecLapiScheme=http
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecLapiHost=crowdsec:8080
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecLapiKey=${CROWDSEC_DASHBOARD_BOUNCER_KEY}
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecAppsecEnabled=true
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecAppsecHost=crowdsec:7422
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecAppsecFailureBlock=true
+      - traefik.http.middlewares.netbird-dashboard-crowdsec.plugin.bouncer.crowdsecAppsecUnreachableBlock=true
+```
+
+在 `services.netbird-server.labels` 下，用下面的规则替换现有的 `netbird-backend.rule`，并保留它的其他标签。在同一列表中添加优先级更高的 `netbird-dashboard-api` 路由器，用于控制台 API 和嵌入式 IdP 路径：
+
+```yaml
+services:
+  netbird-server:
+    labels:
+      - traefik.http.routers.netbird-backend.rule=Host(`netbird.example.com`) && (PathPrefix(`/relay`) || PathPrefix(`/ws-proxy/`))
+      - traefik.http.routers.netbird-dashboard-api.rule=Host(`netbird.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/oauth2`))
+      - traefik.http.routers.netbird-dashboard-api.entrypoints=websecure
+      - traefik.http.routers.netbird-dashboard-api.tls=true
+      - traefik.http.routers.netbird-dashboard-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.netbird-dashboard-api.service=netbird-server
+      - traefik.http.routers.netbird-dashboard-api.middlewares=netbird-dashboard-crowdsec@docker
+      - traefik.http.routers.netbird-dashboard-api.priority=110
+```
+
+将 `netbird.example.com` 替换为你的 NetBird 域名。Traefik 标签不会读取命令示例中使用的 `NETBIRD_DOMAIN` shell 变量。
+
+启用 AppSec 后，`/api` 和 `/oauth2` 必须使用受保护的 API 路由器。将 `netbird-backend` 限制为 `/relay` 和 `/ws-proxy/`，可防止在受保护路由器不可用时这些请求到达未经检查的后端。两个安装脚本在启用 AppSec 时都会应用此限制。
+
+<Warning>
+  保持 NetBird Proxy 的 TCP 透传标签不变。不要将此中间件附加到 `proxy-passthrough` TCP 路由器，也不要附加到中继和 gRPC 路由器。
+</Warning>
+
+使用上面的企业差异（如适用）将这些字段合并到 `services.crowdsec` 中。快速启动示例会设置经过验证的镜像版本、添加 AppSec 集合、注册控制台 bouncer 密钥，并更新健康检查，使 CrowdSec 仅在 LAPI 和 AppSec 都可用时才报告健康。保留其他生成的字段，包括 `container_name`、`restart`、`networks`、`labels`、`logging` 和 `volumes`。
+
+当 AppSec 保持关闭时，安装程序创建的健康检查只验证 CrowdSec 本地 API：
+
+```yaml
+healthcheck:
+  test: ['CMD', 'cscli', 'lapi', 'status']
+  interval: 10s
+  timeout: 5s
+  retries: 15
+```
+
+控制台保护还需要端口 `7422` 上的 AppSec 监听器，因此请用下面的健康检查替换安装程序创建的健康检查。
+
+| 字段 | 用途 |
+|------|------|
+| `crowdsecurity/linux` | 保留安装程序创建的基础 Linux 集合。 |
+| `crowdsecurity/appsec-virtual-patching` | 为常见 Web 应用攻击模式添加虚拟补丁规则。 |
+| `crowdsecurity/appsec-generic-rules` | 添加 AppSec 引擎使用的通用 AppSec 检测规则。 |
+| `BOUNCER_KEY_netbird_dashboard` | 注册一个独立的 Traefik 控制台 bouncer 密钥，不复用 NetBird Proxy 的 bouncer 密钥。 |
+| `healthcheck.test` | 将安装程序仅检查 LAPI 的探测替换为同时检查 LAPI 和 `7422` 上的 AppSec 监听器。 |
+
+```yaml
+services:
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.1
+    environment:
+      COLLECTIONS: "crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
+      BOUNCER_KEY_netbird_dashboard: "${CROWDSEC_DASHBOARD_BOUNCER_KEY}"
+    healthcheck:
+      test: ["CMD-SHELL", "cscli lapi status >/dev/null 2>&1 && bash -c '</dev/tcp/127.0.0.1/7422'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+```
+
+对于快速启动安装，将安装程序创建的 CrowdSec 卷保留在顶层 `volumes` 部分：
+
+```yaml
+volumes:
+  crowdsec_db:
+```
+
+## 应用更改
+
+在不打印解析后配置的情况下验证 Compose 文件，因为其中包含控制台 bouncer 密钥：
+
+```bash
+cd "$NETBIRD_INSTALL_DIR"
+docker compose config --quiet
+```
+
+启动更新后的技术栈：
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+## 验证保护
+
+在浏览器中打开 `https://$NETBIRD_DOMAIN`，确认控制台能加载。然后从 NetBird 主机或其他能访问控制台的机器验证状态码。
+
+正常的控制台和 OIDC 请求应返回 `200`：
+
+```bash
+curl -ks -A 'Mozilla/5.0 NetBirdDashboardCheck' -o /dev/null -w '%{http_code}\n' "https://$NETBIRD_DOMAIN"
+curl -ks -A 'Mozilla/5.0 NetBirdDashboardCheck' -o /dev/null -w '%{http_code}\n' "https://$NETBIRD_DOMAIN/oauth2/.well-known/openid-configuration"
+```
+
+一个已知的恶意探测应返回 `403`：
+
+```bash
+curl -ks -A 'Mozilla/5.0 NetBirdDashboardCheck' -o /dev/null -w '%{http_code}\n' "https://$NETBIRD_DOMAIN/.env"
+```
+
+<Warning>
+  从你的管理员 IP 测试时，只使用 `/.env` 和 `/api/.env` 探测。在大约一分钟内触发两条不同的 AppSec 规则可能会导致该 IP 被封禁 4 小时，从而阻断控制台、`/api` 和 `/oauth2`。要解除封禁，请[通过 SSH 恢复访问](#recovering-from-a-dashboard-lockout)。
+
+  默认的 `crowdsecurity/whitelists` 解析器会将回环地址和私有 IPv4 网段（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`）排除在此封禁之外。来自这些地址的请求仍会被单独以 `403` 阻止，因此从局域网客户端测试无法显示公网 IP 是否会被封禁。
+</Warning>
+
+检查 AppSec 指标和 bouncer 注册情况：
+
+```bash
+docker compose exec -T crowdsec cscli metrics show appsec
+docker compose exec -T crowdsec cscli bouncers list
+```
+
+健康的部署会显示 AppSec 请求正在被处理、快速启动创建的 `netbird-proxy` bouncer，以及 Traefik 使用的 `netbird_dashboard` bouncer。
+
+## 测试手动 IP 封禁
+
+你可以通过为自己的公网 IP 添加一条临时 CrowdSec 决策，来测试 Traefik bouncer 是否会阻止控制台访问。
+
+首先，从你将用于测试控制台访问的同一客户端获取你的公网 IPv4 地址：
+
+```bash
+curl -4s ifconfig.me
+```
+
+通过与控制测试相同的网络路径运行此命令。NAT 或代理可能改变 Traefik 看到的源 IP。
+
+<Warning>
+  此测试会在决策有效期内阻止你的 IP 访问控制台、`/api` 和 `/oauth2`。如果无法删除该决策，请参见[从控制台锁定中恢复](#recovering-from-a-dashboard-lockout)。
+</Warning>
+
+在 NetBird 主机上添加一条短暂测试封禁：
+
+```bash
+cd "$NETBIRD_INSTALL_DIR"
+TEST_IP="<your-public-ipv4>"
+docker compose exec -T crowdsec cscli decisions add --ip "$TEST_IP" --duration 3m --reason "dashboard bouncer test"
+```
+
+如果你的 IP 在 CrowdSec 允许列表中，`cscli decisions add` 会拒绝该决策。可以在命令中添加 `--bypass-allowlist` 以强制测试。
+
+最多等待 60 秒，因为 Traefik bouncer 以 `stream` 模式运行并会定期刷新决策。然后从被封禁的 IP 在浏览器中打开 NetBird 控制台。控制台请求应被阻止。
+
+另外，也可以用 `curl` 验证拦截：
+
+```bash
+curl -ks -A 'Mozilla/5.0 NetBirdDashboardCheck' -o /dev/null -w '%{http_code}\n' "https://$NETBIRD_DOMAIN"
+```
+
+响应应为 `403`。
+
+确认决策存在：
+
+```bash
+docker compose exec -T crowdsec cscli decisions list
+```
+
+完成后删除该决策：
+
+```bash
+docker compose exec -T crowdsec cscli decisions delete --ip "$TEST_IP"
+```
+
+最多等待 60 秒让 bouncer 刷新，然后验证访问是否恢复：
+
+```bash
+curl -ks -A 'Mozilla/5.0 NetBirdDashboardCheck' -o /dev/null -w '%{http_code}\n' "https://$NETBIRD_DOMAIN"
+```
+
+响应应为 `200`。
+
+## 验证中间件保持附加
+
+<Note>
+  如果你按照本指南的早期版本操作，请将 `netbird-dashboard-crowdsec` 中间件定义从 `services.dashboard.labels` 移到 `services.traefik.labels`，并在那里添加 `traefik.enable=true`。从控制台服务中移除旧定义，但保留路由器的中间件引用。还要应用[更新 docker-compose.yml](#update-docker-compose-yml)中受限的 `netbird-backend` 规则。没有这些更新，停止控制台可能会禁用受保护的 API 路由器，使 `/api` 和 `/oauth2` 绕过 AppSec 检查直接到达后端。
+
+  用 `docker compose up -d traefik dashboard netbird-server` 同时应用这两项更改，然后运行下面的探测。
+</Note>
+
+中间件定义位于 `traefik` 服务上，`dashboard` 和 `netbird-server` 上的路由器引用它。如果该定义缺失或无效，Traefik 会记录配置错误，并且不会启用仍然引用它的路由器。上面受限的后端规则可防止 `/api` 和 `/oauth2` 回退到未经检查的后端路由器。
+
+从路由器中移除中间件引用会使该路由器失去 AppSec 检查。仅容器健康并不能确认保护已附加。
+
+更改标签后，用 `docker compose up -d` 重建标签发生变化的容器。`docker compose restart` 不会应用标签更改。对于两个路由器附加，请重建 `dashboard` 和 `netbird-server`，并从未被任何 CrowdSec 允许列表包含的 IP 重新运行两个探测：
+
+```bash
+docker compose up -d dashboard netbird-server
+curl -ks -A 'Mozilla/5.0 NetBirdDashboardCheck' -o /dev/null -w '%{http_code}\n' "https://$NETBIRD_DOMAIN/.env"
+curl -ks -A 'Mozilla/5.0 NetBirdDashboardCheck' -o /dev/null -w '%{http_code}\n' "https://$NETBIRD_DOMAIN/api/.env"
+```
+
+两个探测都应返回 `403`，并且[验证保护](#verify-protection)中的正常控制台和 OIDC 请求仍应成功。仅出现 `404` 并不能确定原因：请检查路由器标签和 Traefik 日志中的中间件配置错误。
+
+要自动发现此问题，请从部署外部监控相同的探测，并将 `403` 视为健康响应。中间件分别附加到两个路由器上，因此两个都要探测。只检查 `/.env` 只会测试控制台路由器，即使中间件已从 API 路由器上分离，它仍会返回 `403`。为以下每个地址设置正常运行时间监控或 cron 任务：
+
+```text
+https://<your-domain>/.env
+https://<your-domain>/api/.env
+```
+
+任一响应只要不是 `403` 就发出告警。另外单独监控正常的控制台和 OIDC 请求，以免将服务中断或 IP 封禁误判为保护正常工作。
+
+<Warning>
+  不要为此启用 Traefik API（`--api.insecure=true`）。该 API 无需认证即可提供完整的动态配置，包括 `crowdsecLapiKey` 等中间件插件设置。即使端口 `8080` 未发布，Docker 网络上的每个容器都能读取 CrowdSec bouncer 密钥。
+</Warning>
+
+<Warning>
+  这些探测不会自动恢复强制执行。请调查意外响应，修正路由器标签或中间件配置，并重建受影响的容器。
+</Warning>
+
+## 从控制台锁定中恢复
+
+如果 AppSec 或 IP 决策阻止你访问控制台，该拦截也会影响 `/api` 和 `/oauth2`，因此无法从界面解除。所有恢复操作都需要在主机上通过 SSH 完成。
+
+在 SSH 会话中，切换到 NetBird 安装目录。将下面的路径替换为包含你 `docker-compose.yml` 的目录：
+
+```bash
+cd "/path/to/netbird/install"
+```
+
+首先确定是两种机制中的哪一种在阻止你，因为它们的处理方式不同：
+
+```bash
+docker compose exec -T crowdsec cscli decisions list
+```
+
+如果你的地址在列表中，则是**IP 决策**在阻止你。这包括 `crowdsecurity/appsec-vpatch` 场景在多次 AppSec 匹配后创建的封禁，它们会以该原因显示。如果没有，则拦截是对请求本身的 **AppSec** 匹配：单次 AppSec 匹配不会创建决策，因此这种情况下 `cscli decisions delete` 不起作用。可用 `cscli metrics show appsec` 和 `cscli alerts list` 确认，AppSec 匹配会显示 `kind` 为 `waf`。
+
+将地址加入允许列表可同时解决两种情况。如果列表不存在，`cscli allowlists add` 会失败并提示 `allowlist '<name>' not found`，因此如果还没有设置列表，请先创建它：
+
+```bash
+docker compose exec -T crowdsec cscli allowlists create netbird-admins -d "Addresses that should never be blocked"
+docker compose exec -T crowdsec cscli allowlists add netbird-admins <your-ip> -d "admin"
+```
+
+添加当前带有决策的地址会立即使该决策过期。允许列表中的地址也不会受到 AppSec 拦截。AppSec 每分钟刷新一次允许列表，因此最多需要一分钟才能生效。详情请参见[将地址加入允许列表](/selfhosted/maintenance/crowdsec#allowlisting-addresses)。
+
+如果存在 IP 决策，而你不希望永久将地址加入允许列表就想删除它，可以直接删除：
+
+```bash
+docker compose exec -T crowdsec cscli decisions delete --ip <your-ip>
+```
+
+例如，删除一条匹配的决策会记录：
+
+```text
+1 decision(s) deleted
+```
+
+Traefik bouncer 以 `stream` 模式运行并会定期刷新，因此最多需要一分钟访问才会恢复。
+
+如果控制台仍无法访问且你需要立即访问，请分离中间件。它附加在**两个**路由器上，两者都必须从请求路径中移除。`traefik` 服务上的中间件定义保留。请注释掉下面的路由器行，而不是那个定义。在企业安装中，将这两行改回 `nb-security@docker`，而不是删除它们，以保持安全头：
+
+```yaml
+services:
+  dashboard:
+    labels:
+      # - traefik.http.routers.netbird-dashboard.middlewares=netbird-dashboard-crowdsec@docker
+
+  netbird-server:
+    labels:
+      # - traefik.http.routers.netbird-dashboard-api.middlewares=netbird-dashboard-crowdsec@docker
+```
+
+```bash
+docker compose up -d dashboard netbird-server
+```
+
+<Warning>
+  只注释掉 `dashboard` 标签会使控制台可访问，但 `/api` 和 `/oauth2` 仍返回 `403`。界面能加载但无法认证或获取数据，这很容易被误认为是其他故障。要么两个标签都分离，要么都不分离。
+</Warning>
+
+根本问题解决后，恢复两个标签，重建容器，并用[验证中间件保持附加](#verifying-the-middleware-stays-attached)中的 `/.env` 和 `/api/.env` 探测确认。请从 `netbird-admins` 和其他任何 CrowdSec 允许列表之外的 IP 运行这些探测，因为允许列表中的 IP 会绕过 AppSec 检查。
+
+如果你使用的是恢复期间加入允许列表的 IP，请先在 NetBird 主机上将其从 `netbird-admins` 中移除：
+
+```bash
+docker compose exec -T crowdsec cscli allowlists remove netbird-admins <your-ip>
+```
+
+等待最多一分钟让 AppSec 刷新其允许列表，然后从该 IP 运行两个探测，确认每个都返回 `403`。
+
+## 故障排除
+
+如果启动后所有控制台请求立即返回 `403`，可能是 Traefik 在 CrowdSec LAPI 和 AppSec 准备就绪之前就启动了。确认 CrowdSec 健康检查存在，且 Traefik 使用 `depends_on.condition: service_healthy`。
+
+如果在 `crowdsecAppsecUnreachableBlock=true` 设置下 CrowdSec 已停止或无法访问，所有控制台请求都会被按设计拒绝。
+
+另外，处于 `enforce` 模式的反向代理服务在 bouncer 完成初始同步之前会拒绝所有连接，例如代理在 LAPI 不可用时启动。参见[强制执行模式](/selfhosted/maintenance/crowdsec#enforcement-modes)。
+
+如果 Traefik 日志出现有关缺少 Docker 网络的警告，请按照 [Traefik Docker 网络](/selfhosted/maintenance/upgrade#traefik-docker-network)修正配置的名称。
+
+如果 AppSec 指标没有增长，请确认中间件已附加到 `netbird-dashboard` 和 `netbird-dashboard-api` 两个路由器上，并且 Traefik 可以访问 `crowdsec:8080` 和 `crowdsec:7422`。
+
+## 相关文档
+
+- [自托管快速入门指南](/selfhosted/selfhosted-quickstart)
+- [启用反向代理功能](/selfhosted/migration/enable-reverse-proxy)
+- [合并容器配置](/selfhosted/migration/combined-container)
+- [CrowdSec IP 信誉](/selfhosted/maintenance/crowdsec)
+- [配置文件参考](/selfhosted/maintenance/configuration-files)
+- [反向代理](/manage/reverse-proxy)
+- [CrowdSec Traefik AppSec 快速入门](https://docs.crowdsec.net/docs/appsec/quickstart/traefik/)
+- [Traefik CrowdSec bouncer 插件](https://plugins.traefik.io/plugins/6335346ca4caa9ddeffda116/crowdsec-bouncer-traefik-plugin)

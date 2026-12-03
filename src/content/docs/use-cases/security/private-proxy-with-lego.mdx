@@ -1,0 +1,523 @@
+---
+title: "使用 LEGO DNS 验证的 NetBird 反向代理"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '通过将 NetBird 反向代理与 LEGO DNS-01 验证结合，使用受公开信任的证书通过 HTTPS 暴露内部服务，且无需公网入站端口。'
+
+# 使用 LEGO DNS 验证的 NetBird 反向代理
+
+使用受信任的证书通过 HTTPS 暴露内部服务，无需向互联网开放任何入站端口。
+
+通过将 NetBird 反向代理与 [LEGO](https://go-acme.github.io/lego/) 结合，你可以在保持基础设施完全私有的同时，使用受公开信任的 TLS 证书安全发布私有应用。反向代理保持在 NAT 或限制性防火墙之后，只有获得授权的 NetBird 对等节点才能访问服务。
+
+这种方法非常适合管理控制台、内部 API、开发环境和家庭实验室服务。本指南以一个内部 Grafana 仪表盘为例，使其仅在 `https://grafana.proxy.example.com` 上对连接到你 NetBird 网络的设备可用。
+
+LEGO 之所以能实现这一点，是因为它使用 ACME `dns-01` 验证。代理内置的 ACME 客户端依赖 `tls-alpn-01` 或 `http-01`，两者都要求证书颁发机构通过公网 443 或 80 端口访问你的代理。而使用 `dns-01`，LEGO 改为通过 DNS 提供商的 API 临时创建一条 DNS TXT 记录。证书颁发机构验证该 DNS 记录后，证书会自动签发。无需公网端口、防火墙更改或入站连接。
+
+最终得到一个简单、安全的部署，它结合了：
+
+- **受公开信任的 HTTPS 证书**，提供无缝用户体验，无浏览器警告。
+- **零公网入站暴露**，保持服务私有。
+- **自动证书签发和续期**，使用你的 DNS 提供商 API。
+- **与 NetBird 反向代理完全兼容**，只允许获得授权的 NetBird 对等节点访问你的应用。
+
+有了 LEGO 处理证书管理，你可以放心地通过 HTTPS 暴露内部服务，同时保留私有零信任网络的安全优势。
+
+<Note>
+    这是[无公网入站端口的私有代理](/use-cases/security/private-no-inbound)中介绍的模式的完整 Docker Compose 演练。如果你只需要概念和最小的静态证书配置，请从那里开始。
+</Note>
+
+这里有四个部分协同工作：
+
+- LEGO 通过 `dns-01` 获取并续期通配符证书。
+- LEGO 将证书和密钥部署到与代理共享的目录中。
+- 代理加载通配符证书，并在续期后热重载。
+- `NB_PROXY_PRIVATE=true` 和**仅 NetBird 访问**将服务保持在 NetBird overlay 上。没有 Docker 端口或公网入口路由暴露代理。
+
+```mermaid
+flowchart TB
+    lego[LEGO] -->|通过 DNS API 创建 TXT 记录| dns[DNS 提供商]
+    lego -->|出站 HTTPS| ca[ACME CA]
+    ca -.->|验证 TXT 记录| dns
+    lego -->|部署证书| certs[共享 /certs 卷]
+    certs --> proxy[NetBird 反向代理]
+    peer[NetBird 对等节点] ==>|加密 overlay| proxy
+    proxy --> app[应用]
+```
+
+请注意，受公开信任的证书并不会使服务变成公开的。可达性由 NetBird 的私有 DNS 记录、overlay 路由、访问组以及没有公网监听器这一事实单独控制。
+
+<Note>
+    一个误解导致了大多数失败的私有部署：以为仅 `NB_PROXY_PRIVATE=true` 就能使代理私有。它启用代理在 NetBird overlay 上的每账户监听器，但不会禁用普通代理监听器，也不会移除已有的入口路由。本示例还将该监听器绑定到 `127.0.0.1`，不发布任何 Docker 端口，并假设 Traefik、Caddy、NGINX 或其他公共代理没有路由到该容器。
+</Note>
+
+## 这与使用内置证书的私有服务有何不同
+
+这些是互补的控制措施，而非让服务私有的竞争方案：
+
+- **仅 NetBird 访问**控制谁能访问应用。它通过 NetBird 识别对等节点，应用服务的访问组，并通过加密 overlay 承载获授权的流量。
+- **内置 ACME 或 LEGO**控制代理如何获取受公开信任的 TLS 证书。它不会授予对等节点对应用的访问权限。
+
+在两种设计中，你都要将服务配置为私有并分配适当的 NetBird 组。区别在于证书验证路径：
+
+| 考虑因素 | 私有服务 + NetBird 内置 ACME | 私有服务 + LEGO DNS-01 |
+| --- | --- | --- |
+| 客户端访问 | 仅限获授权的 NetBird 对等节点 | 仅限获授权的 NetBird 对等节点 |
+| Let's Encrypt 验证 | CA 入站连接公网 443 端口进行 `tls-alpn-01`，或 80 端口进行 `http-01` | LEGO 发出出站 API 调用并创建临时的公网 DNS TXT 记录 |
+| 公网代理路径 | 验证监听器及其公网 DNS/入口路径必须在签发和续期期间保持可达 | 无需任何代理端口或入口路由公网可达 |
+| 证书生命周期 | NetBird 代理为服务主机名请求和续期证书 | LEGO 请求和续期通配符证书，然后通过钩子与共享卷部署 |
+| 添加服务 | 其主机名可能需要新签发一张证书 | 匹配的单标签主机名可立即使用现有通配符证书 |
+| 运维成本 | 组件更少，无需 DNS API 凭据 | 需要限定范围的 DNS 令牌、持久化的 LEGO 状态、续期计划和部署钩子 |
+| 证书暴露 | 每个确切主机名都会提交到证书透明日志 | 通配符和基础域名会被记录，但通配符覆盖的各个服务名称不会在那里枚举 |
+| 密钥范围 | 泄露的主机名专用密钥影响范围较窄 | 泄露的通配符密钥可冒充任何匹配的单标签主机名 |
+
+当暴露 ACME 验证端口可以接受，且你希望生命周期最简单时，请使用内置选项。当主机位于 NAT 之后、策略禁止所有公网入站流量，或你希望一张通配符证书覆盖许多私有服务时，请添加 LEGO。请注意，LEGO 替代的是公网 ACME 验证路径；它**不会**替代仅 NetBird 访问。
+
+## 开始之前
+
+深入之前，你需要准备几样东西：
+
+- 一个 NetBird 代理令牌和你的 NetBird 管理服务地址。对于 NetBird 云版，请按照[自带代理指南](/manage/reverse-proxy/bring-your-own-proxy)创建账户范围的令牌。
+- 一个你控制的域名，例如 `proxy.example.com`。
+- 一个 [LEGO 支持](https://go-acme.github.io/lego/dns/)的 DNS 提供商，以及一个能编辑该区域 TXT 记录的 API 凭据。
+- 安装了 Compose 插件的 Docker。
+- 支持 `NB_PROXY_WILDCARD_CERT_DIR` 和 `NB_PROXY_PRIVATE` 的最新 NetBird 反向代理镜像。
+
+下面的示例使用 Cloudflare。如果你使用其他提供商，请替换 `cloudflare` 并使用该提供商 LEGO 页面上列出的凭据变量。
+
+对于完全私有的部署，代理域名不需要指向代理主机的公网 `A` 或 `AAAA` 记录。DNS-01 只需要创建公网 `_acme-challenge` TXT 记录的权限。当你在服务上启用仅 NetBird 访问时，NetBird 会向获授权的对等节点提供一条私有记录，将服务主机名指向代理的 NetBird 地址。
+
+<Note>
+    公共证书颁发机构会将签发的名称提交到证书透明日志。如果连通配符域名都必须保密，请改用私有 CA；其根证书随后必须被每个客户端信任。
+</Note>
+
+## 配置 LEGO 和代理
+
+对于**新的代理部署**，先在主机上创建一个专用目录，用于运行 Docker 中的 LEGO 和 NetBird 代理，然后从该目录运行其余命令。例如：
+
+```bash
+mkdir -p ~/netbird-lego-proxy
+cd ~/netbird-lego-proxy
+```
+
+完成后，目录结构如下：
+
+```text
+netbird-lego-proxy/
+├── .env
+├── compose.yaml
+├── deploy-certificate.sh
+└── secrets/
+    └── cloudflare_dns_api_token
+```
+
+`.env` 文件必须与 `compose.yaml` 放在同一目录，因为 Docker Compose 从项目目录读取它来替换 `PROXY_DOMAIN` 和 `NB_PROXY_TOKEN` 等值。它是主机上的文件；不要在任一容器内创建它。
+
+对于**现有的自托管 NetBird 部署**，不要创建第二个 Compose 项目，也不要替换该栈现有的 `.env` 或 Compose 文件。在 `docker compose ps` 显示当前 NetBird 服务的目录中工作，并按照下方的[现有自托管部署](#existing-self-hosted-deployment)将 LEGO 文件和设置添加到该项目。
+
+### 1. 添加部署变量
+
+对于新部署，在该目录中创建 `.env`：
+
+```bash
+PROXY_DOMAIN=proxy.example.com
+ACME_EMAIL=admin@example.com
+NB_PROXY_MANAGEMENT_ADDRESS=https://api.netbird.io
+NB_PROXY_TOKEN=nbx_replace_with_your_proxy_token
+```
+
+该文件包含你的代理令牌，因此请立即收紧权限：
+
+```bash
+chmod 600 .env
+```
+
+对于现有自托管项目，保持其当前 `.env` 不变。仅当 `PROXY_DOMAIN` 和 `ACME_EMAIL` 尚未为 Compose 插值定义时才添加它们，并使用与现有代理相同的域名：
+
+```bash
+PROXY_DOMAIN=proxy.example.com
+ACME_EMAIL=admin@example.com
+```
+
+将现有管理地址和代理令牌保留在当前代理读取它们的位置，通常是 `proxy.env`。除非现有 Compose 配置确实从 `.env` 插值该令牌，否则不要将其复制到第二个文件。
+
+对于自托管 NetBird，请将 `NB_PROXY_MANAGEMENT_ADDRESS` 替换为你的管理服务 URL。只要连接离开私有 Docker 网络，就使用 HTTPS 端点。
+
+### 2. 添加 DNS API 凭据
+
+首先，创建一个专用的、最小权限的 Cloudflare API 令牌。不要在此使用 Global API Key 或 Origin CA 密钥。
+
+1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)。
+2. 对于用户令牌，打开**我的个人资料 > API 令牌**。对于账户拥有的服务令牌，打开**管理账户 > API 令牌**。
+3. 选择**创建令牌**，然后使用**编辑区域 DNS**模板或选择**创建自定义令牌**。
+4. 为令牌起一个描述性名称，例如 `LEGO DNS-01 - example.com`。
+5. 配置以下两项区域权限：
+   - **区域 > DNS > 编辑**
+   - **区域 > 区域 > 读取**
+6. 在**区域资源**下，选择**包含 > 特定区域 > example.com**。除非此 LEGO 部署管理所有区域，否则不要授予对所有区域的访问权限。
+7. 可选：设置较短的有效期，或将令牌限制到代理主机的公网源 IP。请注意，IP 限制在每次续期时都必须继续匹配。
+8. 选择**继续查看摘要**，检查范围，然后选择**创建令牌**。立即复制密钥；Cloudflare 只显示一次。
+
+这些是 [LEGO 的 Cloudflare 提供商](https://go-acme.github.io/lego/dns/cloudflare/)推荐的权限：DNS 编辑权限让 LEGO 创建和删除验证 TXT 记录，区域读取权限让它解析域名到 Cloudflare 的内部区域 ID。Cloudflare 在[创建 API 令牌](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)中记录了完整的令牌流程。
+
+现在创建密钥文件。这种方法使令牌不会出现在 shell 历史中：
+
+```bash
+install -d -m 700 secrets
+read -rsp "Cloudflare API token: " CF_LEGO_TOKEN
+printf '%s' "$CF_LEGO_TOKEN" > secrets/cloudflare_dns_api_token
+unset CF_LEGO_TOKEN
+chmod 700 secrets
+chmod 600 secrets/cloudflare_dns_api_token
+```
+
+该文件只能包含令牌。你可以在启动 LEGO 之前验证 Cloudflare 是否识别它：
+
+```bash
+printf 'Authorization: Bearer %s\n' "$(<secrets/cloudflare_dns_api_token)" |
+  curl -fsS https://api.cloudflare.com/client/v4/user/tokens/verify --header @-
+```
+
+`--header @-` 标志使 `curl` 从标准输入读取标头，因此令牌不会出现在命令行或进程列表中。
+
+响应应包含 `"success": true` 和 `"status": "active"`。此检查验证令牌本身；LEGO 的首次 DNS-01 运行还会确认其区域范围和两项权限都正确。
+
+代理永远不会收到此凭据。它只挂载到 LEGO 容器中。LEGO 支持 `_FILE` 后缀，因此 `CF_DNS_API_TOKEN_FILE` 从挂载的 Docker 密钥读取令牌，而不是将值直接放入容器环境。
+
+### 3. 添加证书部署钩子
+
+创建 `deploy-certificate.sh`：
+
+```sh
+#!/bin/sh
+set -eu
+
+: "${LEGO_HOOK_CERT_PATH:?LEGO did not provide a certificate path}"
+: "${LEGO_HOOK_CERT_KEY_PATH:?LEGO did not provide a key path}"
+
+cert_tmp="$(mktemp /certs/.wildcard.crt.XXXXXX)"
+key_tmp="$(mktemp /certs/.wildcard.key.XXXXXX)"
+
+cleanup() {
+    if [ -n "${cert_tmp:-}" ]; then rm -f "$cert_tmp"; fi
+    if [ -n "${key_tmp:-}" ]; then rm -f "$key_tmp"; fi
+}
+trap cleanup EXIT HUP INT TERM
+
+cp "$LEGO_HOOK_CERT_PATH" "$cert_tmp"
+cp "$LEGO_HOOK_CERT_KEY_PATH" "$key_tmp"
+
+# The NetBird Reverse Proxy image runs as UID/GID 1000.
+chown 1000:1000 /certs "$cert_tmp" "$key_tmp"
+chmod 750 /certs
+chmod 644 "$cert_tmp"
+chmod 600 "$key_tmp"
+
+# Move the key first and the certificate last. The proxy watches these names,
+# debounces the two filesystem events, and reloads the complete pair.
+mv -f "$key_tmp" /certs/wildcard.key
+key_tmp=""
+mv -f "$cert_tmp" /certs/wildcard.crt
+cert_tmp=""
+```
+
+使钩子可执行：
+
+```bash
+chmod 755 deploy-certificate.sh
+```
+
+LEGO v5 通过 `LEGO_HOOK_CERT_PATH` 和 `LEGO_HOOK_CERT_KEY_PATH` 变量提供签发文件的位置。钩子只将完整证书链及其匹配的私钥复制到代理的证书目录。这避免将 LEGO 的 ACME 账户数据暴露给代理，也避免将 LEGO 单独的颁发者证书放入通配符扫描目录。
+
+### 4. 添加或更新 Docker Compose
+
+#### 新的独立代理部署
+
+如果此主机尚不属于自托管 NetBird Compose 项目，请创建 `compose.yaml`：
+
+```yaml
+services:
+  lego:
+    image: goacme/lego:v5
+    environment:
+      CF_DNS_API_TOKEN_FILE: /run/secrets/cloudflare_dns_api_token
+    secrets:
+      - cloudflare_dns_api_token
+    volumes:
+      - lego_state:/var/lib/lego
+      - proxy_certs:/certs
+      - ./deploy-certificate.sh:/hooks/deploy-certificate.sh:ro
+    command:
+      - run
+      - --accept-tos
+      - --email
+      - ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      - --dns
+      - cloudflare
+      - --domains
+      - ${PROXY_DOMAIN:?set PROXY_DOMAIN in .env}
+      - --domains
+      - "*.${PROXY_DOMAIN:?set PROXY_DOMAIN in .env}"
+      - --path
+      - /var/lib/lego
+      - --deploy-hook
+      - /hooks/deploy-certificate.sh
+    restart: "no"
+
+  netbird-proxy:
+    image: netbirdio/reverse-proxy:latest
+    depends_on:
+      lego:
+        condition: service_completed_successfully
+    environment:
+      NB_PROXY_MANAGEMENT_ADDRESS: ${NB_PROXY_MANAGEMENT_ADDRESS:?set NB_PROXY_MANAGEMENT_ADDRESS in .env}
+      NB_PROXY_TOKEN: ${NB_PROXY_TOKEN:?set NB_PROXY_TOKEN in .env}
+      NB_PROXY_DOMAIN: ${PROXY_DOMAIN:?set PROXY_DOMAIN in .env}
+
+      # Serve private services on the proxy's embedded NetBird interface.
+      NB_PROXY_PRIVATE: "true"
+
+      # Keep the ordinary container listener local. Private overlay listeners
+      # use ports 80 and 443 independently of this address.
+      NB_PROXY_ADDRESS: 127.0.0.1:8443
+
+      # Enable wildcard certificate mode. Matching names use the certificate
+      # deployed by LEGO and bypass the proxy's built-in ACME issuance.
+      NB_PROXY_ACME_CERTIFICATES: "true"
+      NB_PROXY_CERTIFICATE_DIRECTORY: /certs
+      NB_PROXY_WILDCARD_CERT_DIR: /certs
+
+      # A wildcard covers one label, such as grafana.proxy.example.com, but not
+      # proxy.example.com or one.two.proxy.example.com.
+      NB_PROXY_REQUIRE_SUBDOMAIN: "true"
+      NB_PROXY_LOG_LEVEL: info
+    volumes:
+      - proxy_certs:/certs
+    restart: unless-stopped
+
+secrets:
+  cloudflare_dns_api_token:
+    file: ./secrets/cloudflare_dns_api_token
+
+volumes:
+  lego_state:
+  proxy_certs:
+```
+
+#### 现有自托管部署
+
+保留当前的管理、信令、中继、控制台、数据库和入口服务。如果栈中已有代理服务，只更改该服务并将 LEGO 添加到同一 Compose 项目。如果还没有代理，请将独立示例中的两个服务合并到当前项目中，并将代理连接到现有管理服务和 Docker 网络；[启用反向代理指南](/selfhosted/migration/enable-reverse-proxy)记录了这些自托管依赖项。
+
+首先，确定现有代理服务名称和证书卷：
+
+```bash
+docker compose config --services
+docker compose config | less
+```
+
+当代理已存在时，标准自托管 Compose 文件通常将其称为 `proxy`，证书卷称为 `netbird_proxy_certs`；定制部署可能使用不同名称。命名卷的作用域是其 Compose 项目，因此 LEGO 和代理必须引用**同一个现有卷键**。不要在单独的 Compose 项目中创建名称相似的卷。
+
+将新部署示例中的 `lego` 服务添加到现有 `services:` 映射中。将其证书挂载从 `proxy_certs:/certs` 更改为代理已挂载在 `/certs` 的卷。对于标准名称，合并后的部分如下：
+
+```yaml
+services:
+  # Keep all existing services.
+  lego:
+    image: goacme/lego:v5
+    environment:
+      CF_DNS_API_TOKEN_FILE: /run/secrets/cloudflare_dns_api_token
+    secrets:
+      - cloudflare_dns_api_token
+    volumes:
+      - lego_state:/var/lib/lego
+      - netbird_proxy_certs:/certs
+      - ./deploy-certificate.sh:/hooks/deploy-certificate.sh:ro
+    command:
+      - run
+      - --accept-tos
+      - --email
+      - ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      - --dns
+      - cloudflare
+      - --domains
+      - ${PROXY_DOMAIN:?set PROXY_DOMAIN in .env}
+      - --domains
+      - "*.${PROXY_DOMAIN:?set PROXY_DOMAIN in .env}"
+      - --path
+      - /var/lib/lego
+      - --deploy-hook
+      - /hooks/deploy-certificate.sh
+    restart: "no"
+
+  proxy:
+    image: netbirdio/reverse-proxy:latest # Keep the existing pinned image/tag.
+    # Also keep the existing networks, management dependency, env_file,
+    # logging, and every other deployment-specific setting.
+    volumes:
+      - netbird_proxy_certs:/certs
+
+secrets:
+  # Keep existing secrets and add this one.
+  cloudflare_dns_api_token:
+    file: ./secrets/cloudflare_dns_api_token
+
+volumes:
+  # Keep all existing volume declarations, including netbird_proxy_certs.
+  lego_state:
+  netbird_proxy_certs:
+```
+
+该片段仅示意合并点；它不能替代完整的自托管 Compose 文件。YAML 键只能出现一次，因此请将这些条目合并到现有的 `services:`、`secrets:` 和 `volumes:` 映射中，而不是添加这些部分的第二份副本。
+
+接下来，更新现有代理的配置来源。如果它使用 `env_file: ./proxy.env`，请替换 `proxy.env` 中冲突的行；如果使用 Compose 的 `environment:` 映射，则在那里更改：
+
+```bash
+NB_PROXY_PRIVATE=true
+NB_PROXY_ADDRESS=127.0.0.1:8443
+NB_PROXY_ACME_CERTIFICATES=true
+NB_PROXY_CERTIFICATE_DIRECTORY=/certs
+NB_PROXY_WILDCARD_CERT_DIR=/certs
+NB_PROXY_REQUIRE_SUBDOMAIN=true
+NB_PROXY_LOG_LEVEL=info
+```
+
+不要追加重复变量：替换现有值，例如 `NB_PROXY_ADDRESS=:8443`。保留当前的 `NB_PROXY_DOMAIN`、`NB_PROXY_TOKEN`、`NB_PROXY_MANAGEMENT_ADDRESS`、内部 Docker 网络和管理服务依赖项。
+
+要使此代理集群完全私有，只需移除指向代理的公网路由：其主机 `ports:`、通用 Traefik TCP 透传标签，或 Caddy、NGINX、负载均衡器的等效路由。如果控制台和管理 API 仍使用主 NetBird 入口，请勿移除它。当没有入口代理连接到此监听器时，也可以移除 `NB_PROXY_PROXY_PROTOCOL` 和 `NB_PROXY_TRUSTED_PROXIES` 等 Proxy Protocol 设置。
+
+验证合并后的配置，签发初始证书，然后仅重建代理服务。如果你的服务名称不同，请替换下面的 `proxy`：
+
+```bash
+docker compose config --quiet
+docker compose run --rm lego
+docker compose up -d --no-deps --force-recreate proxy
+```
+
+在 LEGO 命令成功且共享卷包含 `wildcard.crt` 和 `wildcard.key` 之前，不要重建代理。
+
+如果现有集群必须继续服务任何公共服务，请保留其公网入口；仅添加 LEGO 不会使其私有。要同时运行公共和零入站的私有服务，请为私有服务使用单独的代理集群、域名和令牌。
+
+对于多主机代理集群，本地 Docker 命名卷不会在主机之间共享。请运行一个 LEGO 签发器并将 `/certs` 放在共享文件系统上，或安全地将每份续期后的证书对分发到每个副本。不要让每个副本独立签发同一张通配符证书。
+
+在生产环境中，请将两个镜像都固定到经过测试的补丁版本。本示例遵循 LEGO v5 语法，其中 `run` 位于其标志之前。如果你使用 LEGO v4，请在调整命令和钩子变量时遵循 [v4 到 v5 迁移指南](https://go-acme.github.io/lego/migration/)。如果复用现有 LEGO v4 存储目录，LEGO 在任何其他 v5 命令之前需要一次性存储迁移，因为目录结构和 JSON 文件内容都发生了变化：
+
+```bash
+docker compose run --rm lego migrate --path /var/lib/lego
+```
+
+这里有意没有 `ports:` 部分。代理出站连接到管理服务，并在其内嵌 NetBird 接口上接受私有服务流量。保持主机对公网 80 和 443 端口的防火墙规则关闭，作为第二层保护。
+
+如果你在改造现有公共部署，还要移除任何 Traefik 标签、Caddy 或 NGINX 上游、负载均衡器目标，以及将公网流量路由到代理的主机网络。请注意，仅 Compose 中没有 `ports:` 条目是不够的——如果另一个容器可以通过共享 Docker 网络访问代理，仍然不行。
+
+生产环境中将 `NB_PROXY_LOG_LEVEL` 保持为 `info`。调试日志可能包含完整的服务映射和敏感的上游授权标头值。
+
+## 启动私有代理
+
+一切就绪后，启动该栈：
+
+```bash
+docker compose up -d
+```
+
+Compose 首先运行 LEGO。LEGO 创建 DNS-01 验证，获取证书，运行部署钩子并成功退出。只有在初始 `wildcard.crt` 和 `wildcard.key` 文件可用后，代理才会启动。
+
+查看两个服务的日志：
+
+```bash
+docker compose logs lego
+docker compose logs netbird-proxy
+```
+
+代理日志应报告已为 `*.proxy.example.com` 加载通配符证书、正在监视 `/certs`，并已启用私有入站监听器。在 NetBird 控制台中，打开**网络 > 反向代理 > 集群**，确认集群在线并显示 **Private** 能力。如果这些都正常，你就可以继续了。
+
+只有 `netbird-proxy` 容器会向 NetBird 注册；LEGO 助手不会出现在控制台中。使用相同 `NB_PROXY_TOKEN` 和 `NB_PROXY_DOMAIN` 的副本会显示为一个集群（带已连接代理计数），而非独立的集群行。
+
+## 创建仅 NetBird 访问的服务
+
+现在发布运行示例中的 Grafana 仪表盘：
+
+1. 打开**网络 > 反向代理 > 服务**，添加一个 HTTP 服务。
+2. 使用证书覆盖的单标签子域：对 `grafana.proxy.example.com` 使用 `grafana`。
+3. 选择此代理集群，并将应用目标指向 Grafana 实例。
+4. 在**认证**选项卡上，启用[仅 NetBird 访问](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)。
+5. 选择一个或多个访问组并保存服务。
+
+NetBird 只向这些组允许的对等节点发送私有服务 DNS 记录。该记录指向内嵌代理对等节点，私有 HTTPS 监听器在那里通过 NetBird overlay 接受连接。
+
+请注意，仅 NetBird 访问适用于 HTTP 服务。对于 TCP、UDP 或 TLS 透传服务，请使用适合这些服务模式的访问控制。
+
+## 自动续期证书
+
+LEGO 的 `run` 命令在证书缺失时获取证书，或在证书符合续期条件时续期。将同一个一次性 Compose 服务安排为每天一到两次运行。例如，从主机的 crontab：
+
+```text
+37 3 * * * cd /opt/netbird-private-proxy && /usr/bin/docker compose run --rm lego >> /var/log/netbird-lego.log 2>&1
+```
+
+使用部署目录的绝对路径，并选择非午夜的开始时间。LEGO 还会为自动续期添加一个小的时间随机延迟。部署钩子仅在证书签发或续期后运行，代理会热重载更新后的证书对，无需重启。
+
+请备份 `lego_state` 和 `proxy_certs` 两个卷。前者包含可靠续期所需的 ACME 账户和证书状态，后者包含代理提供的 `wildcard.crt` 和 `wildcard.key` 文件。只恢复其中一个会导致无法续期，或在下次签发前无法提供流量。
+
+## 验证结果
+
+从获授权的 NetBird 对等节点：
+
+```bash
+getent hosts grafana.proxy.example.com
+curl -v https://grafana.proxy.example.com/
+```
+
+主机名应解析到一个 NetBird 地址，且 `curl` 应能验证证书而无需 `-k`。从 NetBird 网络外的设备，Grafana 仪表盘应没有可用的公网地址，也没有可达的公网监听器。
+
+还要用选定访问组之外的 NetBird 对等节点测试。它不应获得该私有服务的访问权限。
+
+## 为什么使用这三项证书设置
+
+| 设置 | 用途 |
+| --- | --- |
+| `NB_PROXY_ACME_CERTIFICATES=true` | 激活支持通配符证书目录的代理证书管理器。 |
+| `NB_PROXY_CERTIFICATE_DIRECTORY=/certs` | 选择共享证书/缓存目录。 |
+| `NB_PROXY_WILDCARD_CERT_DIR=/certs` | 加载匹配的 `.crt`/`.key` 对，提取通配符 SAN，并按 SNI 选择。 |
+
+对于已加载通配符覆盖的域名，代理提供 LEGO 的证书并跳过内置签发。不匹配的域名会回退到代理内置的 ACME 客户端。在代理完全私有时该回退无法完成，因此每个服务名称都必须匹配某个外部签发的通配符。`NB_PROXY_REQUIRE_SUBDOMAIN=true` 会阻止使用裸集群域名，但自定义域名仍需要自己的匹配证书对。
+
+如果你只需要一个外部管理的证书且不想要任何 ACME 回退，请改用静态证书模式：
+
+```yaml
+NB_PROXY_ACME_CERTIFICATES: "false"
+NB_PROXY_CERTIFICATE_DIRECTORY: /certs
+NB_PROXY_CERTIFICATE_FILE: wildcard.crt
+NB_PROXY_CERTIFICATE_KEY_FILE: wildcard.key
+```
+
+在静态模式下移除 `NB_PROXY_WILDCARD_CERT_DIR`。相同的共享卷、部署钩子、续期计划和热重载行为仍然适用。[无公网入站端口的私有代理](/use-cases/security/private-no-inbound)介绍了这种静态证书变体。
+
+## 故障排查
+
+- **代理退出并报 `no .crt files found`：** LEGO 未签发初始证书，或其钩子未部署证书。启动代理前请检查 LEGO 日志。
+- **代理无法读取私钥：** 确认钩子已完成，且文件归 UID/GID 1000 所有，密钥可被该用户读取。
+- **某个服务一直处于证书待处理状态：** 确认其主机名恰好是通配符下一级标签。`*.proxy.example.com` 覆盖 `grafana.proxy.example.com`，不覆盖 `proxy.example.com` 或 `one.two.proxy.example.com`。
+- **DNS-01 验证超时：** 检查提供商名称、凭据变量、区域权限和权威 DNS 传播。参见 LEGO 的 [DNS-01 指南](https://go-acme.github.io/lego/obtain/dns01/)。
+- **客户端报告颁发者不受信任：** 确保 Compose 命令使用生产 ACME 服务器。Let's Encrypt 暂存服务签发的证书故意不受信任。
+- **续期后的证书未提供：** 在代理日志中查找证书重载消息，并确认钩子已替换共享卷中的 `wildcard.crt` 和 `wildcard.key`。
+- **服务仍可公开访问：** `NB_PROXY_PRIVATE` 不会禁用普通监听器。确认它绑定到 loopback、Docker 没有主机端口绑定，且没有入口代理或负载均衡器仍在路由到该容器。
+
+## 回顾
+
+用一口气把整套配置映射到 Grafana 示例：
+
+- LEGO 通过 DNS TXT 记录证明对 `proxy.example.com` 的所有权，并获取通配符证书。没有任何入站连接到达主机。
+- 部署钩子将证书和密钥放入与代理共享的卷，代理在每次续期时热重载它们。
+- 代理以 `NB_PROXY_PRIVATE=true` 运行，不发布端口，普通监听器绑定到 loopback，因此其唯一的入站路径是 NetBird overlay。
+- Grafana 服务使用仅 NetBird 访问，因此只有选定访问组中的对等节点能解析并访问 `grafana.proxy.example.com`，且访问时会获得浏览器信任的证书。
+
+## 相关文档
+
+- [无公网入站端口的私有代理](/use-cases/security/private-no-inbound)：此配置的简洁静态证书变体
+- [自带代理](/manage/reverse-proxy/bring-your-own-proxy)：账户范围的代理令牌和集群注册
+- [反向代理认证与仅 NetBird 访问](/manage/reverse-proxy/authentication)
+- [LEGO：DNS 提供商](https://go-acme.github.io/lego/dns/)
+- [LEGO：获取或续期证书](https://go-acme.github.io/lego/usage/cli/renew-a-certificate/)
+- [LEGO：自动续期指南](https://go-acme.github.io/lego/advanced/tips/)

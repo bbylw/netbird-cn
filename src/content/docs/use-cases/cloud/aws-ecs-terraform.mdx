@@ -1,0 +1,120 @@
+---
+title: "示例"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 示例
+
+## AWS ECS 上的 NetBird 客户端（Terraform）
+
+<p>
+    <img src="/docs-static/img/use-cases/examples/wiretrustee-on-aws-ecs.png" alt="高层架构图" width="400"/>
+</p>
+
+在 AWS 云中运行容器的一种常见方式是使用弹性容器服务（Elastic Container Service，ECS）。ECS 是一项完全托管的容器编排服务，可轻松部署、管理和扩展容器化应用。
+
+将这类基础设施置于严格安全组和私有子网等安全护栏之后，是最佳实践也很常见。
+
+此外，许多系统管理员和开发人员的常规操作是连接到运行公司软件的服务器，以排查故障、验证输出甚至安装依赖。如果你的系统运行在私有网络中，你有几种选择来允许与该网络中的主机通信：
+* 添加[堡垒机](https://en.wikipedia.org/wiki/Bastion_host)或[跳板机](https://en.wikipedia.org/wiki/Jump_server)。
+* 连接[站点到站点](https://en.wikipedia.org/wiki/Virtual_private_network#Types) VPN。
+* [远程访问](https://en.wikipedia.org/wiki/Virtual_private_network#Types) VPN。
+* 在服务器的安全组中允许 IP 地址。
+
+所有这些选项都是有效的，且多年来已被证明可行，但它们会带来一些成本，在短到中期你就会开始面对：
+* 实施难度大。
+* 防火墙配置脆弱。
+* 又多了一台需要加固和维护的服务器。
+
+**在本示例中，我们将运行一个配置为 ECS 守护进程集（DaemonSet）的 NetBird 客户端，并使用 Terraform 进行部署。**
+
+这使你可以：
+
+* 将 NetBird 作为 ECS 原生服务运行，可以像管理其他服务一样管理维护它。
+* 连接到运行在私有子网中的 EC2，无需开放防火墙规则或配置堡垒机。
+* 访问连接到你的 NetBird 网络并运行在任何地方的其他服务。
+
+### 要求
+* Terraform > 1.0。
+* 一个带有安装密钥的 NetBird 账户。
+* 网络中另一个用于验证连接的 NetBird 客户端（可能是你的笔记本或运行本示例的机器）。
+* 已安装 [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html)。
+* 一个 [AWS 账户](https://aws.amazon.com/free/)。
+* 你的 AWS 凭证。你可以[在此页面创建新的访问密钥](https://console.aws.amazon.com/iam/home?#/security_credentials)。
+### 注意
+
+<Note>
+    开始本示例之前，请注意从中创建资源可能会产生 AWS 费用。
+</Note>
+
+### 入门
+
+克隆本仓库，并按照[此处](https://learn.hashicorp.com/tutorials/terraform/install-cli?in=terraform/aws-get-started)的指南下载并安装 Terraform。
+
+登录 https://app.netbird.io 并[将你的机器添加为对等节点](https://app.netbird.io/add-peer)。在出现的安装说明中，点击 `Generate Key` 创建并复制安装密钥。或者，在 `Settings` → `Setup Keys` 下创建一个。
+
+使用文本编辑器编辑 [variables.tf](https://github.com/wiretrustee/wiretrustee-examples/tree/master/ecs-client-daemon/variables.tf) 文件，用你的安装密钥更新 `wt_setup_key` 变量。同时，确保 `ssh_public_key_path` 变量指向正确的公钥路径。如有必要，根据你的要求及其描述更新其余变量。
+
+在继续之前，你还可以更新 [provider.tf](https://github.com/wiretrustee/wiretrustee-examples/tree/master/ecs-client-daemon/provider.tf) 以配置合适的 AWS 区域和默认标签。
+
+#### 使用 Terraform 创建资源
+按照以下步骤运行 terraform 并创建测试环境：
+
+1. 从克隆仓库的根目录进入 ecs-client-daemon 文件夹，运行 terraform init 下载本示例中使用的模块和提供程序。
+```shell
+cd ecs-client-daemon
+terraform init
+```
+2. 运行 terraform plan 获取预估的变更
+```shell
+terraform plan -out plan.tf
+```
+3. 运行 terraform apply 创建你的基础设施
+```shell
+terraform apply plan.tf
+```
+
+#### 验证部署
+几分钟后，自动伸缩组将启动一个 EC2 实例，你将在其中看到 NetBird 的 ECS 守护进程服务正在运行。因此，我们可以前往 [NetBird 控制台](https://app.netbird.io)，选择运行 NetBird 的节点的 IP，然后通过 ssh 连接到该节点。对于 Unix 系统：
+```shell
+ssh ec2-user@100.64.0.200
+```
+登录后，你应该能够使用 docker 命令查看正在运行的容器：
+```shell
+sudo docker ps
+```
+
+#### 删除示例中使用的基础设施资源
+完成示例验证后，你可以按以下步骤移除资源：
+1. 运行带有 `-destroy` 标志的 terraform plan
+```shell
+terraform plan -out plan.tf -destroy
+```
+2. 然后执行 apply 命令：
+```shell
+terraform apply plan.tf
+```
+
+## Docker 中的 NetBird 客户端
+
+运行 NetBird 客户端应用最简单的方法之一是使用预构建的 [Docker 镜像](https://hub.docker.com/r/netbirdio/netbird)。
+
+**前置条件：**
+* **已安装 Docker。**
+   如果你尚未安装 docker，请参阅官方 [Docker 网站](https://docs.docker.com/get-docker/)上的安装指南。
+* **NetBird 账户。**
+   在 [app.netbird.io](https://app.netbird.io/) 注册一个。
+
+你需要获取一个[安装密钥](/manage/peers/register-machines-using-setup-keys)，以将 NetBird 客户端与你的账户关联。
+
+安装密钥可在 NetBird 管理控制台的 `Settings` → `Setup Keys` 下找到。
+
+设置 ```NB_SETUP_KEY``` 环境变量并运行命令。
+
+```bash
+docker run --rm --name PEER_NAME --hostname PEER_NAME --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --cap-add=SYS_RESOURCE -d -e NB_SETUP_KEY=<SETUP KEY> -v netbird-client:/var/lib/netbird netbirdio/netbird:latest
+```
+
+就是这样！尽情使用 NetBird 吧。
+
+如果你想了解如何在 AWS ECS 上运行 NetBird 客户端，请参阅[本指南](#net-bird-client-on-aws-ecs-terraform)。

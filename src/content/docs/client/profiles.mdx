@@ -1,0 +1,330 @@
+---
+title: "使用配置文件在 NetBird 账户间切换"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用配置文件在 NetBird 账户间切换
+
+NetBird 支持在单台设备上使用多个配置文件，方便在工作、家庭或其他网络之间切换。
+一次只有一个配置文件处于活动状态，切换只需点击一下。
+
+此功能还使你能够在自托管和云版 NetBird 账户之间无缝切换，
+而无需同时处理多个配置文件。
+
+<p>
+    <img src="/docs-static/img/client/profiles/profiles.png" alt="NetBird 桌面应用中的配置文件选择器" className="imagewrapper"/>
+</p>
+
+## NetBird 配置文件 GUI 快速入门
+
+1. 打开桌面应用。NetBird 会自动创建一个 `default` 配置文件。
+2. 打开 **设置 → 配置文件** 并选择 **添加配置文件**。
+3. 为配置文件指定一个易于识别的名称，并配置它连接到 NetBird 云版还是自托管管理 URL。
+4. 在主窗口或托盘菜单的选择器中选择该配置文件。
+
+选择某个配置文件会使其变为活动状态并自动连接。首次使用某个配置文件时，如有需要，NetBird 会打开浏览器身份验证流程。之后的切换会复用该配置文件保存的登录状态。当配置文件设置页面因管理而打开时，选择配置文件不会中断你正在编辑的配置文件。
+
+## 在 GUI 中管理配置文件
+
+打开 **设置 → 配置文件** 可以：
+
+* **添加** 一个带有友好名称的配置文件。名称无需唯一，因为每个配置文件都有一个生成的 ID。
+* **编辑或重命名** 现有配置文件，包括其管理 URL。
+* **删除** 任何非活动配置文件。活动和默认配置文件无法移除。
+* 通过分配的工作、家庭、默认或其他类型图标识别配置文件。
+
+<p>
+    <img src="/docs-static/img/client/profiles/profiles-edit.png" alt="NetBird 桌面应用中的配置文件设置" className="imagewrapper"/>
+</p>
+
+## 什么是配置文件？
+
+**配置文件** 是你的 NetBird 配置集合：WireGuard 密钥、登录状态和网络设置全部放在一个文件中。
+可以把它看作你机器上一个独立的"NetBird 账户"：
+
+- **默认配置文件**
+  在首次运行或升级后自动创建。
+- **自定义配置文件**
+  你自己添加的任意数量的额外配置文件（如 `work`、`home`、`test`）。
+
+### 名称与 ID
+
+每个配置文件有两部分：
+
+- **名称**：你选择的自由格式、便于阅读的标签（如 `work`）。名称仅用于显示，**不必唯一**：你可以有两个都名为 `work` 的配置文件。
+- **ID**：创建配置文件时自动生成的唯一标识符。ID 也是配置文件在磁盘上的文件名（`<id>.json`）。CLI 显示 ID 的简短 8 字符形式，足以识别和选择配置文件。
+
+`default` 配置文件是特殊的：其 ID 始终是 `default`。你可以重命名它的显示标签，但它保留该保留 ID 且无法被移除。
+
+默认配置文件在 NetBird 状态目录中存储为 `default.json`。新配置文件存储在 `profiles.v1` 子目录中，文件名为 `<id>.json`：
+
+| 操作系统 | 默认状态目录 | 额外配置文件示例 |
+| --- | --- | --- |
+| Linux 和 macOS | `/var/lib/netbird/` | `/var/lib/netbird/profiles.v1/<id>.json` |
+| FreeBSD | `/var/db/netbird/` | `/var/db/netbird/profiles.v1/<id>.json` |
+| Windows | `%ProgramData%\Netbird\` | `%ProgramData%\Netbird\profiles.v1\<id>.json` |
+
+较早版本的配置文件保留在其各自的按用户子目录中，例如 `/var/lib/netbird/<username>/<id>.json`。
+
+每个配置文件都有一个所有者，只有所有者才能使用它。参见 [配置文件所有权与守护进程访问](/client/profile-ownership)。
+
+`NB_STATE_DIR` 会覆盖默认状态目录。请将配置文件视为凭据：手动维护前请先停止服务，限制访问，常规的配置文件管理请使用 GUI 或 CLI。
+
+---
+
+## 为什么要使用配置文件？
+
+- 在多个 NetBird 网络/账户之间 **无缝切换**
+- **无需手动更新配置文件**：所有配置都通过 CLI 或 GUI 管理
+- **持久状态**：你上次活动的配置文件会在启动时重新连接
+- **安全的默认值**：你不会意外移除活动/默认配置文件
+
+---
+
+## 从旧版本升级
+
+如果你从不支持配置文件的 NetBird `0.52.0` 以下版本升级，会发生以下情况：
+
+* 在升级后的首次启动时，你现有的配置 `/etc/netbird/config.json`（或 Windows 上的等效文件）会自动
+复制到名为 `default` 的新配置文件中。
+* `default` 配置文件被设为活动状态，你可以立即开始使用它。
+
+## 禁用配置文件功能
+
+在某些环境中，你可能希望完全禁用配置文件功能。这在以下情况下很有用：
+
+* **受管环境**：用户不应能在不同的 NetBird 账户之间切换
+* **安全策略**：要求单一、固定的配置
+* **自动化部署**：配置文件切换可能会干扰操作
+
+要在安装服务时禁用配置文件功能，可以使用 `--disable-profiles` 标志：
+
+```shell
+sudo netbird service install --disable-profiles
+```
+
+或者，可以设置 `NB_DISABLE_PROFILES` 环境变量。请把它放在 `sudo` 之后，因为 `sudo` 会丢弃你在 shell 中导出的变量：
+
+```shell
+sudo NB_DISABLE_PROFILES=true netbird service install
+```
+
+当配置文件被禁用时：
+
+* 用户无法创建、切换或移除配置文件
+* 配置文件管理界面被禁用
+* 所有与配置文件相关的 CLI 命令都被禁用
+* 客户端使用单一、固定的配置运行
+* 配置文件切换被完全阻止
+
+<Note>
+    你还可以使用 `--disable-update-settings` 标志或 `NB_DISABLE_UPDATE_SETTINGS` 环境变量禁用更新设置功能。这会阻止用户修改任何配置设置，在受管环境中提供额外的控制层。
+</Note>
+
+---
+
+## 配置文件 CLI 命令
+
+使用 CLI 可以轻松管理配置文件。主命令是：
+
+```bash
+netbird profile <add|list|select|rename|remove|claim> [name|handle]
+````
+
+<Note>
+    `select`、`rename` 和 `remove` 接受配置文件 **句柄**（按优先级顺序）：
+    完整 ID、唯一名称或唯一 ID 前缀。`add` 接受自由格式的名称。
+    参见 [名称与 ID](#names-and-ids) 了解配置文件名称与其 ID 的区别。
+</Note>
+
+### 添加新配置文件
+
+要创建新配置文件，请使用命令：
+
+```bash
+netbird profile add <PROFILE_NAME>
+```
+
+例如，下面的命令会创建一个名为 `work` 的新配置文件：
+
+```bash
+netbird profile add work
+```
+
+成功后会打印新配置文件的短 ID 和名称：
+
+```text
+Profile added: a1b2c3d4  work
+```
+
+此命令在后台执行以下操作：
+
+* 生成唯一 ID，并在你的配置文件夹中创建 `<id>.json` 文件。
+* 使客户端保持断开状态，直到你运行 `netbird up` 或 `netbird login`。
+
+配置文件名称不必唯一。如果另一个配置文件已经使用了相同名称，新配置文件仍会被创建（带有自己的 ID），并打印一条警告：
+
+```text
+Warning: 1 other profile(s) already use the name "work".
+Use `netbird profile list --show-id` to disambiguate later.
+Profile added: e5f6a7b8  work
+```
+
+### 重命名配置文件
+
+你可以随时更改配置文件的显示名称，而不影响其 ID、配置或登录状态。配置文件的 `<id>.json` 文件保持不变，只有其中存储的名称发生变化。
+
+```bash
+netbird profile rename <HANDLE> <NEW_PROFILE_NAME>
+```
+
+句柄可以是配置文件的当前名称、完整 ID 或唯一 ID 前缀。例如，要将 `work` 配置文件重命名为 `office`：
+
+```bash
+netbird profile rename work office
+```
+
+成功后：
+
+```text
+Profile renamed from work to office
+```
+
+有几点需要注意：
+
+* 新名称是自由格式的，**不必唯一**。如果另一个配置文件已经使用它，重命名仍会成功并打印警告（与 `add` 相同）。
+* **默认配置文件可以重命名**。其标签在所有显示位置都会改变，但它保留其保留的 `default` ID，且仍无法被移除。
+* 如果句柄有歧义或不匹配任何配置文件，你会得到与 `select` 和 `remove` 相同的错误（见下文），并指向 `--show-id`。
+
+### 列出配置文件
+
+下面的命令会列出所有可用配置文件及其状态：
+
+```bash
+netbird profile list
+```
+
+例如，运行此命令可能输出：
+
+```text
+NAME     ACTIVE
+work     *
+default
+home
+```
+
+该列表只显示你拥有的配置文件。`ACTIVE` 列中的 `*` 标记活动配置文件；非活动配置文件该列为空。
+
+要同时显示每个配置文件的短 ID，请添加 `--show-id` 标志：
+
+```bash
+netbird profile list --show-id
+```
+
+```text
+ID        NAME     ACTIVE
+a1b2c3d4  work     *
+default   default
+e5f6a7b8  home
+```
+
+当多个配置文件同名时，这很有用。ID 列使你可以区分它们，并按 ID 前缀选择或移除正确的那个。
+
+要显示每个配置文件的所有者，请添加 `--show-owner`。要为用户认领配置文件，参见 [认领配置文件](/client/profile-ownership#claim-a-profile)。
+
+### 选择（切换）配置文件
+
+要切换到特定配置文件，请使用：
+
+```bash
+netbird profile select <handle>
+```
+
+句柄可以是完整 ID、配置文件名称或唯一 ID 前缀：
+
+```bash
+netbird profile select home       # by name
+netbird profile select e5f6a7b8   # by ID prefix
+```
+
+成功的命令会输出当前活动配置文件的短 ID：
+
+```text
+Profile switched to: e5f6a7b8
+```
+
+如果句柄不匹配任何配置文件，你会看到：
+
+```text
+Error: profile "home" not found
+```
+
+如果句柄有歧义（例如多个配置文件共用一个名称），命令会列出候选项并告诉你如何消除歧义：
+
+```text
+Error: name "work" is ambiguous (2 profiles share this name)
+Run `netbird profile list --show-id` to see IDs, then select by ID prefix:
+  netbird profile select|remove <id-prefix>
+```
+
+`netbird profile select` 会在 NetBird 已连接时将其断开，即使你选择的是已经活动的配置文件。请运行 `netbird up` 以使用所选配置文件连接。如果该配置文件从未登录过，`netbird up` 会为其登录。
+
+在桌面应用中，选择配置文件会建立连接，因此你无需运行 `netbird up`。如果该配置文件的会话已过期（由于账户的登录过期或不活动过期），你必须重新登录，配置文件才能连接。
+
+### 移除配置文件
+
+要移除配置文件，请使用：
+
+```bash
+netbird profile remove <handle>
+```
+
+与 `select` 一样，句柄可以是完整 ID、唯一名称或唯一 ID 前缀：
+
+```bash
+netbird profile remove home
+```
+
+如果成功，会打印被移除配置文件的完整 ID，以便你确认某个名称或前缀解析到的具体是哪一个配置文件：
+
+```text
+Profile removed: e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0
+```
+
+你不能移除活动配置文件。如果你试图移除的配置文件是活动的，你会看到错误：
+
+```text
+Cannot remove active profile: e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0
+```
+
+**默认配置文件也无法被移除**（但可以重命名）：
+
+```text
+cannot remove default profile with name: default
+```
+
+如果句柄不匹配任何配置文件，你会看到：
+
+```text
+Error: profile "home" not found
+```
+
+如果句柄匹配多个配置文件，则不会移除任何配置文件，命令会指向 `--show-id`（与 `select` 相同）。
+
+此命令在后台执行以下操作：
+
+* 从你的配置文件夹中移除该配置文件的 `<id>.json` 和 `<id>.state.json` 文件。
+
+---
+
+### 使用 `--profile` 标志
+
+你可以对任何 NetBird CLI 命令使用 `--profile` 标志，指定该命令使用哪个配置文件。
+这适用于在特定上下文中运行命令，而无需手动切换配置文件。
+
+```bash
+netbird up --profile work
+netbird login --profile home
+```
+
+该值会按句柄解析（完整 ID、唯一名称或唯一 ID 前缀），方式与 `profile select` 相同。NetBird 会切换到解析出的配置文件，然后在后台运行该命令。如果该配置文件是新的且尚未使用，系统会提示你进行身份验证。

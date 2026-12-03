@@ -1,0 +1,363 @@
+---
+title: "端口与防火墙"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = 'NetBird 的端口、端点和防火墙配置，包括 Windows 和 Linux 上基于主机的防火墙行为。'
+
+# 端口与防火墙
+
+NetBird 客户端不需要你的网络防火墙开放任何入站端口——对等节点发起的所有连接都是出站的，并使用 ICE/STUN 进行 NAT 穿透。在主机上，NetBird 会自动管理规则以允许其 `wt0` 接口上的流量。本页面涵盖两个层面：应在边界防火墙上允许哪些出站端点，以及出现问题时 NetBird 如何与基于主机的防火墙（UFW、firewalld、Windows 防火墙）交互。
+
+<Note>
+    本页面列出的端点和 IP 适用于 **NetBird 云版**。如果你自托管 NetBird，你的客户端将连接到你自己的服务端点——请参阅[自托管指南的端口要求](/selfhosted/selfhosted-guide#port-requirements)。
+</Note>
+
+## 网络防火墙端口
+
+本节介绍**网络/边界防火墙**的要求（例如 Fortigate、pfSense、云安全组）。对于基于主机的防火墙（Windows 防火墙、UFW、iptables），请参阅下文的[基于主机的防火墙](#host-based-firewalls)。
+
+### 入站端口
+
+NetBird 客户端无需开放任何入站端口；它在信令和中继服务的支持下协商连接。
+
+<Note>
+    NetBird 对等节点使用 UDP 上的 WireGuard（默认端口 `51820`），但你无需开放该端口的入站连接。对等节点以出站方式连接并使用打洞技术。如果无法建立直接连接，它们会回退到 UDP/443（QUIC）或 TCP/443（WebSocket）上的中继。针对 UDP 端口 51820 的出站规则同样不会可靠地起作用：对等节点发送数据的端口，是对方前面的 NAT 为其分配的端口，通常并不是 51820。如果你的策略要求固定端口，请参阅[用于站点到站点防火墙规则的静态对等节点端口](#static-peer-ports-for-site-to-site-firewall-rules)。
+</Note>
+
+### 出站端口
+
+NetBird 通常不需要开放端口，但有时你或你的 IT 团队需要保护并验证所有出站流量，这可能会影响 NetBird 客户端连接到[控制平面](/about-netbird/how-netbird-works)和协商点对点连接的方式。
+
+<Note>
+    在限制更严格的网络中，**建议**允许下方的出站 **P2P (STUN)** 和**中继**服务，以获得可靠的对等连接。这也能提高[路由对等节点](/manage/networks/how-routing-peers-work)的可靠性。
+</Note>
+<Note>
+    如果使用 `fail2ban` 或类似工具，你应该将下方每个 netbird.io 端点加入白名单。
+</Note>
+
+* 管理服务：
+  * **端点**：api.netbird.io
+    * **端口**：TCP/443
+    * **IPv4**：35.186.199.111, 85.9.201.14, 85.9.206.109, 213.163.201.31, 213.163.206.27, 85.9.196.80, 209.151.150.249
+    * **IPv6**：2600:1901:0:adb3::, 2a04:3542:1000:910:2465:1fff:fe8a:5597, 2a04:3542:1000:910:2465:1fff:fe8a:2f9a, 2a04:3543:1000:2310:2465:1fff:fe8a:5f8d, 2a04:3543:1000:2310:2465:1fff:fe8a:1308, 2605:7380:8000:1000:2465:1fff:fe8a:3b62, 2605:7380:8000:1000:2465:1fff:fe8a:4dcd
+
+
+* 信令服务：
+  * **端点**：signal.netbird.io
+    * **端口**：TCP/443
+    * **IPv4**：35.186.199.111, 85.9.201.14, 85.9.206.109, 213.163.201.31, 213.163.206.27, 85.9.196.80, 209.151.150.249
+    * **IPv6**：2600:1901:0:adb3::, 2a04:3542:1000:910:2465:1fff:fe8a:5597, 2a04:3542:1000:910:2465:1fff:fe8a:2f9a, 2a04:3543:1000:2310:2465:1fff:fe8a:5f8d, 2a04:3543:1000:2310:2465:1fff:fe8a:1308, 2605:7380:8000:1000:2465:1fff:fe8a:3b62, 2605:7380:8000:1000:2465:1fff:fe8a:4dcd
+
+* P2P (STUN) 服务：
+  * **端点**：stun.netbird.io
+    * **端口范围**：UDP/80,443,3478,5555
+    * **IPv4**：该列表是动态且按地域分布的；我们建议你使用以下命令检查最近的集群：
+        * `nslookup stun.netbird.io`
+    * 在限制更严格的环境中，如果没有针对 STUN 的防火墙规则，`netbird status` 将显示 `keepalive ping failed` 错误
+        * 示例 `nftables` 出站防火墙规则：`ip daddr stun.netbird.io udp dport { 80, 443, 3478, 5555 } accept`
+        * 请注意，`nftables` 仅在加载规则集时解析主机名，将规则固定到当时解析出的 IP。由于地址池是动态且按地域分布的，请定期重新加载规则集，或通过其他方式保持允许列表更新。
+* 中继服务（TCP/QUIC）：
+  * **端点**：*.relay.netbird.io 和 relay.netbird.io
+  * **端口**：TCP/443（WebSocket）和 UDP/443（QUIC）
+  * v0.36.0 及更高版本的客户端会同时尝试两种传输方式，并使用最先连接成功的一种。如果 UDP/443 被阻止，客户端会回退到 TCP/443 上的 WebSocket，因此 QUIC 是一种优化，而非必需。
+  * **IPv4**：该列表是动态且按地域分布的。`netbird status -d` 的输出会显示你正在连接的中继。
+  * 建议尽可能对 `*.relay.netbird.io` 使用通配符，以避免中断。
+* 中继服务（旧版）：
+  * **端点**：turn.netbird.io
+    * **仅用于旧版回退**：v0.29.0 之前的客户端需要。较新的客户端通过上述 NetBird 中继服务进行中继，只有在该中继不可达时才回退到此 TURN 中继。
+    * **端口范围**：UDP/80,443 和 TCP/443-65535
+    * **IPv4**：该列表是动态且按地域分布的；我们建议你使用以下命令检查最近的集群：
+        * `nslookup turn.netbird.io`
+    * 在限制更严格的环境中，如果没有针对中继的防火墙规则，`netbird status` 将显示 `keepalive ping failed` 错误
+        * 示例 `nftables` 出站防火墙规则：`ip daddr turn.netbird.io tcp dport 443-65535 accept`
+
+<Note>
+    以 <a href="/docs-static/files/netbird-cloud-endpoints.json" download>JSON 格式</a>下载 NetBird 云版 STUN 和中继端点及端口要求的完整列表。
+</Note>
+
+## 企业防火墙
+
+NetBird 设计为可在无需入站规则的情况下穿透企业防火墙。对等节点始终主动向外发起连接，因此防火墙看到的是普通的出站 HTTPS 和 UDP 会话。当防火墙确实造成阻碍时，常见原因有：它阻止了直接点对点连接所依赖的出站 UDP，限制了控制平面所需的出站 TCP/443（端口被封锁、强制代理或严格的目的地出口管控），或者对加密流量进行检查（TLS/SSL 拦截或深度包检测）。
+
+这些情况的结果不同。阻止出站 UDP 是较轻的情况：NetBird 会回退到 TCP/443 上的中继，因此对等节点仍保持连接，只是经中继而非直连。失去控制平面则是破坏性更强的情况：如果客户端无法通过 TCP/443 访问管理、信令或中继端点，或者防火墙拦截了 TLS，它可能完全无法连接。以下两项设置可覆盖大多数产品：
+
+1. **将 NetBird 端点加入白名单**，来自上文的[出站端口](#outbound-ports)，在防火墙支持的情况下按域名放行（`*.netbird.io`，以及中继服务器的 `relay.netbird.io` 和 `*.relay.netbird.io`）。允许出站 **P2P (STUN)** 端点可实现直接、低延迟的连接。直接连接还需要允许发往对等节点自身发现地址的出站 UDP，因此只允许发往 NetBird 端点的 UDP 的防火墙仍会回退到中继。中继端点提供了该回退能力。
+2. **将这些相同的域名从 TLS/SSL 检查和深度包检测中排除。** 拦截 NetBird 的控制平面或中继流量可能会中断会话，或将其推到较慢的中继路径上。排除范围应限定在 NetBird 域名，而不是全面关闭检查。`*.netbird.io` 通配符通常不匹配更深层的 `*.relay.netbird.io` 中继主机名，因此请显式排除 `relay.netbird.io` 和 `*.relay.netbird.io`。
+
+下表将其映射到常见的防火墙和 SASE 产品。"预期行为"假设仅允许出站端点，未做其他调整。
+
+| 防火墙 / SASE 产品 | 预期行为 | 需要允许的内容 |
+|---|---|---|
+| Barracuda CloudGen | 可连接 | 允许端点，并放宽 UDP 会话限制以保持连接直连 |
+| Check Point | 可连接，启用 HTTPS Inspection 时经中继 | 允许端点，并将 NetBird 域名加入 HTTPS Inspection 绕过列表 |
+| Cisco Secure Firewall | 可连接，UDP 被过滤时经中继 | 允许 STUN 和中继端点，并对 NetBird 域名跳过解密策略 |
+| Cisco Umbrella | 可连接 | 在 DNS 和 Web 策略中允许 NetBird 域名（无需更改 UDP） |
+| Cloudflare Gateway | 可连接 | 允许域名，并为 NetBird 域名添加 Do Not Inspect 规则 |
+| Fortinet FortiGate | 可连接，UDP 受限或 SSL 检查时经中继 | 允许发往 STUN 和中继端点的出站 UDP，并在 SSL/SSH Inspection 配置文件中豁免 NetBird 域名 |
+| Netskope | 可连接 | 将 NetBird 域名加入 SSL 解密和导向绕过列表 |
+| OPNsense | 可连接，在默认的端口随机化出站 NAT 下经中继 | 允许发往 STUN 和中继端点的出站 UDP，并为 NetBird 主机添加静态端口出站 NAT 规则。请参阅 [OPNsense 设置步骤](/get-started/install/opnsense#config-for-troubleshooting-relayed-connections)。 |
+| Palo Alto Networks | 可连接，策略阻止出站 UDP 或按目的地应用 NAT 时经中继 | 允许 STUN 和中继端点，将 NetBird 域名从 SSL 解密策略中排除，并将源 NAT 设为 Persistent Dynamic IP And Port 以保持连接直连 |
+| pfSense | 可连接，在默认的端口随机化出站 NAT 下经中继 | 允许发往 STUN 和中继端点的出站 UDP，并添加静态端口出站 NAT 规则，或启用 Endpoint-Independent NAT（EIM-NAT，beta）。请参阅 [pfSense 设置步骤](/get-started/install/pfsense#config-for-troubleshooting-relayed-connections)。 |
+| SonicWall | 可连接，启用 DPI-SSL 时经中继 | 允许发往 STUN 和中继端点的出站 UDP，并将 NetBird 域名从 DPI-SSL 中排除 |
+| Sophos Firewall | 可连接 | 允许端点，并将 NetBird 域名从 SSL/TLS 检查中排除 |
+| Zscaler Internet Access | 可连接，通常经中继 | 允许域名并添加 SSL 检查豁免，同时为 UDP 端点添加防火墙绕过以保持连接直连 |
+
+<Note>
+    如果对等节点能连接但一直经中继，防火墙可能正在应用按目的地（对称）源 NAT，这会破坏打洞。如果设备允许你选择，请选择保留端口的源 NAT 模式，并提高 NetBird 流量的 UDP 会话超时，以免长连接隧道被拆除。[排查中继连接](/help/troubleshooting-relayed-connections)将逐步说明如何确认这一点。
+</Note>
+
+<Note>
+    要允许的端点是精确的（请参阅[网络防火墙端口](#network-firewall-ports)）。各产品的行为和菜单名称会因固件版本和策略而异，因此请将每一行视为起点，并根据防火墙供应商的当前文档进行确认。
+</Note>
+
+## 用于站点到站点防火墙规则的静态对等节点端口
+
+一些组织在每个分支机构都执行严格的出口策略：只允许发往指定目的地和端口的出站流量。为保证从每个分支到主站点（数据中心或总部）的对等节点都能建立直接的点对点连接，分支防火墙需要一条类似"允许发往主站点这些端口的 UDP"的规则，而该规则只有在这些端口永不变化时才持续有效。
+
+默认情况下，它们可能会变化。在分支对等节点上运行 `netbird status -d` 会显示类似内容：
+
+```
+ICE candidate endpoints (Local/Remote): 172.17.192.1:51820 / 203.0.113.10:51823
+```
+
+本地端口是对等节点的 WireGuard 监听端口（默认 `51820`；NetBird 的 ICE 协商使用同一 socket）。远程端口（此处为 `51823`）是主站点的 NAT 碰巧为该对等节点会话分配的公共端口。要避免的错误是针对观察到的端口编写分支防火墙规则：它是动态 NAT 映射，会话状态过期或 NAT 设备重启时都可能被重新分配。要使其稳定，需要在主站点的两个层面——对等节点及其前面的 NAT——将其固定：
+
+1. **为主站点的每个对等节点分配不同的 WireGuard 端口。** 预先分配一个范围，并按增长余地确定大小（例如 `51820-51839` 可容纳最多 20 个对等节点），并为每个对等节点分配一个端口：
+
+   ```bash
+   netbird up --wireguard-port 51821
+   ```
+
+   该端口在对等节点的配置中会跨重启保留。记录分配情况；同一公共 IP 后面的两个对等节点不得共用同一端口。
+
+   固定端口是一种偏好，而非保证：如果 NetBird 启动时该端口已被其他进程占用，客户端会回退到一个随机空闲端口，并仅在客户端日志中记录（`using <port> as wireguard port: <configured port> is in use`）。在每个对等节点上为该端口预留给 NetBird，并在任何可能与之在启动时冲突的更改之后重新验证。
+
+2. **让主站点的 NAT 保留该端口。** 优先采用纯出站方式：将防火墙的源 NAT 模式设为对这些对等节点保留源端口（pfSense 和 OPNsense 上的 Static Port 出站 NAT，Palo Alto 上的 Persistent Dynamic IP And Port；其他供应商请参阅[企业防火墙](#corporate-firewalls)表格），并提高 UDP 会话超时（约 240 秒或更长），以免映射在 WireGuard keepalive 之间被拆除。端口保留后，公共端口即等于固定的 WireGuard 端口，打洞会照常打通路径，且不会暴露任何入站端口。
+
+   如果防火墙没有保留端口的 NAT 模式，或者映射必须完全不依赖 NAT 会话状态而保持，则改为**为每个对等节点添加静态目标 NAT（端口转发）规则**：在分配的端口上，将 UDP 从公共 IP 转发到对等节点的 LAN 地址，端口相同。静态双向 DNAT 本身已足够，且不会过期或被重新分配，但它是一个入站开口；应将其视为最后手段，而非默认方案。
+
+3. **允许每个分支向主站点的公共 IP 发起出站 UDP**，目的地为所分配的端口范围。这是分支唯一需要的规则，且永不改变：以后在主站点添加对等节点时，只需从范围中分配一个空闲端口，并在主站点的 NAT 设置中覆盖该端口，任何分支都无需更改。
+
+要验证，请在重新连接后检查某个分支对等节点（`netbird down && netbird up`）：连接类型应显示 `P2P`，远程 ICE 候选端点应显示分配给主站点对等节点的确切端口。如果那里显示的是另一个端口，说明主站点对等节点因启动时固定端口被占用而回退了；请在该对等节点上释放该端口并重启 NetBird。
+
+<Note>
+    请保持此设置的范围狭窄：仅在受你控制的站点之间、且仅在策略要求静态规则时使用。保留端口的变体完全保持出站。如果你确实回退到 DNAT，那就是用 NetBird 无入站端口的默认特性换取确定性。暴露的是每个对等节点一个承载 WireGuard 的 UDP 端口，对于未能通过该对等节点密钥认证的数据包，它会静默丢弃，因此转发的端口不会响应扫描或未经身份验证的流量。请勿将此模式用于笔记本电脑等漫游设备，也不要将其作为修复中继连接的通用方案；针对后者，请先从[排查中继连接](/help/troubleshooting-relayed-connections)开始。
+</Note>
+
+## 基于主机的防火墙
+
+NetBird 自动管理基于主机的防火墙规则，以允许 NetBird 接口（`wt0`）上的流量。这与你的网络/边界防火墙是分开的，后者无需配置入站端口。与其他防火墙管理工具或安全软件可能会发生冲突——本节介绍如何检测并解决这些冲突。
+
+### 平台行为
+
+| 平台 | 防火墙管理器 | 自动规则 |
+|----------|------------------|----------------|
+| Windows  | Windows 防火墙 | 允许入站流量到达对等节点的 NetBird IP |
+| Linux    | iptables/nftables | 为 NetBird 流量添加规则 |
+
+### 网络防火墙与基于主机的防火墙
+
+理解二者的区别很重要：
+
+- **网络/边界防火墙**（Fortigate、pfSense、云安全组）：控制进出网络的流量。NetBird 在这些设备上**不需要入站端口**。所有连接均以出站方式发起，并使用 ICE/STUN 进行 NAT 穿透。
+
+- **基于主机的防火墙**（Windows 防火墙、UFW、iptables）：控制单台机器上的流量。NetBird 会自动添加规则，允许 `wt0` 接口上的流量。
+
+### 基于主机的防火墙问题的症状
+
+- 对等节点在 `netbird status` 中显示为"已连接"，但无法 ping 通或相互访问
+- 在相同网络配置下，某些机器连接正常，另一些则不正常
+- 关闭主机防火墙后连接正常，重新启用后失败
+- P2P 连接正常，但经路由的流量不正常
+
+当另一个工具也管理防火墙规则时，可能会发生冲突：
+
+| 工具 | 冲突类型 |
+|------|---------------|
+| UFW (Linux) | 链顺序——UFW 可能在 NetBird 的允许规则之前评估其拒绝规则 |
+| firewalld (Linux) | 区域冲突——NetBird 接口可能位于错误的区域 |
+| Windows 组策略 | 策略可能覆盖或删除 NetBird 的防火墙规则 |
+| 第三方安全软件 | 可能独立于操作系统防火墙阻止流量 |
+
+### UFW (Linux)
+
+[UFW](https://wiki.ubuntu.com/UncomplicatedFirewall)（Uncomplicated Firewall，简单防火墙）是 Ubuntu 和其他 Linux 发行版上流行的 iptables 前端。启用 UFW 时，其默认策略是：
+
+- **入站**：拒绝所有
+- **出站**：允许所有
+
+这可能与 NetBird 冲突，因为 UFW 和 NetBird 都管理 iptables 规则。冲突在于**链的评估顺序**，而不是向互联网开放端口：
+
+1. WireGuard UDP 数据包通过打洞到达（你的路由器上无需入站端口）
+2. NetBird 解密数据包，并在 `wt0` 接口上呈现流量
+3. UFW 可能在 NetBird 的允许规则之前评估其拒绝规则
+4. 结果：尽管打洞成功，流量仍在主机层面被阻止
+
+**检查 UFW 状态**：
+```bash
+sudo ufw status verbose
+```
+
+**允许 NetBird 接口上的流量**：
+```bash
+sudo ufw allow in on wt0
+```
+
+这**不会**向互联网开放任何端口。它允许虚拟 `wt0` 接口上的流量，该接口只承载已经过身份验证、已加密的 NetBird 流量。
+
+**验证规则已添加**：
+```bash
+sudo ufw status | grep wt0
+```
+
+预期输出：
+```
+Anywhere on wt0             ALLOW       Anywhere
+Anywhere (v6) on wt0        ALLOW       Anywhere (v6)
+```
+
+**替代方案——仅允许 NetBird 子网**：
+
+如果你希望采用更严格的规则：
+```bash
+sudo ufw allow in on wt0 from 100.64.0.0/10
+```
+
+### firewalld (Linux)
+
+在使用 firewalld 的发行版（RHEL、CentOS、Fedora）上，请确保 `wt0` 接口位于受信任区域：
+
+**检查 wt0 的当前区域**：
+```bash
+sudo firewall-cmd --get-zone-of-interface=wt0
+```
+
+**将 wt0 添加到受信任区域**：
+```bash
+sudo firewall-cmd --permanent --zone=trusted --add-interface=wt0
+sudo firewall-cmd --reload
+```
+
+### Windows 防火墙
+
+当客户端连接时，NetBird 会添加名为 `Netbird` 和 `Netbird-v6`（针对具有 NetBird IPv6 地址的对等节点）的 Windows 防火墙规则。它们允许入站流量到达对等节点的 NetBird IP，因此仅覆盖隧道内的流量。有关对等节点之间的直接连接，请参阅[Windows 上直接连接仍经中继](#direct-connections-stay-relayed-on-windows)。
+
+如果尽管 NetBird 显示对等节点已连接但流量仍被阻止，请检查：
+
+- 组策略覆盖了 NetBird 规则
+- 第三方安全软件（杀毒软件、终端防护）带有自己的防火墙
+- 规则因权限问题未能应用
+
+**检查 NetBird 规则是否存在**：
+```powershell
+Get-NetFirewallRule | Where-Object { $_.DisplayName -like "*NetBird*" } | Format-List DisplayName, Enabled, Direction, Action
+```
+
+**检查应用于规则的地址过滤器**：
+```powershell
+Get-NetFirewallRule | Where-Object { $_.DisplayName -like "*NetBird*" } | Get-NetFirewallAddressFilter
+```
+
+**如果缺失则手动创建规则**：
+```powershell
+New-NetFirewallRule -DisplayName "NetBird" -Direction Inbound -InterfaceAlias "wt0" -Action Allow
+```
+
+**检查组策略覆盖**：
+
+如果规则存在但流量仍被阻止，可能是组策略覆盖了本地防火墙规则。请咨询你的 IT 管理员或查看：
+```powershell
+Get-NetFirewallProfile | Format-List Name, Enabled, DefaultInboundAction
+```
+
+### Windows 上直接连接仍经中继
+
+Windows 防火墙可能会丢弃其他对等节点发送的直接数据包，导致对等节点回退到中继。这些数据包通过物理网卡到达 WireGuard 端口，而 `Netbird` 规则并不覆盖它们。许多配置无论如何都能直连，无论对等节点之间是否有 NAT。
+
+**症状**：
+- 对于本应直连的对等节点，`netbird status -d` 显示 `Connection type: Relayed`
+- 另一对等节点位于为每个目的地分配新源端口的 NAT 之后（对称 NAT、某些运营商级 NAT）
+- 禁用 Windows 防火墙后 P2P 正常
+
+**解决方法**：添加防火墙规则，允许 WireGuard P2P 流量的入站 UDP，范围限定到 NetBird 进程：
+```powershell
+New-NetFirewallRule -DisplayName "NetBird P2P" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49152-65535 -Program "C:\Program Files\Netbird\netbird.exe"
+```
+
+此规则：
+- 允许临时端口范围上的入站 UDP，其中包含默认的 WireGuard 端口 `51820`
+- 出于安全考虑，仅局限于 NetBird 进程
+- 不会暴露任何其他服务
+
+如果 `netbird status` 中的 `Wireguard port` 行（自 v0.72.0 起可用）显示低于 `49152` 的端口，请将该端口用于 `-LocalPort`。如果 NetBird 安装在其他位置，请调整 `-Program` 路径。
+
+要检查结果，请先 ping 对等节点的 NetBird IP，然后运行 `netbird status -d`。该对等节点应显示 `Connection type: P2P`。对于惰性连接，对等节点在有流量之前会保持 `Idle` 状态，这就是先执行 ping 的原因。
+
+**Linux**：同样的原则适用。如果 UFW 或 firewalld 阻止物理接口上的入站 UDP，你可能需要允许它。Linux 无法像 Windows 那样将防火墙规则局限于特定进程，因此只允许 `netbird status` 中 `Wireguard port` 行所示的端口。如果 NetBird 重启，请再次检查，因为其端口被占用时可能会转移到另一个端口。
+```bash
+# UFW, replace 51820 with the port from netbird status
+sudo ufw allow in proto udp to any port 51820
+```
+
+请考虑这是否符合你的安全策略，或改用 NetBird 的中继回退。
+
+### 第三方安全软件
+
+杀毒软件和终端防护软件通常带有自己的防火墙，独立于操作系统防火墙运行。常见的"罪魁祸首"包括：
+
+- Symantec Endpoint Protection
+- McAfee
+- Kaspersky
+- ESET
+- CrowdStrike Falcon
+
+如果你怀疑第三方软件阻止了 NetBird：
+
+1. 临时禁用第三方防火墙组件（而非整个产品）
+2. 测试 NetBird 连通性
+3. 如果正常，为 NetBird 进程或 `wt0` 接口添加例外
+
+NetBird 进程的位置：
+- **Windows**：`C:\Program Files\NetBird\netbird.exe`
+- **Linux**：`/usr/bin/netbird`
+- **macOS**：`/usr/local/bin/netbird`
+
+### 收集防火墙诊断信息
+
+报告防火墙相关问题时，请捕获包含系统信息的调试包：
+```bash
+netbird debug bundle --system-info
+```
+
+`--system-info` 标志会在可访问的情况下捕获网络路由、接口配置和防火墙规则。
+
+**Linux 的附加诊断**：
+```bash
+# Current iptables rules
+sudo iptables -L -n -v
+
+# nftables rules (if applicable)
+sudo nft list ruleset
+
+# UFW status
+sudo ufw status verbose
+```
+
+**Windows 的附加诊断**（以管理员身份运行）：
+```powershell
+# All firewall rules for wt0
+Get-NetFirewallRule | Where-Object { $_.DisplayName -like "*NetBird*" -or $_.DisplayName -like "*wt0*" }
+
+# Firewall profile status
+Get-NetFirewallProfile
+```
+
+### 快速参考
+
+| 平台 | 检查命令 | 修复命令 |
+|----------|---------------|-------------|
+| UFW (Linux) | `sudo ufw status` | `sudo ufw allow in on wt0` |
+| firewalld (Linux) | `sudo firewall-cmd --get-zone-of-interface=wt0` | `sudo firewall-cmd --permanent --zone=trusted --add-interface=wt0 && sudo firewall-cmd --reload` |
+| Windows | `Get-NetFirewallRule \| Where-Object { $_.DisplayName -like "*NetBird*" }` | 检查组策略或第三方软件 |
+| Windows（P2P 经中继） | `netbird status -d` 显示 `Connection type: Relayed` | `New-NetFirewallRule -DisplayName "NetBird P2P" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49152-65535 -Program "C:\Program Files\Netbird\netbird.exe"` |

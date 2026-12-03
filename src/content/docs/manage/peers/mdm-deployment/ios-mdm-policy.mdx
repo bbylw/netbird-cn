@@ -1,0 +1,101 @@
+---
+title: "在 iOS 上强制实施 NetBird 设置"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "通过托管应用配置向 iOS、iPadOS 和 tvOS 设备下发 NetBird MDM 策略：配置载荷、在 Intune、Jamf Pro 和其他 MDM 中的放置位置、更改何时到达隧道，以及每个键在应用中的作用。"
+
+# 在 iOS 上强制实施 NetBird 设置
+
+在 iOS 上，策略不通过文件或注册表传递。Apple 配置受管应用的渠道是**托管应用配置**：您的 MDM 随应用一起发送一个字典，iOS 只将其交给该应用。NetBird 应用从其自身偏好设置中读取，因此载荷必须指向 NetBird 应用的 bundle id：iOS 和 iPadOS 上为 `io.netbird.app`，tvOS 上为 `io.netbird.app.tv`。
+
+每个键的作用，以及客户端如何应用和锁定策略，在[MDM 集成](/client/mdm-integration)页面上。如果您还没读过，请先阅读其[客户端如何应用策略](/client/mdm-integration#how-the-client-applies-a-policy)一节。
+
+示例使用[用户设备基线](/client/mdm-integration#the-user-device-baseline)：位于 `https://netbird.example.com:443` 的自托管服务器、只读设置，以及无额外配置。
+
+<Note>
+**应用必须受发送配置的 MDM 管理。** 它不一定由该 MDM 安装：MDM 可以接管用户从 App Store 安装的副本，在未受监督的设备上，用户必须接受该更改。在应用受管理之前，它不会收到任何应用配置，NetBird 在该设备上不应用任何策略。
+</Note>
+
+## 下发包荷
+
+载荷是一个纯属性列表字典，键名与桌面端相同。用户设备基线为：
+
+```xml
+<dict>
+    <key>managementURL</key>
+    <string>https://netbird.example.com:443</string>
+    <key>disableUpdateSettings</key>
+    <true/>
+    <key>disableProfiles</key>
+    <true/>
+</dict>
+```
+
+从 <a href="/docs-static/files/netbird-ios-appconfig.plist" download>netbird-ios-appconfig.plist</a> 开始，删除您不想固定的键：只要键存在就会被固定，即使其值为 `false`。然后在您的 MDM 中将其添加到 NetBird 应用的分配：
+
+- **Microsoft Intune**：**应用 → 应用配置策略 → 添加 → 受管设备**，平台选择 **iOS/iPadOS**，选择 NetBird 应用，然后将 **配置设置格式** 设为 **输入 XML 数据** 并粘贴该字典。
+- **Jamf Pro**：**设备 → 移动设备应用 → NetBird → 应用配置**，并粘贴该字典。
+- **Kandji**、**Mosyle**、**Workspace ONE**、**JumpCloud**：受管应用分配中存在相同字段，通常标注为 *应用配置* 或 *应用程序配置*。
+
+布尔值可以写为 `<true/>` 和 `<false/>`，或 `<integer>1</integer>` 和 `<integer>0</integer>`。整数和字符串的行为与桌面端相同。
+
+## 策略何时生效
+
+适用于 iOS 的每个键都会被强制实施：重塑应用的键，以及客户端应用到连接本身的键。更改何时生效取决于 iOS 工作方式的一个细节。
+
+iOS 将配置传递给 NetBird 应用。然而，隧道运行在 Network Extension 中：这是一个独立的进程，在隧道建立时由系统启动，在隧道断开时停止，Apple 的应用配置渠道无法触达它。因此，只要应用在运行，应用就会将配置传递给扩展：当它变为活动状态时、当设置界面出现时，以及大约每 30 秒一次的定时器。当策略发生变化时，隧道会自行重启，并告知用户其 IT 策略已被应用。
+
+<Note>
+**策略在应用打开时生效。** NetBird 在前台时，从您的 MDM 推送的更改会在约 30 秒内到达隧道，或者当用户切换回应用时立即生效。无需手动重启任何东西。
+
+**当应用关闭或处于后台时，iOS 会暂停它**，在此期间推送或撤销的策略只有在下次打开应用时才会到达隧道。这在 VPN 按需连接或小组件场景下影响最大，因为隧道可能在应用从未出现的情况下建立：此时它运行的是应用上次看到的策略。相应地规划发布，并将“已应用”视为“在用户下次打开应用后生效”。
+</Note>
+
+<Warning>
+**在 tvOS 上，只强制实施应用，不强制实施隧道。** 上述传递依赖于共享应用组，而这在 tvOS 应用及其扩展之间不起作用，因此 tvOS 隧道运行时没有策略。锁定或隐藏控件的键行为如下所述；客户端应用到连接的键（`managementURL`、`preSharedKey`、`rosenpassEnabled`、`rosenpassPermissive`、`blockInbound`、`wireguardPort`、`lazyConnection`、`disableIPv6`、`forceRelay`）在 tvOS 上尚未到达隧道。
+</Warning>
+
+## 每个键在应用中的作用
+
+| 键 | 在 iOS 和 tvOS 应用中的效果 |
+| --- | --- |
+| `managementURL` | 隐藏 **设置 → 连接** 和引导的服务器步骤。配置创建表单显示并使用固定的 URL。 |
+| `preSharedKey` | 密钥行显示 *已配置* 并被锁定：无保存、无移除。值本身永远不会到达应用的界面。 |
+| `rosenpassEnabled`、`rosenpassPermissive` | 锁定其自身开关并显示固定值。 |
+| `disableIPv6` | 锁定 **禁用 IPv6** 开关并显示固定值。 |
+| `forceRelay` | 锁定 **强制中继连接** 开关。在 iOS 上显示固定值；在 tvOS 上显示设备自身设置，因为 tvOS 隧道不接收策略。 |
+| `disableClientRoutes` | 隐藏出口节点选择器。资源列表会解释原因，而不是列出资源。 |
+| `disableAutoConnect` | VPN 按需连接变为只读。 |
+| `disableProfiles` | 隐藏配置部分：无法创建、切换或移除配置。 |
+| `disableNetworks` | 移除资源选项卡。 |
+| `disableAdvancedView` | 隐藏高级（在 tvOS 上，隐藏整个部分）。 |
+| `disableUpdateSettings` | 只读模式：不隐藏任何内容，每个配置控件都被锁定。 |
+
+第二组键没有要锁定的控件，因为客户端直接将它们应用到连接上：`blockInbound`、`wireguardPort`、`lazyConnection`、`disableDNS`、`disableFirewall`、`disableIPv6Discovery`、`dnsRouteInterval`、`natExternalIPs`、`allowRemoteJobs` 和 `debugBundleUploadURL`（当远程任务生成捆绑包时）。在 iOS 上它们同样被强制实施，只是屏幕上没有标记：例如，策略设置 `allowRemoteJobs: false` 的设备会拒绝远程任务。在 tvOS 上，由于上述警告中的原因，它们都没有到达隧道。
+
+其余键不适用于 iOS，会被忽略，因此在与桌面设备共享的载荷中是安全的：`allowServerSSH`（iOS 上没有 SSH 服务器）、`allowServerVNC` 和 `disableVNCApproval`（也没有 VNC 服务器）、`disableServerRoutes` 和 `blockLANAccess`（iOS 设备不为其他对等节点路由）、`mtu` 和 `interfaceName`（应用设置隧道的 MTU，iOS 命名接口）、`networkMonitor`（iOS 自行向应用报告网络变化）、`extraIFaceBlackList`（iOS 不按接口名称过滤连接候选）、`disableAutostart`、`keepConnectedOnQuit`、`disableNotifications`、`defaultLanguage`、`defaultViewMode` 和 `defaultTheme`（仅桌面应用）、[SSH 服务器键](/client/mdm-integration#ssh-server-keys)（同样没有 SSH 服务器）、`disableMetricsCollection`、`enableLocalMetrics` 和 `localMetricsAddress`（本地端点在 iOS 上不可达），以及 `splitTunnelMode` 和 `splitTunnelApps`。
+
+## 在设备上验证
+
+iOS 上没有 CLI。固定的设置在应用中显示锁和 **由您的组织管理** 的说明，被限制的部分会完全消失。对于用户设备基线，配置部分已消失，每个配置控件都被锁定。
+
+这确认应用收到了策略。要确认它到达了*隧道*，请在隧道连接时更改策略并将 NetBird 带到前台：隧道会重启，设备显示“NetBird 配置已被您的 IT 策略更新”。该通知来自扩展，因此看到它就意味着隧道应用了新策略。
+
+## 故障排除
+
+**应用中没有任何内容被锁定。**
+应用未收到配置。请检查 NetBird 在设备上是否为受管应用（由您的 MDM 安装或接管），应用配置策略是否分配给与应用相同的设备组，以及它是否指向 bundle id `io.netbird.app`（tvOS 上为 `io.netbird.app.tv`）。
+
+**应用显示了策略，但隧道行为仍和以前一样。**
+应用只在运行时将策略传递给隧道。打开 NetBird 并将其保持在前台半分钟；隧道会重启并报告策略已应用。在 tvOS 上，隧道根本不接收策略；请参阅[策略何时生效](#when-a-policy-takes-effect)。
+
+对于在各平台上表现相同的问题，请参阅 MDM 集成页面上的[故障排除](/client/mdm-integration#troubleshooting)。
+
+## 回顾
+
+- iOS 以托管应用配置的形式将策略下发给受管的 NetBird 应用，bundle id 为 `io.netbird.app`（tvOS：`io.netbird.app.tv`）。
+- 用户设备基线与桌面端相同的三个键：`managementURL`、`disableUpdateSettings` 和 `disableProfiles`。
+- 更改在应用打开时于约 30 秒内到达隧道；在 tvOS 上仅到达应用。
+- 在应用中确认：固定的设置显示 **由您的组织管理**。

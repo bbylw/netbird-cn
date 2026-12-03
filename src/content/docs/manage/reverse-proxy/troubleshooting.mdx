@@ -1,0 +1,432 @@
+---
+title: "反向代理故障排除"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '排查 NetBird 反向代理问题，包括仅 NetBird 访问下的 403 错误、浏览器 DNS 冲突和无法到达的后端。'
+
+# 反向代理故障排除
+
+本指南帮助你诊断和解决 NetBird 中常见的反向代理问题。请按照下面的结构化方法快速识别并修复问题。
+
+如果路由对等节点后面的服务普遍无法访问（并非特定于反向代理），请参阅[资源连接故障排除](/help/troubleshooting-resource-connectivity)以确定是哪一层丢弃了流量。
+
+如果仅 NetBird 服务返回 `403 Forbidden`，尤其是 `curl` 正常而浏览器失败时，请从[使用仅 NetBird 访问时出现 403 Forbidden](#issue-5-403-forbidden-with-net-bird-only-access)开始。
+
+## 快速诊断清单
+
+在深入排查之前，请先完成以下快速检查：
+
+```bash
+# 1. Is NetBird connected on the routing peer?
+netbird status -d
+
+# 2. Is the reverse proxy service showing in the dashboard?
+#    Check Dashboard -> Networking -> Reverse Proxy -> Services
+
+# 3. Can the routing peer reach the target service locally?
+# From the routing peer (or inside its container):
+curl -sS -o /dev/null -w "%{http_code}" http://<target-ip>:<port> --max-time 5
+# Docker:
+docker exec <routing-peer-container> wget -qO- http://<target-ip>:<port> --timeout=5
+
+# 4. Check proxy logs for error details
+# Look for 502 status codes and connection errors:
+# "Peer Not Connected" -> peer is offline or unreachable
+# "Connection Error: operation timed out" -> routing/ACL issue
+# "no route to host" -> invalid target IP (e.g., network address .0)
+
+# 5. Is the target IP the same as the routing peer's IP?
+# If yes, this is a known issue. Switch the target type to Peer.
+# See Issue 1 below.
+
+# 6. Is the service listening on the right interface?
+# It must bind to 0.0.0.0 (or :: for IPv6), the NetBird IP,
+# or the destination IP, NOT 127.0.0.1/localhost.
+ss -tlnp | grep <port>
+# or on macOS:
+lsof -iTCP:<port> -sTCP:LISTEN
+
+# 7. Verify the target type matches your setup
+# Peer -> service runs on a machine with NetBird installed
+# Host/Subnet -> service runs on a device without NetBird, reached via routing peer
+```
+
+如果其中任何一项失败，请继续阅读下文的相应章节。
+
+## 使用代理调试端点进行自托管调试
+
+自托管部署可以在代理上启用内置调试端点以进行更深入的诊断。此功能默认禁用。
+
+### 启用调试端点
+
+通过设置环境变量或在启动代理时传递标志来启用调试端点：
+
+```bash
+# Environment variable (e.g., in Docker Compose)
+NB_PROXY_DEBUG_ENDPOINT=true
+
+# Or as a CLI flag
+netbird-proxy --debug-endpoint
+```
+
+该端点默认监听 `localhost:8444`。要更改地址：
+
+```bash
+NB_PROXY_DEBUG_ENDPOINT_ADDRESS=localhost:9090
+# Or
+netbird-proxy --debug-endpoint --debug-endpoint-addr localhost:9090
+```
+
+你也可以在浏览器中直接访问 `http://localhost:8444/debug` 的调试端点，查看服务器运行时间、连接的客户端和服务状态的概览。
+
+### 调试 CLI 命令
+
+启用调试端点后，可使用 `netbird-proxy debug` CLI 命令检查代理状态。所有命令都支持 `--json` 标志以输出机器可读的格式，以及 `--addr` 来指定调试端点地址。
+
+#### 检查代理健康状况
+
+```bash
+netbird-proxy debug health
+```
+
+返回管理服务连接状态和整体客户端健康状况。
+
+#### 列出连接的客户端
+
+```bash
+netbird-proxy debug clients
+```
+
+显示所有连接的客户端及其服务数量和状态。
+
+#### 检查特定客户端
+
+```bash
+netbird-proxy debug status <account-id>
+```
+
+显示某个客户端的详细状态。你可以筛选结果：
+
+```bash
+# Filter by peer IP
+netbird-proxy debug status <account-id> --filter-by-ips 10.0.0.10
+
+# Filter by connection status
+netbird-proxy debug status <account-id> --filter-by-status connected
+
+# Filter by connection type
+netbird-proxy debug status <account-id> --filter-by-connection-type P2P
+```
+
+#### 通过客户端执行 TCP ping
+
+```bash
+netbird-proxy debug ping <account-id> <host> [port]
+```
+
+测试从代理经客户端网络到目标主机的 TCP 连通性。端口默认为 80。这可用于确认代理是否能通过特定路由对等节点到达目标服务：
+
+```bash
+# Test if the proxy can reach a service at 10.0.0.10:32400 through the client
+netbird-proxy debug ping <account-id> 10.0.0.10 32400
+```
+
+#### 设置客户端日志级别
+
+```bash
+netbird-proxy debug log level <account-id> <level>
+```
+
+临时更改客户端的日志级别以进行调试。有效级别：`trace`、`debug`、`info`、`warn`、`error`。
+
+#### 查看同步响应
+
+```bash
+netbird-proxy debug sync-response <account-id>
+```
+
+显示客户端的最新同步响应，其中包含代理从管理服务收到的服务和对等节点配置。
+
+## 常见问题与解决方案
+
+### 问题 1：路由对等节点转发到自身 IP 时出现 502 错误
+
+**症状**：
+
+- 反向代理服务返回 **502 “Peer Not Connected”** 或 **502 “Connection Error: operation timed out”**
+- 目标 IP 属于运行路由对等节点的同一台机器
+- 通过同一路由对等节点路由到网络上其他 IP 的其他服务工作正常
+- 代理日志显示超时错误，例如：
+
+```
+proxy error: host=10.0.0.10:32400 status=502 title="Connection Error" err=connect tcp 10.0.0.10:32400: operation timed out
+```
+
+例如，如果路由对等节点运行在 IP 为 `10.0.0.10` 的机器上，而反向代理目标为 `http://10.0.0.10:32400`，连接会超时。然而，指向 `http://10.0.0.50:8096`（同一子网上的另一台机器）的目标通过同一路由对等节点工作正常。
+
+发生这种情况的原因是，当反向代理服务使用网络资源（子网）目标时，路由对等节点应被期望将流量转发到子网上的其他主机，而不是将隧道流量送回自身。管理服务不会为自指向流量生成必要的 ACL 规则，因此连接会超时。这是预期行为。
+
+你可以通过验证服务在路由对等节点本地（隧道之外）是否可访问来确认这一点：
+
+```bash
+docker exec <routing-peer-container> wget -qO- http://10.0.0.10:32400 --timeout=5
+```
+
+如果此命令返回响应（即使是 `401 Unauthorized`），说明服务在本地可达但通过隧道不可达，从而确认了该问题。
+
+**解决方案**：
+
+对于运行在与路由对等节点同一台机器上的任何服务，将目标类型从 **子网**（网络资源）更改为 **对等节点**。
+
+1. 在 NetBird 控制台中打开反向代理服务。
+2. 编辑目标。
+3. 将目标类型从 **主机** 或 **子网** 更改为 **对等节点**。
+4. 选择对应于运行服务的机器的对等节点（这与你的路由对等节点是同一台机器）。
+5. 像之前一样设置协议和端口（例如 HTTP、端口 32400）。
+6. 保存服务。
+
+当目标类型为 **对等节点** 时，代理会通过 WireGuard 隧道将流量直接发送到该对等节点。流量到达对等节点的本地网络栈，并被交付给监听中的服务，无需任何转发跳。这完全绕过了子网路由路径，因此缺失的 ACL 不再适用。
+
+### 问题 2：绑定到 localhost 的服务无法访问
+
+**症状**：
+
+- 即使服务正在运行，反向代理仍返回 **502** 错误
+- 服务在该机器本地访问时正常（例如 `curl http://localhost:8080`），但通过反向代理失败
+- 代理日志显示连接被拒绝或超时错误
+
+当目标服务被配置为仅监听 `127.0.0.1`（localhost）或 `::1` 时，就会发生这种情况。通过 NetBird 到达的流量来自 WireGuard 隧道接口，而不是回环接口，因此绑定到 localhost 的服务会拒绝连接。
+
+**如何检查**：
+
+在目标机器上，验证服务监听的地址：
+
+```bash
+# Linux
+ss -tlnp | grep <port>
+
+# macOS
+lsof -iTCP:<port> -sTCP:LISTEN
+
+# Windows (PowerShell)
+Get-NetTCPConnection -LocalPort <port> -State Listen | Select-Object LocalAddress,LocalPort
+```
+
+如果 `Local Address` 列显示 `127.0.0.1` 或 `::1`，则该服务只能从机器本身访问。
+
+**解决方案**：
+
+重新配置服务，使其监听以下地址之一：
+- `0.0.0.0`（所有 IPv4 接口）或 `::`（所有 IPv6 接口），这是最简单的选项
+- 机器的 NetBird IP（例如 `100.x.y.z`），如果你希望仅将访问限制为 NetBird 流量
+- 用作反向代理目的地的特定 LAN IP
+
+在哪里更改取决于具体服务。请在服务的配置文件中查找 `bind`、`listen`、`host` 或 `address` 设置。例如：
+
+```
+# Common examples across different services
+bind-address = 0.0.0.0
+host: 0.0.0.0
+listen_addresses = '*'
+server.host: "0.0.0.0"
+```
+
+更改绑定地址后，重启服务并用 `ss` 或 `lsof` 验证它现在监听在正确的接口上。
+
+### 问题 3：地域限制阻止了来自管理服务的内部流量
+
+**症状**：
+
+- 添加通过反向代理暴露的外部身份提供者（例如 PocketID）失败，出现 **403 Forbidden** 错误
+- 管理服务日志显示反复的连接器初始化失败：
+
+```
+ERRO [err: failed to open connector: failed to create connector <id>: failed to get provider: 403 Forbidden: Forbidden
+] idp/dex/logrus_handler.go:83: Failed to get connector
+```
+
+-身份提供者可从浏览器和主机访问，但从管理服务容器内部无法访问
+- 控制台中的实例设置状态仍为 `false`
+
+这适用于自托管环境中通过 NetBird 反向代理暴露外部身份提供者（如 Authentik 或 PocketID）的情况。例如 [使用 Authentik 自托管 NetBird](https://netbird.io/knowledge-hub/selfhost-netbird-with-authentik) 中描述的架构。管理服务（Dex）需要通过反向代理到达身份提供者的 OIDC 发现端点以初始化连接器。然而，源自 Docker 网络内部的流量不携带有效的 geo-IP。代理看到的是内部 Docker IP 而非公共 IP，它不匹配任何国家，因此限制会以 403 拒绝请求。
+
+<Note>
+此问题仅适用于自托管部署，即身份提供者通过 NetBird 反向代理暴露，且该服务上添加了限制（例如 geo-IP 国家过滤或访问控制）。如果你的身份提供者托管在外部、可通过单独域名访问，或反向代理服务未配置任何限制，则此问题不适用。
+</Note>
+
+**如何确认**：
+
+从管理服务网络内部测试到身份提供者的连通性。使用附加到同一网络命名空间的轻量容器：
+
+```
+docker run --rm --network container:netbird-server curlimages/curl -s https://<your-idp-domain>/.well-known/openid-configuration
+```
+
+如果此命令返回 `Forbidden`，而同一 URL 从主机可用：
+
+```
+curl -s https://<your-idp-domain>/.well-known/openid-configuration
+```
+
+那么就是反向代理服务上的地域限制阻止了内部流量。
+
+**解决方案**：
+
+移除或调整暴露你身份提供者的反向代理服务上的地域限制。你可以在 NetBird 控制台的 **网络 > 反向代理 > 服务** 下完成此操作，编辑服务并移除国家限制。
+
+如果你因为身份提供者连接器无法初始化而被锁在控制台之外（例如你已移除本地用户），可以直接在管理服务数据库中修改限制：
+
+1. 停止所有 NetBird 容器：
+
+```
+cd ~/netbird
+docker compose stop
+```
+
+2. 识别你身份提供者服务的 ID：
+
+```
+docker run --rm --user root -v <netbird_data_volume>:/data --entrypoint sqlite3 keinos/sqlite3 /data/store.db \
+  "SELECT id, domain, restrictions FROM services;"
+```
+
+3. 清除身份提供者服务上的地域限制：
+
+```
+docker run --rm --user root -v <netbird_data_volume>:/data --entrypoint sqlite3 keinos/sqlite3 /data/store.db \
+  "UPDATE services SET restrictions='{}' WHERE id='<service-id>';"
+```
+
+4. 启动容器：
+
+```
+docker compose start
+```
+
+5. 通过检查管理服务日志验证连接器已初始化：
+
+```
+docker logs netbird-server --tail 20
+```
+
+重新获得控制台访问权限后，你可以按需在服务上重新启用地域限制。为防止将来再次出现此问题，请考虑以下做法之一：
+
+- 对管理服务需要内部访问的服务（例如你的身份提供者）保持地域限制禁用。
+- 为身份提供者使用不经过反向代理地域限制层的单独网络路径。
+
+### 问题 4：TCP 服务处于活动状态但连接无响应
+
+**症状**：
+
+- TCP 服务显示为活动状态，其监听端口接受连接
+- 客户端连接但收不到响应
+
+**原因**：
+
+服务状态反映的是代理的监听器，而不是后端：即使其目标端口上没有任何服务监听，TCP 服务也会保持活动并继续接受连接。
+
+**解决方案**：
+
+检查后端而非服务状态：在目标主机上，确认应用正在监听目标端口，并绑定到代理可达的接口（[快速诊断清单](#quick-diagnostics-checklist)的第 6 步，以及问题 2）。
+
+### 问题 5：使用仅 NetBird 访问时出现 403 Forbidden
+
+**症状**：
+
+- 启用了 **仅 NetBird 访问** 的服务返回 `403 Forbidden`，即使客户端已连接且属于允许的对等节点组。
+- 同一 URL 可能用 `curl` 或另一个浏览器可以正常访问，而受影响的浏览器即使在隐私窗口中仍然失败。
+
+NetBird 会向已授权的对等节点提供私有 DNS 记录，将服务主机名指向代理的 NetBird 地址。请求必须通过 NetBird 隧道到达代理，以便它识别调用方对等节点。浏览器的 DNS-over-HTTPS（DoH）可以绕过系统的 NetBird DNS 配置。如果浏览器收到的是公共地址，它会到达公共端点并通过不了隧道检查。隐私浏览窗口不一定会改变浏览器的 DNS 设置。
+
+**从受影响的设备检查连接**：
+
+```bash
+netbird status -d
+curl -v --noproxy '*' https://service.example.com/
+```
+
+将 `service.example.com` 替换为服务主机名。`--noproxy` 选项使其成为直接测试，忽略为 curl 配置的任何 HTTP 代理。检查 `Trying` 和 `Connected to` 行：目标应为代理集群的 NetBird 地址之一，而不是你代理主机的公共地址或通配符 DNS 记录。
+
+即使直接 curl 成功，浏览器仍可能使用其自身或系统代理设置中配置的 HTTP 代理。该代理可能通过其公共端点到达服务，导致 403，因为请求缺少调用方对等节点的隧道身份。请检查这些代理设置，如果你的组织策略允许，请针对服务主机名绕过代理。仅更改浏览器 DNS 设置可能无法修复通过 HTTP 代理路由的请求。
+
+如果 curl 通过 NetBird 地址成功但某个浏览器失败，请检查该浏览器的 DNS 设置。Curl 的结果并不能确定浏览器使用哪个解析器或目标。如果 curl 也解析到公共地址或无法解析主机名，请检查客户端是否使用 [NetBird 管理的 DNS](/manage/dns/troubleshooting#first-confirm-the-peer-is-in-managed-mode)。
+
+**为服务主机名使用系统 DNS**：
+
+**Firefox：** 打开 **设置 > 隐私与安全 > DNS over HTTPS**，然后点击 **管理例外**（某些版本中在 **高级设置** 下）。添加服务主机名，使 Firefox 对其使用系统 DNS。请参阅 Mozilla 的 [DNS-over-HTTPS 设置和例外](https://support.mozilla.org/en-US/kb/dns-over-https#add-sites-to-the-exceptions-list)。
+
+要在 Firefox 中确认原因，你可以临时将 DNS over HTTPS 设置为 **关闭** 并重试。如果这样修复了访问，请添加主机名例外，并为其他站点恢复你偏好的保护级别。
+
+**Chrome（桌面版）：** 打开 **设置 > 隐私和安全 > 安全**。在 **高级** 下，关闭 **使用安全 DNS** 以使用系统解析器进行测试。自定义公共 DNS 提供商不会收到 NetBird 提供给客户端的私有记录。如果这样恢复了访问，请在访问这些私有服务时让 Chrome 继续使用系统 DNS。请参阅 Google 的[安全 DNS 设置](https://support.google.com/chrome/answer/10468685?hl=en&co=GENIE.Platform%3DDesktop)。
+
+更改任一浏览器的设置后，请清除其 DNS 缓存或完全重启，然后在连接到 NetBird 时重试。
+
+**如果任何客户端仍收到 403**：
+
+- 确认发起请求的**对等节点**（而不仅是其用户）属于服务访问组。请参阅[仅 NetBird 访问组](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)。
+- 根据调用方的 NetBird 地址检查服务的 CIDR 允许列表和阻止列表。这些限制仍然适用于隧道流量。
+- 如果你使用自定义账户 IP 网段，请检查已部署代理版本的地址要求。当前的[隧道认证检查](https://github.com/netbirdio/netbird/blob/main/proxy/internal/auth/middleware.go)接受 RFC1918 私有 IPv4、IPv6 ULA 和默认 CGNAT 网段（`100.64.0.0/10`）；这些范围之外的地址无法通过该检查。
+- 使用[访问日志](/manage/reverse-proxy/access-logs#deny-reasons)和后端日志确定是哪个组件返回了 403。后端可能在代理认证成功后返回 403；仅凭状态码无法确定原因。
+
+## 使用数据包捕获进行高级调试
+
+如果上述检查未发现问题，你可以使用数据包捕获工具验证流量是否确实到达路由对等节点或目标机器。这对诊断路由、防火墙或 NAT 问题特别有用。
+
+### Linux（tcpdump）
+
+在路由对等节点或目标机器上，在相关接口上捕获流量：
+
+```bash
+# Capture traffic on the WireGuard interface (wt0 is the default NetBird interface)
+sudo tcpdump -i wt0 -n port <target-port>
+
+# Capture on all interfaces to see where traffic arrives
+sudo tcpdump -i any -n port <target-port>
+
+# Save to a file for later analysis
+sudo tcpdump -i wt0 -n port <target-port> -w /tmp/capture.pcap
+```
+
+如果你看到数据包到达 `wt0` 但没有响应，问题出在目标机器上（防火墙、服务未监听、绑定地址错误）。如果根本没有数据包到达，问题出在上游（路由、ACL 或对等节点连通性）。
+
+### macOS（tcpdump）
+
+```bash
+# NetBird uses utun interfaces on macOS. Find yours with ifconfig
+sudo tcpdump -i utun4 -n port <target-port>
+```
+
+### Windows（pktmon）
+
+```powershell
+# List network interfaces to find the WireGuard/NetBird adapter
+pktmon list
+
+# Start a capture filtered by port
+pktmon start --capture --pkt-size 0 -c <component-id> -t <target-port>
+
+# Stop and convert to pcapng for Wireshark
+pktmon stop
+pktmon etl2pcap pktmon.etl -o capture.pcapng
+```
+
+### Wireshark
+
+你也可以在 [Wireshark](https://www.wireshark.org/) 中打开任何 `.pcap` 或 `.pcapng` 文件进行可视化检查。使用显示过滤器缩小流量范围：
+
+```
+tcp.port == <target-port>
+ip.addr == <target-ip>
+```
+
+## 何时使用每种目标类型
+
+| 目标类型 | 使用场景 |
+|---|---|
+| **对等节点** | 服务直接运行在安装了 NetBird 客户端的机器上。 |
+| **主机 / 子网** | 服务运行在没有 NetBird 客户端的设备上，依赖路由对等节点在本地网络上将流量转发给它。 |
+
+## 常见错误
+
+**将子网目标指向网络地址而非主机地址。** 例如，使用 `10.0.0.0:8989` 而不是 `10.0.0.10:8989`。网络地址（`.0`）不是有效的主机，会返回“no route to host”。请始终使用运行服务的机器的具体 IP。

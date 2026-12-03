@@ -1,0 +1,87 @@
+---
+title: "无公网入站端口的私有代理"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+    '在私有模式下运行自带代理（Bring Your Own Proxy）实例，无需公网入站端口，通过 DNS-01 在外部签发 TLS 证书并以静态证书方式提供。'
+
+# 无公网入站端口的私有代理
+
+本使用案例展示如何运行一个[自带代理](/manage/reverse-proxy/bring-your-own-proxy)（BYOP）实例，它**只能通过 NetBird 隧道访问**，**没有公网入站端口**，同时仍提供有效且受公开信任的 TLS 证书。
+
+它适用于你将 BYOP 作为私有集群运行，并使用[仅 NetBird 访问](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)服务的场景，希望实现完全私有的部署，例如将代理运行在锁定状态的 VM 上，其服务仅向 NetBird 网络中的对等节点暴露。
+
+## 你将实现的目标
+
+- 服务只能通过 NetBird 网络中的对等节点经 WireGuard 隧道访问。
+- 代理提供有效的通配符 TLS 证书，不会出现证书警告。
+- 无公网入站 Web 端口：证书签发从不需要向互联网暴露 80 或 443 端口。
+
+## 为什么内置 ACME 不适用
+
+默认情况下，代理通过 ACME（Let's Encrypt）获取自己的证书。它支持的两种验证类型都需要通过入站端口验证：
+
+- `tls-alpn-01` 在 **443** 端口验证
+- `http-01` 在 **80** 端口验证
+
+无论哪种情况，证书颁发机构都必须从公网访问代理，这与完全私有的部署相冲突。
+
+**DNS-01** 验证避免了这一点：它通过在 DNS 区域中发布 TXT 记录来证明域名所有权，因此不需要入站端口。代理本身不执行 DNS-01。相反，你**带外地签发证书**（使用任何支持 DNS-01 的 ACME 客户端），并以**静态证书模式**运行代理，指向生成的文件。
+
+## 第 1 步：将代理配置为使用静态证书
+
+在代理容器上设置以下环境变量，以及来自 [BYOP 配置](/manage/reverse-proxy/bring-your-own-proxy#set-up-a-byop-proxy-from-the-api)的 `NB_PROXY_TOKEN`：
+
+| 变量 | 值 | 用途 |
+|---|---|---|
+| `NB_PROXY_ACME_CERTIFICATES` | `false` | 禁用代理自身的 ACME；改为从磁盘提供证书。 |
+| `NB_PROXY_CERTIFICATE_DIRECTORY` | 例如 `/certs` | 代理读取证书和密钥的目录。 |
+| `NB_PROXY_PRIVATE` | `true` | 通告 **Private** 能力，使集群能够发布仅 NetBird 访问的服务。 |
+
+代理将证书和密钥读取为该目录下的 `tls.crt` 和 `tls.key`（仅当你使用不同名称时，才用 `NB_PROXY_CERTIFICATE_FILE` / `NB_PROXY_CERTIFICATE_KEY_FILE` 覆盖）。
+
+<Note>
+这是[TLS 证书配置](/manage/reverse-proxy#tls-certificate-configuration)中描述的标准**静态证书模式**；BYOP 特有的设置只有账户范围的令牌和 `Private` 能力。在每个服务的 Authentication 选项卡上将其配置为[仅 NetBird 访问](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)，使其只能从你的 NetBird 网络访问。
+</Note>
+
+## 第 2 步：通过 DNS-01 签发证书
+
+使用任何支持 DNS-01 的 ACME 客户端为你的代理域名签发通配符证书，然后将结果以 `tls.crt` / `tls.key` 放入证书目录。通配符（`*.proxy.example.com`）可作为单个静态证书使用，覆盖该域名下的所有服务主机名。
+
+例如，使用 [lego](https://go-acme.github.io/lego/)：
+
+```bash
+# Your DNS provider's API credentials are supplied via environment variables;
+# see your provider's page in the lego documentation.
+lego --email you@example.com --dns <provider> \
+     -d '*.proxy.example.com' \
+     --path /certs run
+```
+
+将签发的证书和密钥复制或符号链接到 `NB_PROXY_CERTIFICATE_DIRECTORY` 中的 `tls.crt` 和 `tls.key`。
+
+签发完全通过 DNS 进行，因此运行 ACME 客户端的机器需要对你的 DNS 提供商 API 和证书颁发机构具有**出站**访问权限，而无需任何入站端口。
+
+## 第 3 步：自动续期
+
+让 ACME 客户端按周期性定时器运行；通常建议每天两次，时间随机。它只在证书接近到期时重新签发，因此频繁运行开销很小，并能为续期在证书过期前提供大量重试机会。每次运行都会将更新后的文件写入证书目录。
+
+代理会监视证书文件，并在其变化时**热重载**，自动获取续期后的证书，无需重启，也不会中断连接。
+
+## 验证
+
+从用户位于服务访问组中的 NetBird 对等节点上，通过隧道请求该服务：
+
+```bash
+curl -v https://app.proxy.example.com/
+```
+
+`curl` 默认验证证书，因此成功的 `200` 响应可确认所提供的证书受公开信任且与主机名匹配（不受信任的证书会导致 `curl` 失败；不要使用 `-k`）。`-v` 输出会显示 `SSL certificate verify ok` 和颁发者。从 NetBird 网络外部发出的相同请求永远不会到达该服务，因为没有公网入站 Web 端口。
+
+## 相关
+
+- [使用 LEGO DNS 验证的 NetBird 反向代理](/use-cases/security/private-proxy-with-lego) —— 使用 LEGO、通配符证书目录和自动续期的完整 Docker Compose 演练。
+- [自带代理](/manage/reverse-proxy/bring-your-own-proxy) —— 完整的 BYOP 配置和账户范围的代理令牌。
+- [TLS 证书配置](/manage/reverse-proxy#tls-certificate-configuration) —— 所有证书模式（ACME、静态、通配符）。
+- [仅 NetBird 访问](/manage/reverse-proxy/authentication#net-bird-only-access-private-services) —— 将服务限制为仅你的 NetBird 网络可访问。

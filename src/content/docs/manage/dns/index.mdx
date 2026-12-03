@@ -1,0 +1,152 @@
+---
+title: "NetBird 中的 DNS"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '理解 DNS 在 NetBird 中的工作原理'
+
+# NetBird 中的 DNS
+
+NetBird 提供集中式 DNS 管理，帮助你的对等节点解析私有网络中的域名，并控制它们如何访问外部域名。
+
+## 关键概念
+
+- **名称服务器**：NetBird 分发给对等节点的 DNS 服务器。你在控制台的 **网络 → DNS → 名称服务器**下配置这些。
+- **匹配域**：应由特定名称服务器解析的特定域名（例如 `company.internal`）。添加域名会自动匹配其所有子域。
+- **主名称服务器**：处理所有未被特定规则匹配的域名的默认名称服务器。通过留空匹配域来配置。
+- **搜索域**：自动附加到短主机名的域后缀。如果你将 `company.internal` 配置为搜索域，输入 `server1` 会尝试 `server1.company.internal`。v0.24.0+ 可用。
+- **DNS 解析器**：NetBird 在每个对等节点上运行本地 DNS 解析器，根据你的名称服务器配置路由查询。
+
+### 自动对等节点域名
+
+从 [v0.11.0](https://github.com/netbirdio/netbird/releases) 开始，NetBird 会自动在私有 `netbird.cloud` 空间中为每个对等节点分配一个域名。你可以使用类似 `my-server.netbird.cloud` 的名称而不是 IP 地址来访问机器。
+
+<Note>
+在 NetBird 云版和运行 v0.11.0 或更高版本的自托管版本上均可用。
+</Note>
+
+DNS 名称由对等节点的名称构成，该名称最初是机器的主机名。控制台在对等节点的 **Domain Name**（域名）字段中显示 DNS 名称。你无法直接编辑该字段：要更改对等节点的 DNS 名称，请重命名该对等节点。如果新名称产生的 DNS 名称与另一个对等节点已有的相同，重命名后的对等节点会获得一个基于 IP 的后缀，由其 NetBird IP 的最后两个八位组构成，例如 `my-server-12-7.netbird.cloud`。开启 [`Reject Hostname Collisions`](/manage/settings/clients#unique-peer-hostnames) 开关后，重命名会失败而不是添加后缀。
+
+默认情况下，使用与另一个对等节点已有 DNS 名称相同的主机名注册的对等节点会获得基于 IP 的后缀，例如 `my-server-12-7.netbird.cloud`，每个临时对等节点也会如此，即使其 DNS 名称没有其他对等节点使用。开启 `Reject Hostname Collisions` 开关后（设置 > 客户端，在[唯一对等节点主机名](/manage/settings/clients#unique-peer-hostnames)下），DNS 名称与另一个对等节点已有名称相同的对等节点会被拒绝，而所有其他新对等节点（包括临时对等节点）都以其普通名称注册。已经带有后缀的对等节点保留其后缀。
+
+## NetBird 如何处理 DNS
+
+NetBird 使你能集中控制网络中所有对等节点的 DNS 解析，解决分离视野 DNS、私有网络和安全名称解析的常见难题。
+
+### 架构概览
+
+<div className="spacer-sm" />
+
+<img src="/docs-static/img/manage/dns/netbird-dns-diagram.png" alt="NetBird DNS 示意图" className="imagewrapper-big"/>
+
+#### NetBird 的 DHCP 角色
+
+NetBird 管理服务**仅针对 NetBird 网络**充当 DHCP 服务器，而不是你的局域网：
+
+- **NetBird IP**：管理服务从 `100.64.0.0/10` CGNAT 范围内 64 个可能的 /16 块之一为每个对等节点分配唯一 IP（例如 `100.64.0.0/16` 到 `100.127.0.0/16`）。该块按账户随机选择，可以自定义。
+- **局域网 IP 保持不变**：你本地网络的 DHCP 继续正常工作
+- **两个网络，两个 IP**：每个对等节点既有局域网 IP（例如 `192.168.1.100`），也有 NetBird IP（例如 `100.121.5.10`）
+
+NetBird 在你现有的网络基础设施之上创建一个**并行的覆盖网络**。
+
+### 查询路由
+
+当应用程序发出 DNS 查询时，NetBird 的本地解析器：
+
+1. **检查匹配域**：此查询是否匹配特定名称服务器？
+   - 如果是 → 转发到该名称服务器
+   - 如果否 → 转发到主名称服务器
+2. **执行查询**：将请求发送到适当的上游名称服务器
+3. **返回结果**：将 IP 地址发回应用程序
+
+**示例**：主名称服务器（Cloudflare 1.1.1.1）和匹配域名称服务器（`company.internal` → 内部 DNS 10.0.0.1）：
+
+```
+Query: "google.com"
+→ No match → Primary (1.1.1.1) → Returns public IP
+
+Query: "web.company.internal"
+→ Matches company.internal → Internal DNS (10.0.0.1) → Returns private IP
+
+Query: "server" (with search domain "company.internal")
+→ Expanded to "server.company.internal"
+→ Matches company.internal → Internal DNS → Returns private IP
+```
+
+<Note>
+NetBird **不**缓存大多数 DNS 查询。缓存仅发生在路由对等节点上的 DNS 转发器在上游失败时，以及 NetBird 基础设施地址（管理、中继、STUN）上。
+</Note>
+
+每个对等节点可以有一个主名称服务器和多个匹配域名称服务器。如果对等节点属于多个分发组，这些组的所有名称服务器配置会合并。当多个名称服务器匹配一个查询时，最具体的匹配域优先。
+
+### 默认行为（未配置名称服务器）
+
+如果你没有在 NetBird 中配置任何名称服务器，行为因平台而异：
+
+**Linux**（始终设置 DNS）：
+- NetBird 始终配置 DNS，以便对等节点域名（如 `my-server.netbird.cloud`）可用
+- 你原有的名称服务器保留为上游
+- NetBird 对等节点域名和常规 DNS 都继续工作
+
+**macOS/Windows/移动设备**（仅在配置名称服务器时）：
+- 未配置名称服务器时，NetBird 不修改 DNS
+- 对等节点域名如 `my-server.netbird.cloud` 无法解析
+- 你仍然可以直接使用 NetBird IP（例如 `100.121.5.10`）
+
+<Note>
+你无需配置自定义名称服务器即可使用 NetBird。在 Linux 上，对等节点域名自动工作。在其他平台上，你可以直接使用 NetBird IP 或配置名称服务器进行域名解析。
+</Note>
+
+**当你添加自定义名称服务器时**：
+- 本地 DNS 解析器根据你的匹配域规则路由查询
+- 自定义名称服务器可以处理特定域名（分离视野 DNS）
+- 主名称服务器处理所有未匹配的查询
+
+### 各平台的 DNS 设置
+
+NetBird 将操作系统配置为使用其 DNS 解析器：
+
+- **Linux**：始终通过 `/etc/resolv.conf` 或 `resolvconf` 设置 DNS。原有名称服务器保留为上游。
+- **macOS**：使用系统 API。匹配域名称服务器成为作用域解析器（在 `scutil --dns` 中可见，不在 `/etc/resolv.conf` 中）；主名称服务器会使 macOS 重新生成包含 NetBird 解析器的 `/etc/resolv.conf`
+- **Windows**：将网络适配器的 DNS 服务器设置为本地 NetBird 解析器
+- **Android/iOS**：使用 VPN DNS 配置
+
+<Note>
+**Android**：自定义 DNS 解析需要禁用 **Private DNS**（专用 DNS）。前往 **设置 → 网络和互联网 → 专用 DNS** 并将其设为 **Off**（关闭）。启用时，Android 会绕过 VPN DNS。
+</Note>
+
+本地解析器运行在 `100.x.255.254:53`（用户空间模式下），其中 `x` 对应你 NetBird /16 块的第二个八位组。
+
+### 路由对等节点上的 DNS 转发器
+
+当[网络资源](/manage/networks)使用域名时，路由对等节点会运行 DNS 转发器，代表客户端解析域名。客户端的本地解析器将查询发送到此转发器，转发器使用路由对等节点的本地 DNS 解析域名并返回结果。
+
+DNS 转发器监听端口 `22054`（在 v0.59.0 中从 `5353` 更改以避免与 mDNS 冲突）。为向后兼容，如果你账户中的任何对等节点运行低于 v0.59.0 的版本，则使用端口 `5353`。
+
+<Note>
+NetBird 会尝试自动在路由对等节点防火墙上打开转发器端口，但在某些系统上可能会失败。如果域名资源无法解析，请验证端口是否开放：`nslookup -port=22054 <domain> <routing-peer-ip>`。
+</Note>
+
+### DNS 管理模式
+
+NetBird 每个对等节点组支持两种模式：
+
+- **托管模式**（默认）：NetBird 完全控制 DNS 设置。所有查询都通过 NetBird 的解析器。
+- **非托管模式**：NetBird 不修改 DNS 设置。对等节点使用其现有的 DNS 配置。
+
+你可以在[DNS 设置](/manage/dns/dns-settings)中为特定组禁用 DNS 管理。
+
+<Note>
+**匹配域平台支持**：只有 macOS、Windows 10+ 和使用 `systemd-resolved` 的 Linux 支持带匹配域的名称服务器。我们建议至少配置一个分配给所有对等节点的主名称服务器（不带匹配域）。
+</Note>
+
+---
+
+## 下一步是什么？
+
+- **[内部 DNS 服务器](/manage/dns/internal-dns-servers)** - 配置名称服务器并使用 AD、BIND 和其他内部 DNS
+- **[DNS 设置](/manage/dns/dns-settings)** - 按组控制 DNS 管理
+- **[自定义区域](/manage/dns/custom-zones)** - 创建分发给对等节点的私有 DNS 记录
+- **[额外 DNS 标签](/manage/dns/extra-dns-labels)** - 为对等节点分配额外的 DNS 名称，用于服务发现和负载均衡
+- **[故障排除](/manage/dns/troubleshooting)** - 诊断 DNS 问题
+- **[API 参考](/api/resources/dns)** - 自动化 DNS 配置

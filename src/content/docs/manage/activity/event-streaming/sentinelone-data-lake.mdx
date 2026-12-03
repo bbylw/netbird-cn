@@ -1,0 +1,82 @@
+---
+title: "将网络活动流式传输到 SentinelOne Singularity Data Lake"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将网络活动流式传输到 SentinelOne Singularity Data Lake
+
+[SentinelOne Singularity Data Lake](https://www.sentinelone.com/platform/data-lake/) 提供了一个集中存储库，用于存储和分析整个组织的安全数据。通过将 NetBird 网络活动事件流式传输到 SentinelOne Data Lake，你可以将网络连接事件与终端安全数据关联起来，实现全面的威胁检测和调查。
+
+此集成利用 NetBird 的通用 HTTP 流式传输能力，并结合针对 SentinelOne Singularity Data Lake 的特定配置，确保数据无缝摄取到你的 Data Lake 环境中。
+
+<Note>
+    此功能在 NetBird 云版以及具有[企业许可证](/selfhosted/enterprise)的自托管部署中提供。
+</Note>
+
+## 前置条件
+
+在开始创建和配置 SentinelOne Singularity Data Lake 事件流集成之前，请确保你具备以下条件：
+- 具有 Singularity Data Lake 访问权限和相应权限的 SentinelOne 账户
+- 在 SentinelOne 控制台中创建 API 密钥的管理员访问权限
+
+## 创建 SentinelOne API 令牌
+
+- 登录到 SentinelOne 管理控制台，从左侧菜单导航到 **Visibility**（可见性）
+- 点击右上角工具栏中的用户邮箱下拉菜单，选择 **API Keys**（API 密钥）
+- 在 **Log Access Keys**（日志访问密钥）部分下，点击 **Add Key**（添加密钥）下拉菜单并选择 **Add Write Key**（添加写入密钥）
+- 将创建一个新的 API 密钥，具有向 Data Lake 写入日志的访问权限
+- 点击 **Copy to Clipboard**（复制到剪贴板）并安全存储此令牌。在 NetBird 中配置集成时需要用到它。
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/sentinelone-data-lake/api-key-generation.png" alt="API 密钥生成" className="imagewrapper-big"/>
+</p>
+
+## 获取 HEC 摄取 URL
+
+导航到 `https://<your-tenant>.sentinelone.net/docs/en/http-event-collector--hec-.html#http-event-collector--hec-`（将 `<your-tenant>` 替换为你的实际 SentinelOne 租户），
+在文档页面上查找并复制 HTTP 事件收集器基本 URL。URL 格式为 `https://ingest.<region>.sentinelone.net`，其中 `<region>` 是你的部署区域。
+
+## 在 NetBird 中创建集成
+
+- 在 NetBird 控制台中打开 **集成**并选择 **事件流**选项卡。
+- 找到 **通用 HTTP**选项并点击 **连接通用 HTTP**
+- 通过输入完整的 HEC 端点 URL 来配置端点 URL：`https://ingest.<region>.sentinelone.net/services/collector/event`
+- 选择 **Bearer Token**（Bearer 令牌）作为身份验证方法，并提供你之前创建的 API 令牌
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/sentinelone-data-lake/general-settings.png" alt="常规设置配置" className="imagewrapper-big"/>
+</p>
+
+- 启用自定义请求体模板，并使用以下针对 SentinelOne Singularity Data Lake 优化的模板：
+
+```json
+{
+  "id": "{{.ID}}",
+  "time": "{{.Timestamp.UnixNano}}",
+  "event": "{{.Message}}",
+  "initiator_id": "{{.InitiatorID}}",
+  "target_id": "{{.TargetID}}",
+  "host": "netbird",
+  "source": "netbird",
+  "sourcetype": "json",
+  "fields": "{{.Meta}}"
+}
+```
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/sentinelone-data-lake/custom-template.png" alt="自定义模板配置" className="imagewrapper-big"/>
+</p>
+
+## 验证集成
+
+在 NetBird 中配置 SentinelOne Singularity Data Lake 集成后，你可以通过检查 SentinelOne Singularity Data Lake 中的传入事件来验证集成是否正常工作。如果集成成功，你应该会在 Data Lake 中看到来自 NetBird 的测试事件。
+
+- 在 SentinelOne 控制台中导航到 **Data Lake** > **Search** > **New Search**
+- 选择搜索 **All Data**（所有数据），并筛选来源为 **netbird** 的最近事件
+- 验证测试事件是否以预期结构出现
+
+<p>
+    <img src="/docs-static/img/manage/activity/event-streaming/sentinelone-data-lake/verify-integration.png" alt="验证集成" className="imagewrapper-big"/>
+</p>
+
+集成现已设置完成，可以将网络活动事件流式传输到 SentinelOne Singularity Data Lake。

@@ -1,0 +1,262 @@
+---
+title: "自托管 NetBird 高级版 Keycloak SSO"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 自托管 NetBird 的 Keycloak SSO（高级）
+
+[Keycloak](https://www.keycloak.org/) 是由 Red Hat 维护的开源身份和访问管理解决方案。它提供单点登录、社交登录、用户联合、细粒度授权，并支持 OpenID Connect、OAuth 2.0 和 SAML 2.0 协议。
+
+## 独立设置（高级）
+
+<Note>
+NetBird 内置了由嵌入式 IdP 驱动的[本地用户管理](/selfhosted/identity-providers/local)，使你可以直接创建和管理用户，而无需外部身份提供者。你还可以与本地用户一起添加**多个外部身份提供者**，为用户提供多种登录选项。
+
+我们强烈推荐使用更简单的设置：直接在 NetBird 管理 Dashboard 中将 Keycloak 添加为外部 IdP。这种方式所需配置最少，可与本地用户共存，且无需替换嵌入式 IdP。请参阅 Keycloak 主文档中的[管理设置（推荐）](/selfhosted/identity-providers/keycloak#management-setup-recommended)部分。
+
+下面的独立设置会完全替换你的嵌入式 IdP，仅推荐给需要对身份验证和用户管理拥有完全控制权、经验丰富的 Keycloak 管理员。
+</Note>
+
+使用 Keycloak 作为你的主要身份提供者，而不是 NetBird 的嵌入式 IdP。此选项让你完全控制身份验证和用户管理，推荐给经验丰富的 Keycloak 管理员，因为它还需要额外设置和持续维护。
+
+对于大多数部署，[嵌入式 IdP](/selfhosted/identity-providers/local) 是更简单的选择——它内置于 NetBird，完全集成，只需极少配置即可开始使用。对于这种实现方式，请返回上面的[管理设置（推荐）](#management-setup-recommended)部分。
+
+<Note>
+如果你不想自托管身份和访问管理解决方案，可以使用托管替代方案，如 [Auth0](/selfhosted/identity-providers/managed/auth0)。
+</Note>
+
+### 预期结果
+
+完成本指南后，你可以登录自托管的 NetBird Dashboard，并使用通过 Keycloak 的[交互式 SSO 登录功能](/get-started/install#running-net-bird-with-sso-login)将机器添加到你的网络。
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-auth-grant.gif" alt="Keycloak 身份验证流程" className="imagewrapper-big"/>
+</p>
+
+### 先决条件
+
+- 运行启用了 SSL 的 Keycloak 实例
+- 为 NetBird 准备 Docker 和 Docker Compose
+
+### 第 1 步：检查你的 Keycloak 实例
+
+确保你的 Keycloak 实例在 `https://YOUR-KEYCLOAK-HOST-AND-PORT` 上可用且启用了 SSL。
+
+### 第 2 步：创建 Realm
+
+1. 打开 Keycloak 管理控制台
+2. 将鼠标悬停在左上角显示 `Master` 的下拉菜单上
+3. 点击 **Create Realm**（创建 Realm）
+4. 填写：
+   - **Realm name**（Realm 名称）：`netbird`
+5. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-create-realm.png" alt="创建 Realm" className="imagewrapper-big"/>
+</p>
+
+### 第 3 步：创建用户
+
+1. 确保所选 realm 为 `netbird`
+2. 点击 **Users**（用户，左侧菜单）
+3. 点击 **Create new user**（创建新用户）
+4. 填写：
+   - **Username**：`netbird`
+5. 点击 **Create**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-create-user.png" alt="创建用户" className="imagewrapper"/>
+</p>
+
+6. 点击 **Credentials**（凭据）选项卡
+7. 点击 **Set password**（设置密码）
+8. 填写密码并将 **Temporary**（临时）设置为 `Off`
+9. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-set-password.png" alt="设置密码" className="imagewrapper-big"/>
+</p>
+
+### 第 4 步：创建 NetBird 客户端
+
+1. 点击 **Clients**（客户端）→ **Create client**（创建客户端）
+2. 填写：
+   - **Client Type**：`OpenID Connect`
+   - **Client ID**：`netbird-client`
+3. 点击 **Next**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-create-client.png" alt="创建客户端" className="imagewrapper-big"/>
+</p>
+
+4. 如图所示启用身份验证选项：
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-enable-auth.png" alt="启用身份验证" className="imagewrapper-big"/>
+</p>
+
+5. 点击 **Save**
+
+### 第 5 步：配置客户端访问设置
+
+1. 转到 **Clients** → **netbird-client**
+2. 在 **Access Settings**（访问设置）中，填写：
+   - **Root URL**：`https://YOUR_DOMAIN/`
+   - **Valid redirect URIs**：`https://YOUR_DOMAIN/*` 和 `http://localhost:53000`
+   - **Valid post logout redirect URIs**：`https://YOUR_DOMAIN/*`
+   - **Web origins**：`+`
+3. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-access-settings.png" alt="访问设置" className="imagewrapper-big"/>
+</p>
+
+### 第 6 步：创建客户端 Scope
+
+1. 点击 **Client scopes**（客户端 scope，左侧菜单）
+2. 点击 **Create client scope**（创建客户端 scope）
+3. 填写：
+   - **Name**：`api`
+   - **Type**：`Default`
+   - **Protocol**：`OpenID Connect`
+4. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-create-client-scope.png" alt="创建客户端 scope" className="imagewrapper-big"/>
+</p>
+
+5. 切换到 **Mappers**（映射器）选项卡
+6. 点击 **Configure a new mapper**（配置新映射器）
+7. 选择 **Audience**（受众）映射
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-configure-audience-mapper.png" alt="配置受众映射器" className="imagewrapper-big"/>
+</p>
+
+8. 填写：
+   - **Name**：`Audience for NetBird Management API`
+   - **Included Client Audience**：`netbird-client`
+   - **Add to access token**：`On`
+9. 点击 **Save**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-configure-audience-mapper-2.png" alt="受众映射器配置" className="imagewrapper-big"/>
+</p>
+
+### 第 7 步：将客户端 Scope 添加到 NetBird 客户端
+
+1. 转到 **Clients** → **netbird-client**
+2. 切换到 **Client scopes** 选项卡
+3. 点击 **Add client scope**（添加客户端 scope）
+4. 选择 `api`
+5. 点击 **Add** 并选择 `Default`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-add-client-scope.png" alt="添加客户端 scope" className="imagewrapper-big"/>
+</p>
+
+### 第 8 步：创建 NetBird-Backend 客户端
+
+1. 点击 **Clients** → **Create client**
+2. 填写：
+   - **Client Type**：`OpenID Connect`
+   - **Client ID**：`netbird-backend`
+3. 点击 **Next**
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-create-backend-client.png" alt="创建后端客户端" className="imagewrapper-big"/>
+</p>
+
+4. 如图所示启用身份验证：
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-backend-client-auth.png" alt="后端客户端身份验证" className="imagewrapper-big"/>
+</p>
+
+5. 点击 **Save**
+6. 转到 **Credentials** 选项卡
+7. 复制 **Client secret**（客户端密钥）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-backend-client-credentials.png" alt="后端客户端凭据" className="imagewrapper-big"/>
+</p>
+
+### 第 9 步：添加 view-users 角色
+
+1. 转到 **Clients** → **netbird-backend**
+2. 切换到 **Service accounts roles**（服务账户角色）选项卡
+3. 点击 **Assign roles**（分配角色）
+4. 选择 **Filter by clients** 并搜索 `view-users`
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-service-account-role.png" alt="服务账户角色" className="imagewrapper-big"/>
+</p>
+
+5. 勾选该角色复选框并点击 **Assign**（分配）
+
+<p>
+    <img src="/docs-static/img/selfhosted/identity-providers/self-hosted/keycloak/keycloak-add-role.png" alt="添加角色" className="imagewrapper-big"/>
+</p>
+
+<Note>
+**可选**：要在从 NetBird 删除用户时自动从 Keycloak 删除该用户，请将 `--user-delete-from-idp` 标志添加到管理服务启动命令，并改为分配 `manage-users` 角色。
+</Note>
+
+### 第 10 步：配置 NetBird
+
+你的授权方 OIDC 配置将位于：
+
+```bash
+https://<YOUR_KEYCLOAK_HOST_AND_PORT>/realms/netbird/.well-known/openid-configuration
+```
+
+<Note>
+请在浏览器中调用该端点，仔细确认它返回 JSON 响应。
+</Note>
+
+在 `setup.env` 文件中设置属性：
+
+```shell
+NETBIRD_AUTH_OIDC_CONFIGURATION_ENDPOINT="https://<YOUR_KEYCLOAK_HOST_AND_PORT>/realms/netbird/.well-known/openid-configuration"
+NETBIRD_USE_AUTH0=false
+NETBIRD_AUTH_CLIENT_ID="netbird-client"
+NETBIRD_AUTH_SUPPORTED_SCOPES="openid profile email offline_access api"
+NETBIRD_AUTH_AUDIENCE="netbird-client"
+
+NETBIRD_AUTH_DEVICE_AUTH_CLIENT_ID="netbird-client"
+NETBIRD_AUTH_DEVICE_AUTH_AUDIENCE="netbird-client"
+
+NETBIRD_MGMT_IDP="keycloak"
+NETBIRD_IDP_MGMT_CLIENT_ID="netbird-backend"
+NETBIRD_IDP_MGMT_CLIENT_SECRET="<NETBIRD_BACKEND_CLIENT_SECRET>"
+NETBIRD_IDP_MGMT_EXTRA_ADMIN_ENDPOINT="https://<YOUR_KEYCLOAK_HOST_AND_PORT>/admin/realms/netbird"
+```
+
+<Note>
+请确保你的 Keycloak 实例使用 HTTPS。否则设置无法工作。
+</Note>
+
+### 第 11 步：继续 NetBird 设置
+
+你已在 Keycloak 中配置所有必需资源。请继续按照 [NetBird 自托管指南](/selfhosted/selfhosted-guide#step-4-disable-single-account-mode-optional)操作。
+
+---
+
+## 故障排查
+
+### "Invalid token"错误
+
+- 验证 issuer URL 包含 `/realms/your-realm`
+- 确保 Keycloak 和 NetBird 中的客户端 ID 一致
+- 检查服务器之间的时钟同步
+
+### 用户未出现在 NetBird 中
+
+- 验证后端客户端是否具有 `view-users` 角色
+
+---
+
+## 相关资源
+
+- [Keycloak 文档](https://www.keycloak.org/documentation)
+- [嵌入式 IdP 概述](/selfhosted/identity-providers/local)

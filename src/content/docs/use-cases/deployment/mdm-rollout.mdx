@@ -1,0 +1,283 @@
+---
+title: "使用 MDM 在整个组织中推出 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "使用你的 MDM 将 NetBird 推出到数百台公司笔记本：安装客户端、让用户通过 SSO 登录、固定客户端设置使其无法漂移，并保持整个机群处于最新状态。包含面向 Windows 和 macOS 的端到端 Microsoft Intune 示例。"
+
+# 使用 MDM 在整个组织中推出 NetBird
+
+在自己的笔记本上安装 NetBird 只需一分钟。而在 500 台公司笔记本上安装，确保每台都以正确的用户身份连接到正确的服务器，并让设置保持安全团队批准的状态，则是另一回事。
+
+本指南展示如何使用你已有的 MDM 做到这一点，并完整演示使用 Microsoft Intune 的推出过程。
+
+<Note>
+**摘要**：机群推出是四项工作，每项各有一个负责人。你的 MDM **安装**客户端并**固定其设置**，用户**通过 SSO 登录**一次，你为**更新**指定**唯一负责人**。先从一个试点组开始，再逐步扩大。如果准备动手，可直接跳到 [Intune 示例](#example-roll-out-with-microsoft-intune)。
+</Note>
+
+## 手动配置单台设备
+
+在单台机器上：
+
+1. 下载安装程序：Windows 上使用 EXE 或 MSI（[Windows](/get-started/install/windows)），macOS 上使用 PKG（[macOS](/get-started/install/macos)）。
+2. 以管理员权限运行。
+3. 打开 NetBird 并选择管理服务：NetBird 云版或自托管。
+4. 点击**连接**，在浏览器中通过身份提供者（IdP）登录。设备作为对等节点加入你的用户下。
+
+这对一个人来说足够了。之后设备所有者仍然控制服务器 URL、配置文件、SSH 以及安全态势所依赖的每一项设置。在一台机器上无人在意；但在机群中，每一项都可能变成一张工单或一个无人察觉的缺口。
+
+## 为什么无法规模化
+
+在组织中重复这四个步骤，每一步都会变成自己的问题：
+
+- **安装需要管理员权限**，而大多数用户没有（也不应该有）。
+- **用户会选错服务器**，最终进入一个不属于你的账户。
+- **安装密钥会破坏身份。** 用安装密钥注册的对等节点背后没有用户，因此基于用户的策略、登录过期和离职处理都不适用。安装密钥用于服务器，而非笔记本：请参阅[通过配置文件引导对等节点](/manage/peers/bootstrap-via-config-file)。
+- **设置和版本会漂移**，因为没有负责人来固定它们。
+- **非受管设备与受管设备看起来一样**，只要有人用有效凭据登录。
+
+## 推出模型
+
+| 工作 | 负责人 | 使用的手段 |
+| --- | --- | --- |
+| **安装**客户端 | 你的 MDM | 标准安装程序，不带任何参数：Windows 为 MSI，macOS 为 PKG |
+| **注册**设备 | 用户，一次 | 首次启动时 SSO。对等节点以用户身份加入；[IdP 组同步](/manage/team/idp-sync)将其归位 |
+| **强制**设置 | 你的 MDM | 一条 [MDM 策略](/client/mdm-integration)，固定管理服务并锁定你选择的设置 |
+| **更新**客户端 | NetBird **或**你的 MDM，绝不能两者同时 | [自动更新](/manage/peers/auto-update)，或在 MDM 中提供新版安装程序 |
+
+两个特性使这种分工得以成立：
+
+- **安装程序不携带任何配置；策略携带全部配置。** 各处使用相同的 MSI 或 PKG。随时更改策略，客户端会在一分钟内应用，无需重新安装。
+- **策略消除了用户的难点。** 当它固定管理服务时，应用会跳过服务器询问。用户打开 NetBird，点击**连接**，用已有账户登录即可。
+
+同一套工具上的可选工作：
+
+- 借助 MDM 的 [NetBird 集成](/manage/access-control/endpoint-detection-and-response)根据合规性**控制访问准入**。参见[第 7 步](#step-7-optional-only-let-compliant-devices-in)。
+- 为**无用户设备**（信息亭、会议室 PC、服务器）使用[安装密钥](/manage/peers/register-machines-using-setup-keys)注册。将它们放在自己的组和自己的策略中。
+
+<Note>
+**当工作不匹配时请跳过本指南。** 少量笔记本手动配置更快。纯 Linux 机群目前没有 MDM 策略通道：使用[服务安装标志或配置文件](/client/mdm-integration#when-not-to-use-mdm-policy)。无界面设备应使用安装密钥，而非本 SSO 路径。
+</Note>
+
+## 支持的 MDM
+
+NetBird 使用三种 MDM 能力，不添加自己的代理：应用部署、托管配置通道（Windows 上为 `HKLM\Software\Policies`，macOS 上为托管偏好设置），以及可选的合规信号。
+
+任何能安装包并写入这些通道的 MDM 都可行。以下有专门指南：
+
+| MDM | 安装客户端 | 强制设置 |
+| --- | --- | --- |
+| [Microsoft Intune](https://learn.microsoft.com/en-us/intune/) | [使用 Intune 部署](/manage/peers/mdm-deployment/intune-netbird-integration) | [Windows](/manage/peers/mdm-deployment/windows-mdm-policy)、[macOS](/manage/peers/mdm-deployment/macos-mdm-policy#deliver-it-with-your-mdm) |
+| [Jamf Pro](https://www.jamf.com/products/jamf-pro/) | [使用 Jamf Pro 部署](/manage/peers/mdm-deployment/jamf-pro-netbird-integration) | [macOS](/manage/peers/mdm-deployment/macos-mdm-policy#deliver-it-with-your-mdm) |
+| [Kandji](https://www.kandji.io/) | [使用 Kandji 部署](/manage/peers/mdm-deployment/kandji-netbird-integration) | [macOS](/manage/peers/mdm-deployment/macos-mdm-policy#deliver-it-with-your-mdm) |
+| 组策略（Active Directory） | [使用组策略部署](/manage/peers/mdm-deployment/windows-gpo-deployment) | [Windows](/manage/peers/mdm-deployment/windows-mdm-policy#group-policy) |
+| [JumpCloud](https://jumpcloud.com/) | 将 MSI 或 PKG 作为软件包上传 | [Windows](/manage/peers/mdm-deployment/windows-mdm-policy#jump-cloud)、[macOS](/manage/peers/mdm-deployment/macos-mdm-policy#deliver-it-with-your-mdm) |
+| Mosyle、Workspace ONE 等 | 将 MSI 或 PKG 作为软件包上传 | [Windows](/manage/peers/mdm-deployment/windows-mdm-policy#registry-reference)、[macOS](/manage/peers/mdm-deployment/macos-mdm-policy#deliver-it-with-your-mdm) |
+
+本指南涵盖 Windows 和 macOS。NetBird 目前在 Linux 上没有 MDM 通道：请使用配置管理工具安装，并通过[服务安装标志或配置文件](/client/mdm-integration#when-not-to-use-mdm-policy)设置相同选项。
+
+## 示例：使用 Microsoft Intune 推出
+
+本示例面向一家使用 Microsoft Entra ID 作为身份、Intune 进行设备管理的公司，将 NetBird 推出到 Windows 和 macOS 笔记本。用户使用 Entra ID 账户登录。笔记本获得推荐给终端用户设备的[用户设备策略](/client/mdm-integration#recommended-policies)。
+
+示例使用位于 `https://netbird.example.com:443` 的自托管管理服务。在 NetBird 云版上，请改用 `https://api.netbird.io:443`。
+
+### 开始之前
+
+- 已配置 NetBird 与 Microsoft Entra ID 的 SSO。在 NetBird 云版上，[Microsoft 登录](/manage/team/single-sign-on#google-microsoft-and-git-hub)无需额外设置；自托管请参阅 [Microsoft Entra ID](/selfhosted/identity-providers/managed/microsoft-entra-id)。
+- 推荐：[Entra ID 组同步](/manage/team/idp-sync/microsoft-entra-id-sync)，使每个新对等节点进入其用户的组，你的[访问策略](/manage/access-control)从第一次连接起就生效。
+- 一个至少具有**策略与配置文件管理器**角色的 Intune 管理员，以及已在 Intune 注册的 Windows 和 macOS 设备。
+- 两个 Entra ID **设备**组：`NetBird Pilot`（少量 IT 自有笔记本）和 `NetBird Laptops`（所有终端用户笔记本）。不要让路由对等节点和服务器进入这两个组：下面的策略会阻止设备路由其他对等节点的流量。
+- 安装程序：[Windows MSI](https://pkgs.netbird.io/windows/msi/x64)，以及 [Apple Silicon](https://pkgs.netbird.io/macos/arm64) 和 [Intel](https://pkgs.netbird.io/macos/amd64) 的 macOS PKG。
+- 策略模板：Windows 用 <a href="/docs-static/files/netbird.admx" download>netbird.admx</a> 和 <a href="/docs-static/files/netbird.adml" download>netbird.adml</a>，macOS 用 <a href="/docs-static/files/netbird-macos.mobileconfig" download>netbird-macos.mobileconfig</a>。
+
+<Warning>
+**找出用户已自行安装 NetBird 的笔记本。** 在 Windows 上，EXE 和 MSI 不会相互检测：向装有 EXE 的笔记本推送 MSI 会产生两个重叠的安装，而不是升级。请先卸载 EXE，或者改用 Intune 部署 EXE。无论哪种方式，对等节点在 `C:\ProgramData\Netbird` 中的注册都会在卸载后保留，因此用户无需重新注册。
+</Warning>
+
+### 第 1 步：定义策略
+
+在部署任何东西之前，先决定要固定哪些内容。对于终端用户笔记本，从四个键开始，将你的服务器 URL（例如 `https://netbird.example.com:443`）作为管理 URL：
+
+| 键 | 值 | 原因 |
+| --- | --- | --- |
+| `managementURL` | 你的服务器 URL | 每台笔记本都与你的服务器通信；应用首次启动时跳过服务器询问 |
+| `disableUpdateSettings` | `true` | 用户可以连接、断开和登录，但不能更改设置 |
+| `disableProfiles` | `true` | 用户无法添加第二个配置文件（例如个人 NetBird 账户） |
+| `disableServerRoutes` | `true` | 被错误指定为路由对等节点的笔记本不会承载其他对等节点的流量 |
+
+其余键全部不要包含。策略中的键即使值为 `false` 也会被固定；你未包含的键仍由用户自行更改。如需调整策略，请参阅[你能实现的目标](/client/mdm-integration#what-you-can-achieve)。
+
+<Note>
+**在 NetBird 云版上，`managementURL` 固定的是服务器，而非账户。** 每个云账户共享 `https://api.netbird.io:443`，因此这个键阻止用户将客户端指向另一台服务器，但不能阻止用户登出并登录另一个云账户。`disableProfiles` 仍然会阻止设备上出现第二个配置文件。离开你账户的对等节点会因策略不再适用于它而失去访问权限。
+</Note>
+
+### 第 2 步：交付策略
+
+先创建策略，并**与应用同时或先于应用**分配它。桌面应用首次打开时会决定是否询问服务器；如果那时策略尚未到达，用户就会看到你本想消除的询问。
+
+**Windows**：导入的管理模板配置文件。
+
+1. 每个租户导入一次 `netbird.admx` 和 `netbird.adml`：**设备 → 管理设备 → 配置 → 导入 ADMX → 导入**。
+2. 创建配置文件：**设备 → 管理设备 → 配置 → 创建 → 新建策略**，平台选择 **Windows 10 及更高版本**，配置文件类型选择**模板 → 导入的管理模板（预览）**。命名为 `NetBird: user laptops`。
+3. 在**NetBird**下，将**管理 URL**设为**已启用**并填入你的 URL，将**禁用更新设置**、**禁用配置文件**和**禁用服务器路由**设为**已启用**。其余全部保持**未配置**：**已禁用**会将设置固定为 `false`。
+4. 将配置文件分配给 `NetBird Pilot` 设备组。
+
+[在 Windows 上强制 NetBird 设置](/manage/peers/mdm-deployment/windows-mdm-policy#enforce-settings-with-intune)有每一步的详细说明，以及无法导入模板的租户可使用的 OMA-URI 替代方案。
+
+**macOS**：自定义配置文件。
+
+1. 编辑 `netbird-macos.mobileconfig`。在 `mcx_preference_settings` 字典中只保留这四个键，并将每个 `PayloadUUID` 替换为 `uuidgen` 生成的新值：
+
+   ```xml
+   <key>managementURL</key>
+   <string>https://netbird.example.com:443</string>
+   <key>disableUpdateSettings</key>
+   <true/>
+   <key>disableProfiles</key>
+   <true/>
+   <key>disableServerRoutes</key>
+   <true/>
+   ```
+
+   布尔值应写为 `<true/>` 或 `<false/>`：较旧的 macOS 客户端会锁定 `<integer>` 布尔值，但从不应用它。
+2. 创建配置文件：**设备 → 管理设备 → 配置 → 创建 → 新建策略**，平台选择 **macOS**，配置文件类型选择**模板 → 自定义**。上传文件并命名为 `NetBird: user laptops`。
+3. 将其分配给 `NetBird Pilot` 设备组。
+
+模板详情及如何检查配置文件是否已到达，请参阅[在 macOS 上强制 NetBird 设置](/manage/peers/mdm-deployment/macos-mdm-policy)。
+
+### 第 3 步：部署客户端
+
+**Windows**：将 MSI 作为业务线应用。
+
+1. **应用 → Windows → 创建**，应用类型选择**业务线应用**，上传 MSI。
+2. 将**应用安装上下文**设为**设备**，**命令行参数**留空：配置由策略承载。
+3. 根据谁负责更新设置**忽略应用版本**，见[第 5 步](#step-5-pick-one-owner-for-updates)。
+4. 将其作为**必需**分配给 `NetBird Pilot` 设备组。
+
+<p>
+    <img src="/docs-static/img/manage/peers/mdm-deployment/intune-netbird-integration/intune-07.png" alt="NetBird MSI 的 Intune 添加应用界面，显示应用安装上下文、忽略应用版本以及空的命令行参数字段" className="imagewrapper-big"/>
+</p>
+
+**macOS**：将 PKG 作为 macOS 应用。
+
+1. **应用 → macOS → 创建**，应用类型选择 **macOS 应用（PKG）**，上传 PKG。Apple Silicon 和 Intel Mac 需要不同的包：分别添加为各自的应用，并各自分配给只包含相应类型 Mac 的组。
+2. Bundle ID 为 `io.netbird.client`。按[第 5 步](#step-5-pick-one-owner-for-updates)所示设置**忽略应用版本**。
+3. 将其作为**必需**分配给 `NetBird Pilot` 设备组。
+
+如需带自定义检测规则和替代关系的 Win32 包，请参阅[使用 Intune 部署](/manage/peers/mdm-deployment/intune-netbird-integration#deploying-net-bird-as-a-win32-app)。
+
+### 第 4 步：首次登录
+
+Intune 安装 NetBird 并启动其服务。设备在用户登录前不会加入你的网络，因此在试点开始前告诉用户会发生什么：
+
+- **在 macOS 上**，安装程序会为当前登录用户打开 NetBird 应用。
+- **在 Windows 上**，静默安装不会打开应用。用户从开始菜单打开一次**NetBird**；之后每次登录都会自动打开。
+
+由于策略固定了服务器，应用会跳过服务器询问。用户点击**连接**，在浏览器中用 Entra ID 账户登录，即完成连接。新对等节点会出现在 NetBird 控制台中该用户名下，并在启用组同步时进入该用户的组。
+
+<p>
+    <img src="/docs-static/img/client/desktop-app/default-view.png" alt="用户登录后显示已连接状态的 NetBird 桌面应用" className="imagewrapper"/>
+</p>
+
+一条简短消息就够了：
+
+> NetBird 现已安装在你的笔记本上。打开 NetBird，点击“连接”，然后用你的工作账户登录。只需操作一次。
+
+### 第 5 步：为更新指定唯一负责人
+
+客户端可由 NetBird 或 Intune 更新。只能选一个：两者同时尝试时会相互冲突。
+
+| 负责人 | 操作 |
+| --- | --- |
+| **NetBird** 更新客户端 | 在**设置 → 客户端**下启用[自动更新](/manage/peers/auto-update)，并启用**强制自动更新**以无提示安装。将 Intune 应用上的**忽略应用版本**设为**是**，这样 Intune 只检查 NetBird 是否已安装。否则 Intune 会将自更新后的版本视为另一个应用，尝试重新安装旧版本，而 MSI 会拒绝。 |
+| **Intune** 更新客户端 | 在 NetBird 中保持自动更新关闭，将**忽略应用版本**设为**否**，并在准备推出时上传每个新的 MSI 和 PKG。 |
+
+让 NetBird 更新更省力，并让客户端与你的管理服务版本保持接近。让 Intune 更新则可获得变更窗口和分阶段发布。若要将机群固定在特定版本，可将自动更新设置为**自定义版本**。
+
+### 第 6 步：验证试点，然后扩大
+
+逐层检查，从 Intune 一直到设备：
+
+1. **在 Intune 中**，应用的**设备安装状态**和配置文件的**设备状态**应显示每台试点设备都成功。
+2. **在 Windows 设备上**，从提升权限的命令提示符执行：
+
+   ```shell
+   reg query HKLM\Software\Policies\NetBird
+   netbird debug config
+   netbird status
+   ```
+
+   `reg query` 显示 Intune 写入的内容。在 `netbird debug config` 中，`mDMManagedFields` 数组列出客户端从策略读取的每个键：
+
+   ```json
+   "mDMManagedFields": [
+     "disableProfiles",
+     "disableServerRoutes",
+     "disableUpdateSettings",
+     "managementURL"
+   ]
+   ```
+
+3. **在 macOS 设备上**，同样运行 `netbird debug config` 和 `netbird status`。[macOS 页面](/manage/peers/mdm-deployment/macos-mdm-policy)展示如何检查配置文件本身。
+4. **在 NetBird 控制台中**，每台试点设备都出现在**对等节点**下，带有其用户名和组。
+5. **作为用户**，打开应用：**网络**、**安全**、**SSH**、**高级**和**配置文件**设置选项卡已消失，而**连接**仍然可用。
+
+试点确认无误后，将 `NetBird Laptops` 组添加到两个应用和两个配置文件的分配中。设备会在下次 Intune 签入时获取。如果出现问题，请参阅[验证强制效果](/client/mdm-integration#verifying-enforcement)和[故障排查](/client/mdm-integration#troubleshooting)。
+
+### 第 7 步（可选）：仅允许合规设备接入
+
+公司笔记本上都装有客户端后，你可以确保其他设备无法接入。NetBird 的 [Intune 集成](/manage/access-control/endpoint-detection-and-response/intune-mdm)会对你选定组中的每个对等节点与 Intune 进行核对：未由 Intune 管理或不符合合规策略的设备会等待批准，无法访问任何内容。用有效账户登录的个人笔记本仍被拒之门外。
+
+在 NetBird 控制台的**集成 → EDR**下连接 Intune，并选择检查适用的组，例如从 Entra ID 为员工同步的组。该集成覆盖 Windows 和 macOS，并适用于 NetBird 云版商业套餐以及持有[企业许可证](/selfhosted/enterprise)的自托管部署。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/intune-mdm/groups.png" alt="连接 NetBird 与 Intune 对话框，选择 Intune 检查适用的组" className="imagewrapper-big"/>
+</p>
+
+未通过检查的设备会在对等节点列表中显示**需要批准**，直到 Intune 将其报告为受管且合规：
+
+<p>
+    <img src="/docs-static/img/manage/access-control/endpoint-detection-and-response/edr-approval-required.png" alt="NetBird 对等节点列表中某个对等节点标记为需要批准" className="imagewrapper-big"/>
+</p>
+
+## 推出检查清单
+
+- SSO 与你的 IdP 配合正常，且组已同步到 NetBird
+- 访问策略使用同步后的组
+- 用户自行安装的 NetBird EXE 笔记本已清理，或你改用 EXE 部署
+- 策略只包含你打算固定的键
+- 策略与应用同时或先于应用分配
+- 更新的负责人唯一，并相应设置**忽略应用版本**
+- 用户知道打开 NetBird、点击**连接**并登录一次
+- 试点组在 Intune、设备和控制台中都检查通过
+- 路由对等节点和服务器不在笔记本组中
+- 可选：使用 Intune 集成按合规性控制访问
+
+<Tiles
+    title="相关"
+    description="本推出过程所基于的参考页面"
+    items={[
+        {
+            href: '/client/mdm-integration',
+            name: 'MDM 集成',
+            description: '每个策略键、客户端如何应用和锁定策略，以及故障排查',
+        },
+        {
+            href: '/manage/peers/mdm-deployment/intune-netbird-integration',
+            name: '使用 Intune 部署',
+            description: '完整的 Intune 应用部署，包括 Win32 包',
+        },
+        {
+            href: '/manage/peers/auto-update',
+            name: '自动更新',
+            description: 'NetBird 如何为整个机群更新客户端',
+        },
+        {
+            href: '/use-cases/security/implement-zero-trust',
+            name: '实施零信任',
+            description: '为你的机群所加入的网络准备组、访问策略和状态检查',
+        },
+    ]}
+/>

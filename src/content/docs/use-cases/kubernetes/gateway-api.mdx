@@ -1,0 +1,259 @@
+---
+title: "Kubernetes Gateway API 集成 <Badge status=\"experimental\" text=\"Beta\" />"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# Kubernetes Gateway API 集成 <Badge status="experimental" text="Beta" />
+
+NetBird Kubernetes Operator 支持将 [Gateway API](https://gateway-api.sigs.k8s.io/) 作为基于注解暴露服务的替代方案。使用标准 Gateway API 资源，你可以：
+
+- **公开暴露服务** —— 通过反向代理，使用带有公共网关类的 `HTTPRoute` 资源
+- **私有暴露服务** —— 对你的 NetBird 网络，使用带有私有网关类的 `TCPRoute` 资源
+
+Operator 会监视这些 Gateway API 资源，并在你的 NetBird 账户中自动创建相应的[网络和资源](/manage/networks)。
+
+## 前置条件
+
+开始之前，请确保具备以下条件：
+
+- **Helm** 3 或更高版本（推荐）
+- **kubectl** v1.11.3 或更高版本
+- 有权访问 **Kubernetes** v1.11.3 或更高版本的集群
+- **Cert Manager**（推荐）—— 用于 k8s API 与 Operator 之间的安全通信
+- 一个 **NetBird API 令牌** —— 你可以按照[此处](/manage/public-api#creating-a-service-user)的步骤创建 PAT
+
+## 安装
+
+### 第 1 步：添加 Helm 仓库
+
+```shell
+helm repo add netbirdio https://netbirdio.github.io/helms
+```
+
+### 第 2 步：安装 Cert Manager
+
+建议安装，以便 k8s API 与 NetBird Operator 安全通信。
+
+```shell
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.17.0/cert-manager.yaml
+```
+
+### 第 3 步：安装 Gateway API CRD
+
+Operator 要求在集群中安装实验性 Gateway API CRD。
+
+```shell
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.0/experimental-install.yaml
+```
+
+### 第 4 步：创建 NetBird API 密钥
+
+为 Operator 创建命名空间，并将你的 API 令牌存储为 Kubernetes 密钥。
+
+```shell
+kubectl create namespace netbird
+kubectl -n netbird create secret generic netbird-mgmt-api-key --from-literal=NB_API_KEY=$(cat ~/nb-pat.secret)
+```
+
+<Note>
+  将 `~/nb-pat.secret` 替换为你的 NetBird API 密钥的路径。
+</Note>
+
+### 第 5 步：安装 Operator
+
+<Warning>
+  Operator 0.3.0-rc.2 版本可能会发生破坏性变更。Values 和行为在未来版本中可能改变。
+</Warning>
+
+```shell
+helm upgrade --install kubernetes-operator netbirdio/kubernetes-operator \
+  --namespace netbird \
+  --create-namespace \
+  --version 0.3.0-rc.2 \
+  -f - <<EOF
+
+gatewayAPI:
+  enabled: true
+
+webhook:
+  enableCertManager: false
+
+netbirdAPI:
+  keyFromSecret:
+    name: "netbird-mgmt-api-key"
+    key: "NB_API_KEY"
+
+EOF
+```
+
+### 第 6 步：验证安装
+
+```bash
+kubectl -n netbird get pods
+# Expected: netbird-operator-kubernetes-operator-xxxxx  1/1  Running
+```
+
+## 配置路由对等节点和网关
+
+Operator 运行后，部署路由对等节点和网关资源。Operator 支持两种网关类：
+
+- **`netbird-public`** —— 通过反向代理暴露服务，使用 `HTTPRoute` 资源使其可通过公共主机名访问
+- **`netbird-private`** —— 将服务暴露为私有网络资源，使用 `TCPRoute` 资源，仅供 NetBird 网络内的对等节点访问
+
+```bash
+cat <<EOF | kubectl apply -f -
+
+apiVersion: netbird.io/v1
+kind: NBRoutingPeer
+metadata:
+  name: netbird
+  namespace: netbird
+spec: {}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: private
+  namespace: netbird
+spec:
+  gatewayClassName: netbird-private
+  listeners:
+  - protocol: gateway.netbird.io/NBRoutingPeer
+    name: netbird
+    port: 1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: netbird
+spec:
+  gatewayClassName: netbird-public
+  listeners:
+  - protocol: gateway.netbird.io/NBRoutingPeer
+    name: netbird
+    port: 1
+
+EOF
+```
+
+## 通过反向代理暴露服务（公共网关）
+
+将 `HTTPRoute` 资源与**公共**网关配合使用，通过反向代理暴露 Kubernetes 服务。你可以选择添加 `hostnames` 字段，使服务可通过特定域名访问。
+
+<Note>
+  如果使用自定义主机名，请确保在 DNS 设置中正确配置该域名。
+</Note>
+
+以下示例部署一个演示应用，并创建一条指向公共网关、带自定义主机名的 `HTTPRoute`：
+
+```bash
+export DEPLOYMENT_NAME=demo-nb-k8s; export DEPLOYMENT_IMAGE=ghcr.io/netbirdio/kubernetes-demo; cat <<EOF | kubectl apply -f -
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: $DEPLOYMENT_NAME
+  namespace: default
+  labels:
+    app: $DEPLOYMENT_NAME
+spec:
+  hostnames:
+    # Optional: omit this field if you don't want to expose this through the reverse proxy
+    - demo-nb-k8s.eu1.netbird.services
+  parentRefs:
+  - name: public
+    namespace: netbird
+  rules:
+  - backendRefs:
+    - name: $DEPLOYMENT_NAME
+      port: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: $DEPLOYMENT_NAME
+  namespace: default
+  labels:
+    app: $DEPLOYMENT_NAME
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: $DEPLOYMENT_NAME
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: $DEPLOYMENT_NAME
+    spec:
+      containers:
+      - image: $DEPLOYMENT_IMAGE
+        imagePullPolicy: Always
+        name: demo
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: $DEPLOYMENT_NAME
+  namespace: default
+  labels:
+    app: $DEPLOYMENT_NAME
+spec:
+  type: ClusterIP
+  selector:
+    app: $DEPLOYMENT_NAME
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 80
+EOF
+```
+
+## 暴露私有资源（私有网关）
+
+将 `TCPRoute` 资源与**私有**网关配合使用，将服务暴露为私有网络资源，仅供 NetBird 网络内的对等节点访问。
+
+以下示例将 Kubernetes API Server 暴露给你的 NetBird 对等节点：
+
+```bash
+cat <<EOF | kubectl apply -f -
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata:
+  name: kubernetes
+  namespace: default
+spec:
+  parentRefs:
+  - name: private
+    namespace: netbird
+  rules:
+  - backendRefs:
+    - name: kubernetes
+      port: 443
+EOF
+```
+
+## 开发中的功能
+
+我们知道 Operator 尚未功能完备，但想告诉你我们正在开发：
+
+- ACL 策略附加
+- 反向代理认证配置
+- 多集群支持
+- Kubernetes API RBAC 支持
+
+## 开始使用
+<div style={{textAlign: "center"}}>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上给我们点星](https://github.com/netbirdio/netbird)
+- 在 [X](https://x.com/netbird) 上关注我们
+- 加入我们的 [Slack 频道](/slack-url)或 [Discord 服务器](/discord-url)
+- 在 GitHub 上查看 NetBird[最新版本](https://github.com/netbirdio/netbird/releases)

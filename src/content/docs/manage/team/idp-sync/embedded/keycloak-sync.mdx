@@ -1,0 +1,186 @@
+---
+title: "从 Keycloak 嵌入式 IdP 配置用户和组"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 从 Keycloak (嵌入式 IdP) 配置用户和组
+
+Keycloak 是一个开源身份和访问管理解决方案，提供单点登录 (SSO)、
+多因素身份验证 (MFA)、用户联合和集中式身份管理等功能，帮助组织
+保护和管理对其应用程序和资源的访问。
+
+NetBird 的 Keycloak 集成通过允许你将 Keycloak 用作身份提供者来增强用户管理。
+此集成可自动执行网络中用户身份验证，增加 SSO 和 MFA 支持，并简化
+对应用程序和资源的网络访问管理。
+
+<Note>
+    在创建此集成之前，请确保你已在嵌入式 IdP 中配置了 Keycloak 连接器。
+    如果尚未配置，请参阅[身份提供者](/selfhosted/identity-providers/keycloak)文档进行设置。
+</Note>
+
+## 先决条件
+
+在开始集成过程之前，请确保你具备 Keycloak 中的必要权限。你需要：
+
+* 为你的用户分配 `scim-admin` 或 `realm-admin` 角色，以访问 SCIM 管理控制台
+* [安装 SCIM for Keycloak 插件](https://scim-for-keycloak.de/)
+
+安装 SCIM 插件后，你应该会在 Keycloak 管理控制台中看到 SCIM 部分。
+
+![Keycloak 管理控制台侧边栏，显示插件添加的 SCIM 部分](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-installed.png)
+
+## 在 NetBird 中启用 Keycloak SCIM
+
+要在 NetBird 中启用 SCIM 同步，请在 NetBird 控制台中导航到 `Integrations > Identity Provider Sync`（集成 > 身份提供者同步）。点击 `Connect Generic SCIM` 按钮。
+
+为此集成选择你的 **Keycloak** 身份提供者连接器，然后点击 **Continue**（继续）。
+
+<p>
+    <img src="/docs-static/img/manage/team/idp-sync/keycloak-sync/select-idp.png" alt="连接器选择器，已选中 Keycloak 身份提供者" className="imagewrapper-big"/>
+</p>
+
+这将打开一个弹出窗口，其中包含一个易于使用的向导，引导你完成配置过程。
+
+点击 `Get Started`（开始使用）启动配置向导。系统将引导你完成几个配置选项：
+
+**要同步的组**
+
+默认情况下，Keycloak SCIM 客户端中映射的所有组都会被同步。如果你只想同步以特定前缀开头的组，可以在过滤器中指定它们。请注意，前缀匹配区分大小写。
+
+![NetBird 按前缀筛选要同步的组的向导步骤](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-group-filter.png)
+
+点击 `Continue` 进入下一步。
+
+**要同步的用户**
+
+默认情况下，映射组中的所有用户都会被同步。如果你想进一步筛选，仅同步特定组中的用户，可以在过滤器中指定这些组名。组名匹配区分大小写。
+
+点击 `Continue` 生成你的 SCIM 凭据。
+
+**SCIM 凭据**
+
+NetBird 将生成配置 Keycloak 所需的 SCIM 凭据。请记下 **Base URL** 和 **Token Key**，下一节完成 Keycloak 配置时会用到它们。
+
+![NetBird 显示生成的 SCIM Base URL 和 Token Key 的向导](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-credentials.png)
+
+点击 `Finish Setup`（完成设置）完成 NetBird SCIM 配置。
+
+![身份提供者同步选项卡显示通用 SCIM 集成已启用](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-enabled.png)
+
+现在你可以继续使用上面生成的凭据在 Keycloak 中配置 SCIM 客户端。
+
+## 在 Keycloak 中配置 SCIM 客户端
+
+要在 Keycloak 中配置 SCIM，你需要访问 SCIM 管理控制台并创建服务提供者配置。
+
+导航到 SCIM 管理控制台。在首次登录屏幕上，输入你的 realm 名称（例如 `netbird`）并点击 `Start Login`（开始登录）。
+
+登录后，导航到 `SCIM Client` 菜单并点击 `Remote SCIM Provider`。然后点击 `+` 按钮添加新的服务提供者配置。
+
+在 SCIM 远程提供者配置表单中，填写以下部分：
+
+**SCIM 提供者详细信息：**
+* **Name**：`NetBird`
+* **Provider Enabled**：启用此复选框
+* **Is User Federation Provider active**：仅当你使用 LDAP 等联合提供者时才启用此复选框，否则保持禁用
+* **Send externalId as id in requests**：启用此复选框
+
+**连接详细信息：**
+* **Base URL**：粘贴你从 NetBird 复制的 Base URL（例如 `https://api.netbird.io/api/scim/v2`）
+* **Hostname-Verifier Enabled**：启用此复选框
+
+![Keycloak SCIM 远程提供者配置表单，已填写提供者和连接详细信息](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-config.png)
+
+**身份验证：**
+* **Authentication Type**：选择 `Long Life Bearer Token Authentication`
+* **Bearer Token**：粘贴你从 NetBird 复制的 Token Key
+
+点击 `Add`（添加）保存配置。
+
+添加配置后，点击 `Save Configuration`（保存配置），然后点击 `Use default Configuration`（使用默认配置）以应用设置。
+SCIM 提供者的默认 schema 将自动创建。
+
+接下来，将 SCIM 提供者分配给你的 realm。点击 `Realm Assignment` 选项卡查看所有可用 realm，找到你的 realm（例如 `netbird`），然后点击 `Assign to Realm` 为该 realm 启用 SCIM 同步。
+
+## 配置资源过滤
+
+默认情况下，SCIM 提供者会将你 Keycloak realm 中的所有组和用户同步到 NetBird。
+要控制哪些特定组和用户应该同步，你需要配置资源过滤规则。
+
+在 `SCIM Client` 菜单部分下，点击 `Remote SCIM Provider`，然后点击 NetBird 提供者行中的 `Edit`（编辑）。
+选择 `Resource Filtering Rules` 选项卡。
+
+**用户过滤**
+
+要仅同步特定组中的用户，请配置用户过滤规则并点击 `Save Configuration`：
+
+* **Invert Filter Rule**：保持此复选框禁用
+* **Filter Type**：选择 `Group`
+* **Group Name**：输入要同步用户的组名
+
+**组过滤**
+
+要仅同步符合特定条件的组，请配置组过滤规则并点击 `Save Configuration`：
+
+* **Invert Filter Rule**：保持此复选框禁用
+* **Filter Type**：选择 `Property`
+* **Property Name**：输入 `Groupname`
+* **Comparator**：选择 `Contains`
+* **Comparison Value**：输入组名中应包含的文本
+
+![Keycloak 资源过滤规则选项卡，已配置用户过滤器和组过滤器](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-filtering-config.png)
+
+## 初始同步
+
+配置 SCIM 提供者和资源过滤后，你需要手动将 Keycloak 中现有的用户和组同步到 NetBird。
+
+### 同步用户
+
+导航到 SCIM 提供者配置中的 `Synchronization` 选项卡，选择 `User Synchronization`。
+
+确认以下设置：
+* **Identifier**：设置为 `Username`
+* **Synchronization Strategy**：设置为 `Get and (update or create) Strategy`
+
+![Keycloak 用户同步设置，已选择标识符和同步策略](/docs-static/img/manage/team/idp-sync/keycloak-sync/keycloak-scim-user-sync-settings.png)
+
+点击 `Count local and remote resources` 验证 **Local User Count**（本地用户数）和 **Remote User Count**（远程用户数）的值是否符合预期。
+
+验证后，点击 `Synchronize all resources from startIndex` 同步所有用户。
+
+### 同步组
+
+导航到 `Synchronization` 选项卡，选择 `Group Synchronization`。
+
+确认以下设置：
+* **Operation Type**：设置为 `Create Group`
+* **Synchronization Strategy**：设置为 `Get and (update or create) Strategy`
+
+点击 `Count local and remote resources` 验证 **Local Group Count**（本地组数）和 **Remote Group Count**（远程组数）的值是否符合预期。
+
+验证后，点击 `Synchronize all resources from startIndex` 同步所有组。
+
+### 同步组成员关系
+
+导航到 `Synchronization` 选项卡，选择 `Group Synchronization`。
+
+确认以下设置：
+* **Operation Type**：设置为 `Update Group Members`
+* **Synchronization Strategy**：设置为 `Get and (update or create) Strategy`
+
+点击 `Count local and remote resources` 验证 **Local Group Count** 和 **Remote Group Count** 的值是否符合预期。
+
+验证后，点击 `Synchronize all resources from startIndex` 同步所有组成员关系。
+
+## 验证同步
+
+完成初始同步后，你可以通过导航到 NetBird 控制台中的 `Users` 来验证用户和组是否已成功同步。
+
+<Note>
+    SCIM 配置仅管理通过 Keycloak 创建的资源。任何直接在
+    NetBird 中创建的资源都不会由 SCIM 管理。
+</Note>
+
+<Note>
+    同步的组仅可用于成员关系，不会更改 NetBird 中用户的角色。
+</Note>

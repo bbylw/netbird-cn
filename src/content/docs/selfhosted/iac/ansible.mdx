@@ -1,0 +1,177 @@
+---
+title: "使用 Ansible 配置 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '使用 community.ansible_netbird 集合以声明方式管理 NetBird 用户、组、对等节点、安装密钥、策略、网络、DNS 和状态检查。'
+
+# 使用 Ansible 配置 NetBird
+
+[`community.ansible_netbird`](https://github.com/netbirdio/ansible-netbird) 集合针对 [NetBird REST API](/api/introduction) 以声明方式管理 NetBird 资源——用户、组、对等节点、安装密钥、策略、网络、DNS、状态检查和身份提供者。使用它可以在版本控制中定义租户配置，并从 CI 重新应用。
+
+该集合与现有 NetBird 实例的 API 通信。它不会在机器上安装 NetBird 客户端，也不会部署自托管服务器。它适用于你能通过个人访问令牌（PAT）访问的任何 NetBird 租户——云版或自托管。
+
+## 要求
+
+- Ansible 2.15 或更高版本。
+- Ansible 控制节点上提供 Python 3.9 或更高版本。
+- 你的 NetBird 实例的 Management API URL，例如 `https://netbird.example.com`。
+- 一个 NetBird 管理员或服务用户的个人访问令牌（PAT）。
+
+对于尚无用户的全新自托管实例，请参阅[使用个人访问令牌实现自动化设置](/selfhosted/automated-setup)以获取第一个 PAT。
+
+## 安装集合
+
+该集合尚未发布到 Ansible Galaxy。请从源码构建并安装：
+
+```bash
+git clone https://github.com/netbirdio/ansible-netbird.git
+cd ansible-netbird
+ansible-galaxy collection build
+ansible-galaxy collection install community-ansible_netbird-*.tar.gz
+```
+
+## 身份验证
+
+模块接受凭据作为参数、环境变量或角色变量。环境变量对于本地运行和 CI 最为简单：
+
+```bash
+export NETBIRD_API_URL="https://netbird.example.com"
+export NETBIRD_API_TOKEN="nbp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+```
+
+<Warning>
+将 `api_url` 设置为你的 NetBird 实例的基础 URL——不要包含 `/api`。集合会自动追加 API 路径。
+</Warning>
+
+<Note>
+将 PAT 存储在 Ansible Vault、你的 CI 密钥库或环境变量中——切勿将其提交到源代码管理中。
+</Note>
+
+当你的凭据来自 Ansible Vault 或组变量而非环境变量时，请使用 `module_defaults` 为每个 NetBird 模块设置一次，而不是在每个任务中重复：
+
+```yaml
+module_defaults:
+  group/community.ansible_netbird.netbird:
+    api_url: "{{ netbird_api_url }}"
+    api_token: "{{ netbird_api_token }}"
+```
+
+该集合定义了 `community.ansible_netbird.netbird` 动作组，因此这些默认值适用于每个模块。在 ansible-core 2.15 上，当值来自组变量时，请将 `module_defaults` 放在块级别而非 play 级别，以避免变量解析的时序问题。
+
+## 第一个 Playbook
+
+此 playbook 创建一个组和一个绑定到该组的可重用安装密钥。将其保存为 `netbird.yml`：
+
+```yaml {{ title: 'netbird.yml' }}
+- name: Configure NetBird tenant
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Create a group for servers
+      community.ansible_netbird.netbird_group:
+        name: servers
+        state: present
+      register: servers_group
+
+    - name: Create a reusable setup key for servers
+      community.ansible_netbird.netbird_setup_key:
+        name: server-enrollment
+        key_type: reusable
+        expires_in: 604800
+        auto_groups:
+          - "{{ servers_group.group.id }}"
+        state: present
+      register: setup_key
+
+    - name: Save the setup key (its secret is returned only on creation)
+      ansible.builtin.copy:
+        content: "{{ setup_key.setup_key.key }}"
+        dest: ./server-enrollment.key
+        mode: "0600"
+      no_log: true
+      when: setup_key.setup_key.key is defined
+```
+
+`auto_groups` 接受组 ID 而非名称，因此安装密钥任务通过 `servers_group.group.id` 引用第一个任务创建的组。
+
+针对你的租户运行它：
+
+```bash
+ansible-playbook netbird.yml
+```
+
+安装密钥的机密仅在首次创建时返回，因此 playbook 会在那时捕获它并以 `0600` 权限写出。`no_log: true` 使其不会出现在作业日志中。切勿使用 `debug` 打印安装密钥，并且除本地测试外，应将其存储在密钥管理器中。
+
+重复运行 playbook 是安全的——每个模块都是幂等的，仅在 API 状态与 playbook 不同时报告 `changed`。
+
+集合仓库中的 [`examples/`](https://github.com/netbirdio/ansible-netbird/tree/main/examples) 目录有更完整的 playbook，从动态策略到完整的租户设置。
+
+## 可以管理的内容
+
+该集合为每种资源类型提供了一个模块：
+
+- **用户和服务用户**——`netbird_user`
+- **用户邀请**——`netbird_invite`（引导新用户；创建、删除或重新生成）
+- **组**——`netbird_group`
+- **安装密钥**——`netbird_setup_key`（一次性或可重用，带自动组分配）
+- **对等节点**——`netbird_peer`（SSH、登录和不活跃过期、审批、名称）
+- **策略**——`netbird_policy`
+- **状态检查**——`netbird_posture_check`
+- **带有路由和资源的网络**——`netbird_network`（当前的路由模型；取代已弃用的 routes API）
+- **路由**——`netbird_route`（已弃用的 routes API；新设置请使用 `netbird_network`）
+- **反向代理服务**——`netbird_service`（发布域名并转发到一个或多个目标）
+- **DNS 设置和名称服务器组**——`netbird_dns`
+- **带有记录的 DNS 区域**——`netbird_dns_zone`（区域 `name` 是可选的，默认为其 `domain`）
+- **身份提供者**——`netbird_idp`
+- **个人访问令牌**——`netbird_token`
+- **账户设置**——`netbird_account`
+- **读取任意资源**——`netbird_info`
+
+请在集合仓库的 [`examples/`](https://github.com/netbirdio/ansible-netbird/tree/main/examples) 目录中查看这些模块协同使用的示例。
+
+## 故障排查
+
+### 身份验证失败，返回 401 或 403
+
+- 确认 PAT 属于租户中具有管理员权限的用户。
+- 确认 `NETBIRD_API_URL` 指向基础 URL，且末尾没有 `/api` 段。
+- 确认 PAT 尚未过期或已在 Dashboard 中被吊销。
+
+### TLS 验证失败
+
+如果你的自托管实例使用私有或自签名的证书颁发机构，请将该 CA 添加到控制节点的系统信任库，或将 `REQUESTS_CA_BUNDLE` 或 `SSL_CERT_FILE` 环境变量指向它。模块的 SSL 错误消息就是这么提示的。设置 `validate_certs: false` 也可以，但它会移除对中间人攻击的防护，因此请将其作为最后手段。
+
+### 警告称 API 令牌以明文发送
+
+你的 `api_url` 使用了 `http://` 而非 `https://`。模块仍会运行但会发出警告，因为令牌以未加密方式传输，暴露给网络路径上的任何人。请切换到 `https://` URL，或在 Management API 前面放置一个 TLS 终止代理。这是警告，不是错误。
+
+### 请求被当作重定向拒绝
+
+如果某个调用失败，提示请求被重定向且模块拒绝跟随，说明你的 `api_url` 指向了会发生重定向的位置，通常是跳到 `https://` 的 `http://` URL，或带有额外路径的基础 URL。模块从不跟随重定向，因此 API 令牌永远不会被转发到其他主机。请将 `api_url` 设置为确切的 HTTPS 基础 URL，例如 `https://netbird.example.com`，且不带尾部路径。
+
+### 请求超时
+
+每个 API 请求默认在 30 秒后超时。在慢速链路或非常大的租户上，可通过模块调用中的 `timeout` 参数（以秒为单位）提高它，或通过 `module_defaults` 为每个模块设置一次。
+
+### 结果中缺少安装密钥的机密
+
+API **仅在首次创建密钥时**返回密钥机密。在幂等重运行时，或对已存在的密钥，没有可返回的机密，`setup_key.setup_key.key` 是未定义的。请在首次创建密钥时捕获它并存储在密钥管理器中。Ansible 无法屏蔽单个返回字段，因此请在任何注册或处理该密钥的任务上设置 `no_log: true`，而不要依赖它被隐藏。
+
+### 资源未按预期更新
+
+对于 `netbird_user`、`netbird_group` 和 `netbird_setup_key` 等模块，省略列表字段（例如 `auto_groups` 或 `peers`）会保留现有值而非清空它。要移除所有成员，请传递显式的空列表（`[]`）。
+
+安装密钥在创建后基本固定：只有其 `revoked` 状态和 `auto_groups` 会在后续运行中更改。对现有密钥请求不同的 `name`、`key_type` 或 `usage_limit` 会产生警告，而不是更改。吊销是单向的：API 拒绝取消吊销密钥，因此模块会让已吊销的密钥保持吊销状态并说明这一点。
+
+要替换一个无法再注册对等节点的密钥（已吊销、过期或用完次数），请将 `rotate_when_invalid: true` 与 `name` 一起设置。模块会先创建替换密钥，像任何新密钥一样只返回一次其机密，然后才删除不可用的密钥。
+
+自集合版本 1.3.0 起，网络路由器的 `masquerade` 默认为 `true`，与 Dashboard 和 `netbird_route` 一致。之前在旧 `false` 默认值下创建且未声明显式值的路由器，会在下次运行时更新为 `true`。请显式设置 `masquerade: false` 以保持旧行为。
+
+### 某个任务因名称匹配多个对象而失败
+
+NetBird 不强制名称唯一，因此按名称查找可能匹配多个对象；IdP 同步的组与手工创建的组冲突是常见原因。模块不会猜测你指的是哪一个，而是失败并报告数量。请重命名或删除重复项，或改用其 ID 参数（`group_id`、`policy_id` 等）而非名称来指定目标对象。
+
+### 删除组被拒绝
+
+API 拒绝删除任何安装密钥或用户的 `auto_groups` 仍在引用的组，且其错误只命名它找到的第一个阻止者。模块的错误则会列出每一个所有者。请从这些所有者中移除该组，或在删除任务上设置 `unpin_auto_groups: true`：模块随后会编辑每个所有者的 `auto_groups`（不更改它们的其他任何内容）并删除该组。

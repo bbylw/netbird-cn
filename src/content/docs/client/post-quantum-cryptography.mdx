@@ -1,0 +1,88 @@
+---
+title: "启用抗量子能力"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 启用抗量子能力
+
+<Warning>
+    NetBird 中的 Rosenpass 支持已弃用。自 v0.82.0 起，当使用 `--enable-rosenpass` 或 `--rosenpass-permissive` 时，`netbird up` 会打印弃用警告，桌面应用会在
+    **设置 → 安全** 下显示提示。Rosenpass 目前仍可工作，但未来版本可能会
+    移除它，因此请避免让新的部署依赖它。
+</Warning>
+
+后量子密码学旨在缓解与量子计算可能破坏现有加密方法相关的风险。
+当前的担忧包括恶意行为者收集加密网络流量，待量子计算机可用时再对其解密。
+这种"先收集、后解密"的策略威胁着当前安全通信的机密性。
+[Rosenpass](https://rosenpass.eu) 是一种后量子安全协议，通过提供先进的密码学措施来应对这些担忧，保护 VPN 连接免受此类未来威胁。
+
+
+## 关于 Rosenpass
+[Rosenpass](https://rosenpass.eu) 是一种后量子安全密钥交换协议，可增强 [WireGuard](https://www.wireguard.com/) VPN 抵御量子计算机攻击的能力。
+它采用先进的密码学方法 [Classic McEliece](https://classic.mceliece.org) 和 [Kyber](https://pq-crystals.org/kyber/)。
+该软件是 [开源的](https://github.com/rosenpass/rosenpass)，旨在轻松集成到现有的 WireGuard 安装中。
+它通过每两分钟持续生成和轮换 WireGuard 预共享密钥，确保面向未来的安全性，抵御量子威胁。
+Rosenpass 也可用作其他协议的通用密钥交换机制。
+
+从 [v0.25.4](https://github.com/netbirdio/netbird/releases) 开始，NetBird 客户端会运行一个内置的 Rosenpass 服务器，
+自动为每条点对点连接轮换并应用 WireGuard 预共享密钥。
+<Note>
+    NetBird 使用 [cunīcu](https://cunicu.li) 项目对 Rosenpass 协议的 [Golang 实现](https://github.com/cunicu/go-rosenpass)。
+</Note>
+
+## 在 NetBird 中启用 Rosenpass
+<Note>
+    Rosenpass 已弃用。以下步骤仅为现有配置保留；新部署不应启用它。
+</Note>
+
+### 通过桌面应用启用
+
+1. 打开 NetBird 桌面应用。
+2. 进入 **设置 → 安全**。
+3. 切换 **启用抗量子能力** 开关。
+
+### 通过 CLI 启用
+
+可以通过在客户端启动时设置标志来启用 Rosenpass。
+```bash
+netbird up --enable-rosenpass
+```
+Rosenpass 会尊重提供的预共享密钥，并将其用于初始密钥生成。可以定义手动生成的预共享密钥。
+```bash
+netbird up --enable-rosenpass --preshared-key <preshared-key>
+```
+此配置是持久的，客户端在重启时会保留它。
+
+<Note>
+    如果某个对等节点启用了 Rosenpass 功能，它将只能与其他同样启用了 Rosenpass 的对等节点通信。
+</Note>
+
+## 禁用 Rosenpass
+
+要再次禁用 Rosenpass，请使用以下命令。
+```bash
+netbird down
+netbird up --enable-rosenpass=false
+```
+
+## 启用宽松模式
+
+在一个对等节点上启用 Rosenpass 会假定所有对等节点都启用了 Rosenpass。如果其中一个对等节点未启用此功能，
+或运行的是缺少 Rosenpass 的旧版本，连接将无法建立。
+为了让未启用 Rosenpass 的对等节点能够连接到启用了 Rosenpass 的对等节点，可以激活宽松模式。在这种情况下，
+对于不支持 Rosenpass 的连接，NetBird 客户端会默认使用不带预共享密钥的标准 WireGuard 连接。它将继续与其他对等节点协商 PSK，确保尽可能增强安全性：
+
+```bash
+netbird up --enable-rosenpass --rosenpass-permissive
+```
+
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上给我们点星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Slack 频道](/slack-url) 或 [Discord 服务器](/discord-url)
+- 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

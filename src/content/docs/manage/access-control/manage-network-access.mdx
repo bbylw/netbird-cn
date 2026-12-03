@@ -1,0 +1,211 @@
+---
+title: "使用 NetBird 管理访问：组与访问策略"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 NetBird 管理访问：组与访问策略
+
+NetBird 使管理员能够使用组和访问策略有效地管理和控制资源（称为对等节点）之间的访问。
+这些访问策略定义了允许哪些对等节点或对等节点组进行连接，指定了这些连接可用的协议和端口，并可选择性地纳入态势检查。通过集成态势检查，NetBird 强制执行零信任原则，实现动态且上下文感知的访问控制，以适应你环境的特定安全需求。
+
+在 YouTube 上观看我们的访问控制视频：
+
+<YouTube videoId="WtZD_q-g_Jc" />
+
+<Note>
+    要直观总览访问策略和网络拓扑，请查看[控制中心](/manage/control-center)，它提供对等节点、组及其访问关系的交互式图谱视图。
+</Note>
+
+## 简介
+最初，NetBird 账户配置有一条 `Default`（默认）策略，允许对等节点通过任意协议连接，从而形成完整的网状网络。这种设置通常适合小型网络或对安全性要求极低的网络。在需要更高安全性或必须限制某些用户或服务访问特定资源的情况下，可以设置策略来确定访问权限。
+
+
+访问控制策略利用组来控制对等节点之间的连接。这些组是对等节点的集合（即安装了 NetBird 客户端的不同机器），可以作为策略的源或目的添加。当管理服务在你的网络中分发对等节点列表时，会对它们进行评估。
+
+## 概念
+### 组
+NetBird 组的工作方式和概念类似于其他平台中的标签；它们易于创建，可以与对等节点关联，并在策略中用于控制网络内的流量。
+
+以下是组的一些关键属性：
+- 每个组都是唯一的。
+- 单个组可以有多个对等节点。
+- 对等节点可以同时属于多个组。
+- 组可以包含在策略的"源"和"目的"列表中。
+- 组可以在 `Groups`（组）中或任何提供组输入框的地方创建。在输入框中输入所需的组名并按"Enter"即可创建新组。[了解更多](#creating-groups)
+- 可以在 `Groups`（组）中删除组 [了解更多](#deleting-groups)
+- 存在一个名为 `All` 的默认组，它无法被删除或重命名。
+
+<Note>
+    你可以使用[对等节点自动分组功能](/manage/peers/register-machines-using-setup-keys#peer-auto-grouping)自动分配组。
+</Note>
+
+### All 组
+'All' 组作为默认组，自动包含网络中的每个对等节点。该组无法修改或移除。
+
+### 策略
+策略充当管理不同资源（对等节点）如何通信和连接的规则。它们指定通信的源和目的，并允许双向或单向连接。
+
+当管理服务与你账户中的所有对等节点共享网络映射时，会对策略进行处理。由于你只能创建 ALLOW（允许）策略，因此不存在处理顺序或优先级。所以，分发对等节点信息的决定基于其是否与属于现有策略的组相关联。
+
+每条策略都有一个方向标志——双向（两个组都可以发起）或单向（只有源发起）——数据平面会对每种协议遵循该标志，包括 `ALL`、`ICMP` 以及没有特定端口的 `TCP`/`UDP`。
+
+<Note>
+    如果你需要允许同一组中的对等节点相互通信，可以将该组同时添加到 `Source`（源）和 `Destination`（目的）列表中。
+</Note>
+
+没有策略时，网络以拒绝流量的方式运行，即对等节点无法相互通信。这就是为什么在账户创建时会自动创建默认策略。
+
+
+### 默认策略
+`Default`（默认）策略在你首次创建账户时创建。这条策略非常宽松，因为它允许网络中所有对等节点之间通信，使用 [`All`](#the-all-group) 组同时作为源和目的。值得注意的是，创建账户时 [`All`](#the-all-group) 组也会自动出现。如果你想更好地控制网络，建议删除这条策略并创建使用自定义组的更严格策略。
+
+<Note>
+    如果你需要限制网络内的通信，可以创建新策略并使用不同的组。然后，你可以移除默认策略以实现所需的行为。
+</Note>
+
+### 多个网状网络
+策略决定了你的网络作为网状网络的运行方式。双向策略适合需要双向通信的集群或服务对；单向策略是典型的零信任模式。
+
+有一条 `Default`（默认）策略，用于配置网络中所有对等节点之间的默认网状连接。使用策略时，你可以通过对等节点分组并将这些组添加到 `Source`（源）和 `Destination`（目的）列表来定义更小的网状网络。
+
+## 管理策略
+
+### 创建策略
+打开 **网络 → 访问控制 → 策略**并点击 **Add policy**（添加策略）以创建新策略。
+在弹出的窗口中，指定连接的 `Source`（源）和 `Destination`（目的）组。你可以选择现有组，也可以通过在输入框中输入名称来创建新组。
+
+<Note>
+    我们建议使用[身份提供者（IdP）集成](/manage/team/idp-sync)从 IdP 配置你的用户组。
+</Note>
+
+你可以通过选择 `Protocol`（协议）并在 `Ports`（端口）字段中提供端口号来限制对特定协议和端口的访问。
+从 `0.48` 版本开始，NetBird 支持策略中的端口范围，允许你以 `start-end` 格式指定端口范围（例如 `8000-9000`）。
+设置 `Direction`（方向）字段，然后为策略提供名称和描述。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/create-rule.png" alt="高层示意图" className="imagewrapper"/>
+</p>
+如有必要，你还可以向策略添加[态势检查](/manage/access-control/posture-checks)。态势检查用于确保对等节点在允许连接之前满足某些安全要求。你可以从预定义的态势检查中选择或创建自定义检查。
+
+完成策略配置后，点击 `Add Policy`（添加策略）以保存。然后你将在表格中看到新策略。
+<p>
+    <img src="/docs-static/img/manage/access-control/new-rule-list.png" alt="高层示意图" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    由于其宽松性，新策略将在你移除 `Default`（默认）策略后生效。
+</Note>
+
+### 将对等节点添加到组
+如果你在定义策略时创建了新组，则需要将对等节点添加到该组，策略才会生效。
+你可以通过访问 `Peers`（对等节点）部分将对等节点分配给组。然后，选择要分配给组的具体对等节点。点击 `Assigned Groups`（已分配的组）选择框，然后选择你希望分配给该对等节点的组。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/associate-peer-groups.png" alt="高层示意图" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    你可以使用[对等节点自动分组功能](/manage/peers/register-machines-using-setup-keys#peer-auto-grouping)自动分配组。
+</Note>
+
+### 更新策略
+
+要更新策略，只需点击其名称并根据你的要求进行自定义。此操作将打开与"创建策略"部分所述相同的屏幕，你可以在其中更新策略组、描述和状态，或修改允许的流量方向、带端口的协议以及态势检查。
+
+### 禁用策略
+要禁用策略，请使用表格中 `Active`（活动）列的开关。
+<p>
+    <img src="/docs-static/img/manage/access-control/disable-rule.png" alt="高层示意图" className="imagewrapper"/>
+</p>
+
+### 删除策略
+要删除策略，请点击表格中的 `Delete`（删除），并确认出现的消息。
+
+<p>
+    <img src="/docs-static/img/manage/access-control/delete-rule-menu.png" alt="高层示意图" className="imagewrapper"/>
+</p>
+
+## 管理组
+
+### 创建组
+
+你可以通过两种方式创建组：
+
+**快速创建（内联）**<br/>
+当你在控制台中任何地方看到组输入框时（例如创建策略时），可以直接从输入框创建组。
+1. 在输入框中输入你想要的组名
+2. 按"Enter"创建新组
+
+<p>
+    <img src="/docs-static/img/manage/access-control/groups/create-group-input.png" alt="内联创建组" className="imagewrapper"/>
+</p>
+
+**从组页面**<br/>
+1. 导航到 `Groups`（组）
+2. 点击 `Create Group`（创建组）按钮
+3. 为新组提供名称
+
+<p>
+    <img src="/docs-static/img/manage/access-control/groups/create-group.png" alt="从组页面创建组" className="imagewrapper"/>
+</p>
+
+### 查看组
+
+**组总览**<br/>
+导航到 `Groups`（组）以查看组织中的所有组。此页面显示：
+- 所有现有组
+- 关联的对象（对等节点、用户、策略等）
+- 使用状态（已使用/未使用的组）
+
+<p>
+    <img src="/docs-static/img/manage/access-control/groups/view-groups.png" alt="组总览页面" className=""/>
+</p>
+
+**组详情**<br/>
+导航到 `Groups`（组），然后点击任意组名称以查看详细信息并管理关联对象：
+
+- **用户**：查看、分配用户或邀请用户加入此组
+- **对等节点**：管理哪些对等节点分配到此组
+- **策略**：查看此组作为源或目的使用的策略
+- **网络资源**：查看来自网络的关联资源
+- **路由**：查看使用此组的路由（作为分发、访问控制或路由对等节点组的一部分）
+- **名称服务器**：查看使用此组作为分发组的名称服务器
+- **安装密钥**：查看以此组作为自动分配组的安装密钥
+
+<p>
+    <img src="/docs-static/img/manage/access-control/groups/view-group-detail.png" alt="组详情页面" className=""/>
+</p>
+
+### 重命名组
+
+1. 导航到 `Groups`（组）
+2. 点击要重命名的组旁边的下拉按钮（⋮）
+3. 选择 `Rename`（重命名）
+4. 输入新名称并点击 `Save`（保存）
+
+<Note>
+    从身份提供者（Google Workspace、Entra ID 等）同步的组无法重命名。
+</Note>
+
+<p>
+    <img src="/docs-static/img/manage/access-control/groups/rename-group.png" alt="重命名组" className=""/>
+</p>
+
+### 删除组
+
+1. 导航到 `Groups`（组）
+2. 点击要删除的组旁边的下拉按钮（⋮）
+3. 选择 `Delete`（删除）
+4. 点击确认对话框中的 `Delete`（删除）以确认操作
+
+<Note>
+    从身份提供者（Google Workspace、Entra ID 等）同步的组无法删除。
+</Note>
+
+<Note>
+    具有活动依赖项的组无法删除。请先移除所有依赖项，才能删除该组。
+</Note>
+
+<p>
+    <img src="/docs-static/img/manage/access-control/groups/delete-group.png" alt="删除组" className=""/>
+</p>

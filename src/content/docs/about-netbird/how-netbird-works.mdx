@@ -1,0 +1,122 @@
+---
+title: "NetBird 的工作原理"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# NetBird 的工作原理
+
+NetBird 是一个开源平台，由一组组件构成，负责处理点对点连接、隧道、身份验证和网络管理（IP、密钥、ACL 等）。
+
+它使用开源技术，如 [WireGuard®](https://www.wireguard.com/)、[Pion ICE (WebRTC)](https://github.com/pion/ice)、[Coturn](https://github.com/coturn/coturn)，以及由 NetBird [开发](https://github.com/netbirdio/netbird)的软件，使专用网络的部署和管理变得简单。
+
+NetBird 依赖四个组件——**客户端**应用程序、**管理**服务、**信令**服务和**中继**服务。
+
+这些组件组合在一起，确保建立直接的点对点连接，并且只有经过身份验证的用户（或机器）才能访问其被授权的资源。
+
+**对等节点（Peer）**是指连接到网络的机器或任何设备。
+它可以是运行在云端或本地的 Linux 服务器、个人笔记本电脑、手机，甚至是一台树莓派。
+
+<p>
+    <img src="/docs-static/img/about-netbird/high-level-dia.png" alt="高层架构图" className="imagewrapper-big"/>
+</p>
+
+当 NetBird 客户端在管理服务上安装并授权后，机器之间便通过加密的点对点 WireGuard 隧道直接互连，形成网状网络。
+
+<p>
+    <img src="/docs-static/img/about-netbird/mesh.png" alt="网状网络图" className="imagewrapper"/>
+</p>
+
+虽然可以建立完整的网状网络，但这可能并非理想结果。
+在这种情况下，可以使用[组和访问控制](/manage/access-control/manage-network-access)来限制对某些机器的访问。
+
+现在让我们更详细地了解一下 NetBird 的各个组件。
+
+## 管理服务
+
+管理服务是 NetBird 的核心协调组件，带有 UI 仪表板。
+它维护网络状态、对等节点的 WireGuard 公钥，并对对等节点进行身份验证和分发网络变更。
+
+管理服务的职责包括：
+
+* **注册和验证新对等节点。** 每台新机器都必须在网络中注册才能与其他机器连接。
+安装后，NetBird 客户端需要登录，可通过 Okta 等身份提供者（IdP）或[安装密钥](/manage/peers/register-machines-using-setup-keys)完成。
+* **维护网络映射。** 管理服务存储所有已注册对等节点的信息，包括注册过程中发送的 WireGuard 公钥。
+* **管理专用 IP 地址。** 每个对等节点都会获得一个唯一的专用 IP，用于在网络中标识它。
+我们使用 [运营商级 NAT](https://en.wikipedia.org/wiki/Carrier-grade_NAT) 地址空间，分配的地址块为 <em>100.64.0.0/10</em>。
+每个账户在该地址块内获得自己的范围，默认随机分配一个 /16，每个新对等节点从中随机获得一个空闲地址。
+当对等节点被删除时，其地址会立即释放，并可分配给后来的对等节点；没有保留期。
+* **向对等节点同步网络变更。** 管理服务与每个对等节点保持一条控制通道，用于发送网络更新。
+每当有新对等节点加入网络时，所有被授权与其连接的其他对等节点都会收到更新。
+之后，它们便能与新对等节点建立连接。
+* **创建和管理访问控制规则。**
+* **管理专用 DNS。** [DNS](/manage/dns) 允许使用完全限定域名（FQDN）来引用每个对等节点。
+* **记录网络活动。**
+* **管理用户。**
+
+管理服务运行在 NetBird 管理的云中，也可以进行自托管。
+
+<p>
+    <img src="/docs-static/img/about-netbird/management.png" alt="管理架构图" className="imagewrapper-big"/>
+</p>
+
+## 客户端应用程序
+
+NetBird 客户端是安装在 NetBird 网络内机器上的软件。
+它是你专用网络的入口，使机器之间能够相互通信。
+安装并注册后，机器便成为网络中的一个对等节点。
+
+客户端的职责如下：
+
+* **生成 WireGuard 私钥和公钥。** 这些密钥用于对对等节点之间的数据包加密，以及用于 [WireGuard 加密密钥路由](https://www.wireguard.com/#cryptokey-routing)。
+为了接受传入连接，对等节点必须相互了解，因此生成的公钥必须在机器上预先共享。
+客户端应用程序将其公钥发送给管理服务，管理服务再将其分发给被授权的对等节点。
+* **处理对等节点注册和身份验证。** 每个对等节点都必须在系统中经过身份验证和注册。
+客户端应用程序要求用户通过身份提供者（IdP）或[安装密钥](/manage/peers/register-machines-using-setup-keys)登录，以便将该对等节点关联到组织的账户。
+* **接收来自管理服务的网络更新。**
+每个对等节点都会收到初始配置以及一份对等节点列表（含相应的公钥和 IP 地址），以便建立点对点连接。
+* **建立点对点 WireGuard 连接。** 为了与远程对等节点建立连接，客户端首先发现最合适的连接候选，即其他对等节点可用来连接它的地址（IP:port）。
+然后，它通过信令（Signal）将该地址发送给远程对等节点。消息正文使用共享密钥进行端到端加密，该共享密钥由每个对等节点从自己的私钥和对方的公钥派生而来（NaCl `box`：Curve25519、XSalsa20、Poly1305）。Signal 能看到两个对等节点的公钥，因此知道谁在与谁通信，但永远看不到内容。同一共享密钥还对消息进行身份验证，因此无需单独的签名步骤。
+远程对等节点执行相同操作，一旦双方能够互相到达，它们便建立加密的 WireGuard 隧道。
+* **应用访问控制策略。** 客户端应用程序应用从管理服务接收到的访问控制规则。
+客户端使用系统可用的防火墙管理器（如 `nftables`）来应用规则。
+* **应用 DNS 设置。** 客户端应用程序运行[嵌入式 DNS 解析器](https://netbird.io/knowledge-hub/using-xdp-ebpf-to-share-default-dns-port-between-resolvers)，确保机器能够解析 `netbird.cloud` 命名空间中其他对等节点的 FQDN。
+客户端还会应用从管理服务接收到的其他 DNS 设置。
+
+<Note>
+由 NetBird 客户端生成的**私钥**永远不会离开机器，确保只有拥有该密钥的机器才能解密发往它的流量。
+</Note>
+
+## 信令服务
+
+信令服务（简称 Signal）是一个轻量级软件，帮助对等节点协商直接连接。
+它不存储任何数据，也没有任何流量经过它。
+
+Signal 唯一的职责是：
+* **充当对等节点的通知机制。** 在建立连接之前，对等节点需要找到彼此并交换最合适的连接候选。
+这是通过 Signal 完成的。连接建立后，Signal 便退出流程。
+
+<p>
+    <img src="/docs-static/img/about-netbird/signal.png" alt="信令架构图" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    通过 Signal 发送的消息是**点对点加密**的，因此 Signal 无法看到内容。
+</Note>
+
+NetBird Signal 与 [WebRTC](https://developer.mozilla.org/en-US/Web/API/WebRTC_API/Signaling_and_video_calling#the_signaling_server) 中信令服务器的使用非常相似。
+它运行在 NetBird 管理的云中，也可以进行自托管。
+
+## 中继服务
+
+中继服务在 WebRTC 术语中是一个 [TURN 服务器](https://webrtc.org/getting-started/turn-server)。
+事实上，我们使用一个名为 [Coturn](https://github.com/coturn/coturn) 的开源实现。
+中继服务的目的是在无法建立直接点对点连接时，通过对等节点之间的流量中继来优雅地实现"Plan B"。不过，从 v0.29.0 开始，引入了一种新的基于 WebSocket 的中继，旨在取代之前的 TURN 中继（Coturn）。[更多信息](https://netbird.io/knowledge-hub/september-newsletter)。
+<p>
+    <img src="/docs-static/img/about-netbird/relay.png" alt="中继架构图" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    与 Signal 类似，由于 **WireGuard 点对点加密**，流经中继的流量无法被解密。
+</Note>
+
+它运行在云中，也可以进行自托管。

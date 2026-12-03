@@ -1,0 +1,80 @@
+---
+title: "在 NetBird Cloud 上使用 Zoho"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 NetBird Cloud 上使用 Zoho
+
+你可以将 Zoho 用作 NetBird 的身份提供者，但这需要一些额外的配置步骤。Zoho Directory 是一个基于云的 identity 和访问管理平台，提供单点登录、多因素身份验证和用户生命周期管理，并支持 OpenID Connect、OAuth 2.0 和 SAML。
+
+NetBird 将 Zoho 作为自定义 OIDC 应用程序进行集成。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。
+    免费套餐支持 Google、Microsoft 和社交登录。
+    自托管部署在开源社区版和[企业商业许可证](/selfhosted/enterprise)中都支持符合 OIDC 标准的 IdP。请参阅[自托管身份提供者](/selfhosted/identity-providers)。
+</Note>
+
+## 第 1 步：创建自定义 OIDC 应用程序
+
+登录 [Zoho Directory](https://directory.zoho.com/) 并从左侧边栏打开 **Admin Panel**（管理面板）。导航到 **Applications**，点击 **Add Application**，然后选择 **Create Custom App**（创建自定义应用）。
+
+输入 `NetBird` 作为应用程序名称和可选描述。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zoho-idp/create-custom-app.png" alt="Zoho 自定义应用程序表单，应用程序名称输入 NetBird" className="imagewrapper-big"/>
+</p>
+
+## 第 2 步：配置 OIDC 应用程序
+
+点击 **Select SSO mode**（选择 SSO 模式）并选择 **OIDC** 作为登录类型。在同一表单中，设置以下内容：
+
+- **Application Type**：`Regular Web Application`
+
+在 **Relying Party Details**（依赖方详细信息）下，输入 NetBird 端点：
+
+- **Sign-in URL**：`https://app.netbird.io`
+- **Sign-out URL**：`https://app.netbird.io`
+- **Redirect URL**：`https://login.netbird.io/login/callback`
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zoho-idp/configure-oidc-app.png" alt="Zoho OIDC 应用程序设置，包含 NetBird 注销和重定向 URL" className="imagewrapper-big"/>
+</p>
+
+点击 **Done**（完成），然后点击 **Create**（创建）。
+
+## 第 3 步：检索客户端凭据
+
+打开新创建的应用程序并选择 **Single Sign-on** 选项卡。复制并安全存储以下内容：
+
+- **Client ID**
+- **Client Secret**
+
+在 **Optional Endpoints**（可选端点）下，还要复制 **Discovery Endpoint**（发现端点）。NetBird 使用这一个 URL 自动发现你的 Zoho 数据中心的授权、令牌和用户信息端点。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zoho-idp/client-credentials.png" alt="Zoho 应用程序页面，显示客户端 ID、客户端密钥和发现端点" className="imagewrapper-big"/>
+</p>
+
+## 第 4 步：分配用户
+
+为 NetBird 应用程序分配访问权限，以便用户可以使用 Zoho 登录 NetBird。你可以使用 **Add User**（添加用户）分配单个用户，或使用 **Add Group**（添加组）分配整个组。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/zoho-idp/assign-users.png" alt="Zoho 应用程序访问屏幕，包含添加用户和添加组按钮" className="imagewrapper-big"/>
+</p>
+
+## 第 5 步：与 NetBird 分享配置
+
+将以下信息发送到 support@netbird.io 的 NetBird 支持团队：
+
+- **Client ID**
+- **Client Secret**
+- **Discovery Endpoint**（你在第 3 步复制的 OpenID 配置 URL）
+- **你的用户的电子邮件域名**
+
+<Note>
+我们建议使用安全渠道分享客户端密钥。你可以发送单独的电子邮件，并使用类似以下的密钥分享服务：<br/>
+- https://onetimesecret.com/en/ <br/>
+- https://password.link/en <br/>
+</Note>

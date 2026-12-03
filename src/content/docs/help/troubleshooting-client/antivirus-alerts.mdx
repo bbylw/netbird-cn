@@ -1,0 +1,62 @@
+---
+title: "杀毒软件与 EDR 告警"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "为什么杀毒软件和 EDR 产品有时会将 NetBird 客户端标记为恶意软件，如何核查告警，以及向 Microsoft Defender、CrowdStrike、SentinelOne、ESET 和 Bitdefender 报告误报的渠道。"
+
+# 杀毒软件与 EDR 告警
+
+杀毒软件和终端检测与响应（EDR）产品有时会将 NetBird 客户端标记为恶意软件，通常发生在新版本发布后的几天内。本页解释原因、如何核查告警，以及如何报告误报。
+
+## 为什么 NetBird 会被标记
+
+VPN 客户端必须对设备进行深层更改。NetBird 以特权服务运行，创建网络接口，修改路由、DNS 和防火墙规则，接受来自其它对等节点的连接，并且可以[自行更新](/manage/peers/auto-update)。安全产品主要依据启发式规则和机器学习模型来判断软件，而这些行为与其模型中与恶意软件关联的行为相符。新版本一开始的信誉也很低，因此昨天还被信任的相同行为今天就可能被标记。
+
+这些检测是安全产品的假设，而不是在 NetBird 中发现的问题。经过签名、未经修改的 NetBird 构建仍会被标记，我们这边做任何更改都无法完全避免。我们会向供应商报告我们看到的误报，他们也一直在确认这些是误报，但只有供应商才能更改其检测规则。用户的报告可以帮助他们更快地做到这一点。
+
+## 核查告警
+
+不要未经核查就忽略告警：
+
+1. **签名：**文件完整且来自 NetBird。
+   - 在 Windows 上，运行 `Get-AuthenticodeSignature "<path>" | Format-List Status, SignerCertificate`。`Status` 必须为 `Valid`（被修改的文件会显示 `HashMismatch`），主题应以 `CN=NetBird GmbH` 开头。在文件的**属性 > 数字签名 > 详细信息**中，同样的检查会显示“此数字签名正常”。安装文件夹中有两个文件例外：`wintun.dll` 网络驱动库由其开发者 **WireGuard LLC** 签名，而 `netbird_uninstall.exe` 未签名。
+   - 在 macOS 上，运行 `codesign --verify --deep --strict --verbose=2 /Applications/NetBird.app`，它应报告 `valid on disk`，然后运行 `codesign -dvv /Applications/NetBird.app`，其输出应包含 `Authority=Developer ID Application: NetBird GmbH`。对于安装程序包，运行 `pkgutil --check-signature <installer>.pkg` 并查找 `Developer ID Installer: NetBird GmbH`。
+   - 在 Linux 上，如果你从 NetBird 软件包仓库安装，请运行 `dpkg --verify netbird`（Debian、Ubuntu）或 `rpm -V netbird`（Fedora、RHEL）。没有输出表示已安装的文件与软件包一致。如果你使用桌面应用，请加上 `netbird-ui`。
+2. **来源：**NetBird 来自[官方安装指南](/get-started/install)或 [GitHub 发布页](https://github.com/netbirdio/netbird/releases)。在 Windows 上，请使用 `.exe` 或 `.msi` 安装程序，或以 `_signed` 结尾的压缩包。其它 Windows 压缩包包含未签名的二进制文件。
+3. **时间：**告警与预期的变更吻合，例如你刚刚推送的更新。
+
+如果三项都成立，该告警很可能是误报。仅凭来源和时间不能证明文件未被修改，因此对于无法完成签名或软件包检查的文件，不要添加例外。这些检查也无法排除发布版本被入侵的情况，因此如果有任何异常，或你不确定，请参阅[如果你怀疑是真实威胁](#if-you-suspect-a-genuine-threat)。
+
+## 报告误报
+
+向你的供应商报告该检测，附上 NetBird 版本、检测名称、文件名及其 SHA-256 哈希值（Windows 上为 `Get-FileHash <path>`，macOS 上为 `shasum -a 256 <path>`，Linux 上为 `sha256sum <path>`）。
+
+| 供应商 | 报告渠道 |
+|---|---|
+| Microsoft Defender Antivirus | [提交文件进行恶意软件分析](https://www.microsoft.com/en-us/wdsi/filesubmission)，并标记为误报。 |
+| Microsoft Defender for Endpoint | 在 Defender 门户中通过[操作与提交 > 提交](https://security.microsoft.com/reportsubmission)，以 **Clean** 提交。需要 Defender XDR 或 Defender for Endpoint Plan 2。 |
+| CrowdStrike Falcon | 没有公开表单。请向 CrowdStrike 支持团队创建工单。 |
+| SentinelOne | 没有公开表单。请向 SentinelOne 支持团队或你的 MSP 创建工单。 |
+| ESET | [向 ESET 提交误报](https://support.eset.com/en/kb141)，或使用产品中的**工具 > 提交样本进行分析**。 |
+| Bitdefender | [提交表单](https://www.bitdefender.com/submit)，或[企业提交表单](https://www.bitdefender.com/business/submit.html)。 |
+
+对于其它产品，请在供应商文档中搜索“false positive submission”（误报提交）。
+
+## 在此期间允许 NetBird
+
+如果你需要在供应商回复之前让客户端运行，请添加仅作用于 NetBird 文件或安装文件夹的例外，绝不要对 `C:\Program Files` 这类宽泛文件夹添加例外，也绝不要关闭防护。
+
+- **文件哈希例外**会在每次发布时失效。
+- **发布者证书例外**（如果你的产品支持，例如 Defender for Endpoint 中的[证书指标](https://learn.microsoft.com/en-us/defender-endpoint/indicator-certificates)）可以在更新后继续有效，但当 NetBird 续签签名证书时可能需要更新。它们信任由该证书签名的每个文件，而不仅是 NetBird 安装文件夹，因此请将它们限制在运行 NetBird 的设备上，并在产品支持的情况下设置有效期。它们不覆盖 `wintun.dll` 或未签名的卸载程序。
+
+例外并不总能消除已经产生的告警或事件。请查阅供应商文档了解其覆盖范围。
+
+<Note>
+只有在[核查告警](#check-the-alert)中的检查全部通过后，才添加例外。
+</Note>
+
+## 如果你怀疑是真实威胁
+
+隔离该文件，并通过 [security@netbird.io](mailto:security@netbird.io) 或 [GitHub 私密漏洞报告](https://github.com/netbirdio/netbird/security/advisories/new)报告。请附上告警详情、你的安全产品及版本、NetBird 版本和下载来源、文件路径和 SHA-256 哈希值，以及最近的任何升级或配置变更。

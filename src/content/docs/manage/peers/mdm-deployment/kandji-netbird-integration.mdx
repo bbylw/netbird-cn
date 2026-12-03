@@ -1,0 +1,180 @@
+---
+title: "使用 Kandji MDM 部署 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 使用 Kandji MDM 部署 NetBird
+
+将 NetBird 与 [Kandji 的编排能力](https://www.kandji.io)结合，创建了一个强大的解决方案，用于保护和管理整个 Apple 生态系统（从移动设备到台式机）的访问。
+
+在本实操指南中，您将学习如何使用 Kandji MDM 在 Apple 设备上部署 NetBird，通过以下方式为不同团队授予定制的访问权限：
+
+1. 为团队特定权限配置 NetBird 访问策略
+2. 创建用于自动部署 NetBird 的 Kandji MDM Blueprint
+3. 测试和验证自动配置管道
+
+按照以下步骤，您将建立一个自动化管道，简化网络安全管理、减少手动配置错误，并确保每个团队都获得适当的访问级别。
+
+## 前提条件
+
+要成功将 NetBird 与 Kandji MDM 集成，请确保具备以下先决条件：
+
+* 具有管理员访问权限的[有效 NetBird 账户](https://app.netbird.io/)。
+* 具有管理员权限的 [Kandji MDM 订阅](https://signup.kandji.io)。
+* 至少一台[注册到 Kandji MDM](https://support.kandji.io/support/solutions/articles/72000560543-configuring-device-enrollment)的 Apple 设备（Mac、iPhone、iPad）。
+
+## 为团队特定权限配置 NetBird 访问策略
+
+NetBird 通过其[访问控制策略](/manage/access-control/manage-network-access)提供细粒度访问控制，在此集成中发挥关键作用。这些功能使您能够为不同用户组定义和实施特定权限，确保团队成员只能访问其角色所需的资源。
+
+例如，假设您想创建一条策略，允许 `Support` 团队访问 `Servers` 组：
+
+* 在 NetBird 中，导航到 `网络 > 访问控制 > 策略` 并点击 `添加策略`。
+* 将源组设为 `Support`，目标组设为 `Servers`。
+* 选择合适的协议和端口设置（例如 TCP 22）。
+
+![为支持团队创建新访问策略](/docs-static/img/manage/peers/mdm-deployment/support-team-policy.png)
+
+为策略提供描述性名称（例如 Support team remote access）并点击 `保存` 创建策略。
+
+现在您已经配置好 NetBird，让我们将重点转向 Kandji MDM 集成，设置 NetBird 在支持团队设备上的自动部署。
+
+## 将 NetBird 与 Kandji 自定义应用集成
+
+导航到 `Library` 并点击 `Add new`。然后，找到并选择 `Custom Apps`，点击 `Add & Configure` 部署一个新的[自定义应用](https://www.support.kandji.io/support/solutions/articles/72000559807-deploying-custom-apps)。
+
+![在 Kandji 中创建新自定义应用](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-04.png)
+
+为自定义应用提供描述性名称（例如 NetBird_vX.XX_Support_Team，其中 X.XX 是正在部署的当前 NetBird 版本）。向下滚动到 **安装详细信息**，您会看到不同的选项。
+
+选择 `Installer Package` 使用官方 macOS 安装包安装 NetBird。使用安装包可确保所有设备上安装的版本完全相同。本示例使用 Apple Silicon 安装包，您可以在[此处](https://pkgs.netbird.io/macos/arm64)下载。将文件拖到 `Installer Package` 字段框中以上传到 Kandji MDM。
+
+![在 Kandji 中创建新自定义应用](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-05.png)
+
+接下来，点击 `Add Preinstall Script` 并粘贴以下代码：
+
+```bash
+#!/bin/sh
+
+set -x
+
+LOG_FILE=/var/log/netbird/client_pre_install.log
+NETBIRD_BIN=/usr/local/bin/netbird
+
+mkdir -p /var/log/netbird/
+
+{
+    # check if it was installed with brew
+    brew list --formula | grep netbird
+    if [ $? -eq 0 ]
+    then
+        echo "NetBird has been installed with Brew. Please use Brew to update the package."
+        exit 1
+    fi
+    osascript -e 'quit app "Netbird"' || true
+    $NETBIRD_BIN service stop || true
+
+    echo "Preinstall complete"
+    exit 0 # all good
+} &> $LOG_FILE
+```
+
+<Note>
+此预安装脚本通过设置日志记录、检查以前的 Homebrew 安装以及停止任何正在运行的 NetBird 实例，为 NetBird 的顺利安装准备系统。它确保干净的状态，防止冲突并在各次部署之间保持一致性，最终减少安装过程中潜在的错误。
+</Note>
+
+现在，点击 `Add Postinstall Script` 并粘贴以下代码：
+
+```bash
+#!/bin/sh
+
+set -x
+
+APP=/Applications/NetBird.app
+NETBIRD_BIN=/usr/local/bin/netbird
+LOG_FILE=/var/log/netbird/client_post_install.log
+
+mkdir -p /var/log/netbird/
+mkdir -p /usr/local/bin/
+
+{
+    echo "Installing NetBird..."
+
+    if test -d $APP; then
+        echo "NetBird app copied successfully."
+    else
+        echo "NetBird app could not be copied to the Applications folder."
+        exit 1
+    fi
+
+    ln -fs $APP/Contents/MacOS/netbird $NETBIRD_BIN
+    if test -f $NETBIRD_BIN; then
+        echo "NetBird binary linked successfully."
+    else
+        echo "NetBird could not create symlink to /usr/local/bin"
+        exit 1
+    fi
+
+    $NETBIRD_BIN service install || true
+    $NETBIRD_BIN service start || true
+    $NETBIRD_BIN up --hostname YOUR_CUSTOM_HOSTNAME_HERE
+    open $APP
+
+    echo "Finished Netbird installation successfully"
+    exit 0 # all good
+} &> $LOG_FILE
+```
+
+安装后脚本通过一系列步骤完成 NetBird 安装：
+
+* 首先验证应用是否存在于 Applications 文件夹中，创建必要的符号链接，启动 NetBird 服务，并使用提供的主机名配置 NetBird。
+* 对于首次使用的设备，当脚本执行 `netbird up` 命令时，它会自动触发单点登录 (SSO) 登录流程。这一无缝过程将连接设置和身份验证结合在一起，通过一个简化步骤建立网络连接和用户验证。
+* 此方法通过与组织的身份管理系统集成，确保安全高效的用户身份验证。
+* 在整个过程中，脚本会记录其操作以供故障排除。
+* 成功完成后，NetBird 启动，标志着顺畅的自动化部署过程结束。
+
+请记住，您可以将这些脚本用作可自定义的模板，根据组织 NetBird 部署流程的具体要求进行定制。
+
+## 创建用于自动部署 NetBird 的 Kandji Blueprint
+
+为 NetBird 部署创建 Blueprint（[分配图](https://www.support.kandji.io/support/solutions/articles/72000627627-getting-started-with-assignment-maps)）可确保指定设备上的安装一致且自动化。此外，Kandji Blueprint 允许您根据特定条件定义应在设备上安装的配置和应用，非常适合将 NetBird 部署定向到特定团队或设备组。
+
+例如，您可以在 Kandji 的设备管理界面中为不同团队（如 support、finance、marketing）[创建标签](https://www.support.kandji.io/support/solutions/articles/72000630421-tags-for-devices)。然后可以在 Blueprint 逻辑中使用这些标签，将适当的 NetBird 配置分配给正确的用户组，确保每个团队获得正确的访问权限。
+
+要在 Kandji MDM 中创建标签，请转到 `DEVICES`，点击右上角的汉堡菜单，然后选择 `Manage tags`：
+
+![在 Kandji 中管理标签](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-06.png)
+
+将出现一个新的弹出窗口；点击 `+ Add tag`，输入标签名称（例如 `Support`），然后点击 `Save`。
+
+导航到 `BLUEPRINTS` > `New Blueprint` > `New Assignment Map`，然后点击 `Start from scratch`。为 Blueprint 提供描述性名称（例如 `NetBird_Apple_Silicon`），点击 `Create Blueprint`，然后点击 `Edit assignments` 打开可视化构建器。
+
+您将在左侧看到库中的应用列表，包括最近创建的 NetBird 自定义应用。要实现部署逻辑，将鼠标悬停在 `+` 号上并点击它添加一个新的条件块。该块将决定哪些设备根据特定条件接收 NetBird 安装。
+
+![向 Blueprint 添加新块](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-10.png)
+
+接下来，点击铅笔图标编辑规则。
+
+![向 Blueprint 添加逻辑](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-11.png)
+
+在 **分配规则** 窗口中，配置 NetBird 安装的条件。使用 `Support` 标签触发部署，确保 NetBird 仅安装在分配给支持团队的设备上。按 `Confirm` 继续。
+
+![使用标签定向支持团队](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-12.png)
+
+回到可视化 Blueprint 构建器，找到 NetBird 自定义应用并将其拖入新创建的条件块中。此操作将 NetBird 安装与为支持团队指定的部署条件关联起来。
+
+![将 NetBird 自定义应用添加到 Blueprint 逻辑](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-13.png)
+
+点击 `Save` 使用新逻辑更新 Blueprint。此操作还会将 Blueprint 分配给 NetBird 自定义应用，完成部署管道配置。
+
+## 测试和验证自动配置管道
+
+Kandji 默认每 15 分钟检查一次设备，因此任何带有 `Support` 标签的设备都会根据此 Blueprint 自动触发 NetBird 安装。
+
+要验证部署管道，请在 Kandji 中导航到 `DEVICES`，选择一台已注册的设备，点击 `Edit device details` > `Edit tags`。分配 `Support` 标签以触发 NetBird 安装。
+
+![验证 Blueprint 逻辑](/docs-static/img/manage/peers/mdm-deployment/kandji-netbird-integration/netbird-kandji-15.png)
+
+您也可以在 NetBird 中确认该过程。使用具有管理员权限的账户登录 NetBird，导航到 `对等节点`，查找新设备。
+
+在本教程中，您学习了如何将 NetBird 的 VPN 解决方案与 Kandji MDM 集成以用于 Apple 设备。通过配置 NetBird 访问策略、创建 Kandji MDM Blueprint 以及设置自动部署管道，您已经建立了一个强大的系统来管理组织内的网络访问。

@@ -1,0 +1,555 @@
+---
+title: "商业许可证上的外部中继服务"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = '逐步将中继服务和 STUN 从 NetBird 企业服务器迁移到专用主机，且不破坏流量事件日志记录。'
+
+# 商业许可证上的外部中继服务
+
+你的 NetBird 企业服务器在一个 `netbird-server` 容器中运行管理服务、信令服务、中继服务和 STUN。在中继流量开始与控制平面争用同一主机资源之前，或者当其他地区的用户通过错误大洲的服务器进行中继之前，这种方式都能正常工作。本指南将中继服务和 STUN 服务迁移到专用主机上，并将你的服务器指向它们。
+
+有一点让企业版与众不同，这也是本页存在而非[社区版指南](/selfhosted/maintenance/scaling/set-up-external-relays)的原因。启用流量功能后，你的部署有一个共享密钥承担**两项**职责：向中继服务验证对等节点，以及向流量接收器验证对等节点。无论部署是如何构建的都是如此，无论是全新安装还是从社区版迁移上来。如果你按照一份只知道第一项职责的指南生成了新密钥，你的对等节点会完美工作，而流量事件日志会静默停止。第 2 步就是处理这一点的。
+
+## 开始之前
+
+对于每台中继服务器，你需要：
+
+- 一台至少具有 **1 个 CPU** 和 **1 GB 内存** 的 Linux 虚拟机
+- 一个公共 IP 地址
+- 一个指向它的域名，例如 `relay-us.example.com`
+- 已安装 Docker 和 Compose 插件
+- 开放以下入站端口：**443/tcp** 和 **443/udp**（中继）、**3478/udp**（STUN）
+
+<Note>
+**不需要入站端口 80。** 中继服务通过 443 自身使用 TLS-ALPN-01 验证向 Let's Encrypt 证明其域名。你的主 NetBird 服务器不同，它仍然需要 80，中继服务前面的代理也可能需要。
+
+**两条 443 规则都很重要。** 中继服务在该端口上提供两种传输方式：基于 TCP 的 WebSocket 和基于 UDP 的 QUIC。客户端会同时尝试两者并保留最先响应的那个。如果 443/udp 关闭，QUIC 尝试会一直运行到超时，WebSocket 承载连接，且没有任何错误报告，因此很容易忽略缺失的规则。
+</Note>
+
+在主服务器上，你需要对部署目录的 shell 访问权限，本指南称其为 `~/netbird-enterprise`，以及在该目录重启容器的能力。
+
+本指南使用两个中继服务器 `relay-us.example.com` 和 `relay-eu.example.com`，以及一台位于 `netbird.example.com` 的主服务器。请在全文中替换为你自己的名称。一个中继服务也能正常工作；两个是展示故障转移行为的最小配置。
+
+### 你的部署使用哪些名称
+
+使用 `getting-started-enterprise.sh` 全新安装的部署，以及使用 `migrate-to-enterprise.sh` 从社区版迁移的部署，对相同事物使用不同的名称，且两者中流量功能都是可选的。在主服务器上运行：
+
+```bash
+cd ~/netbird-enterprise
+ls config.yaml.enterprise
+docker compose config --services | grep -E '^(receiver|flow-receiver)$'
+```
+
+| | 全新安装 | 从社区版迁移 |
+|---|---|---|
+| 服务器配置 | `config.yaml` | `config.yaml.enterprise`（如果 `ls` 列出了它），否则为 `config.yaml` |
+| 流量接收器服务 | `receiver` | `flow-receiver` |
+| 接收器容器 | `netbird-receiver` | `netbird-flow-receiver` |
+| `.env` 中的中继密钥 | `NETBIRD_RELAY_AUTH_SECRET` | `NB_FLOW_AUTH_SECRET`，仅在启用流量功能时 |
+
+本页的命令使用全新安装的名称。在迁移后的部署中，请改用第二列的名称。配置文件最为重要。`migrate-to-enterprise.sh` 在将存储迁移到 PostgreSQL 或启用流量功能时会写入 `config.yaml.enterprise`，并使用该文件而非 `config.yaml` 启动服务器。在这样的部署中，对 `config.yaml` 的编辑不会生效。
+
+如果 `grep` 没有打印任何内容，说明你的部署没有流量接收器。跳过第 1 步中的流量事件检查、整个第 8 步，以及[轮换到新密钥](#rotating-to-a-new-secret)中的接收器命令。本页的其他内容原样适用。
+
+## 第 1 步：在更改任何内容之前
+
+**这是一次切换（cutover），而不是渐进式迁移。** 当你用新配置重启服务器的那一刻，嵌入式中继服务就会停止，所有使用它的对等节点都会重新连接到外部中继服务。不存在两者同时提供服务的窗口期。因此，在第 6 步接触主服务器配置之前，请完整构建并测试中继主机，直到第 5 步结束。
+
+**记录当前流量事件是否正常工作。** 第 8 步会检查它们是否在更改后存活，而只有你事先知道答案，该检查才有意义。在两个对等节点之间产生一些流量，例如从另一个节点 `ping` 某个对等节点的 NetBird IP，等待约 90 秒，然后在主服务器上运行：
+
+```bash
+cd ~/netbird-enterprise
+docker compose logs --since 120s receiver | grep -c 'sending event'
+```
+
+在迁移后的部署上使用 `flow-receiver`，如果你的部署没有接收器，请跳过此检查（[你的部署使用哪些名称](#which-names-your-deployment-uses)）。
+
+如果结果是 `0`，且接收器仍以其默认级别记录日志（`NB_FLOW_LOG_LEVEL` 未设置或为 `debug`），则流量事件**目前**还没有流动，这与中继服务无关。即使安装程序在服务器上启用了流量功能，流量事件日志记录在账户级别默认也是禁用的：在 Dashboard 中，转到 `Settings > Networks`，在 Experimental 部分打开 `Enable Traffic Events`。请参阅[流量事件日志记录](/manage/activity/traffic-events-logging)。要么启用它并重新运行检查，要么接受第 8 步将没有可对比的基准。
+
+## 第 2 步：读取你现有的共享密钥
+
+**不要生成新密钥。** 你的部署已经有一个，而且流量接收器（如果你有的话）使用相同的值。从主服务器上的服务器配置中读取它。下面第一行在迁移创建了 `config.yaml.enterprise` 时选择它，因为那是服务器读取的文件，而且一旦密钥轮换，两个文件就不再匹配：
+
+```bash
+cd ~/netbird-enterprise
+CONFIG=config.yaml; [ -f config.yaml.enterprise ] && CONFIG=config.yaml.enterprise
+grep 'authSecret:' "$CONFIG"
+```
+
+从 NetBird v0.83.0 起，在 `netbird-server` 容器上设置的 `NB_AUTH_SECRET` 会覆盖 `server.authSecret`。在信任上面的行之前，请检查它：
+
+```bash
+docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(docker compose ps -q netbird-server)" | grep '^NB_AUTH_SECRET='
+```
+
+如果它打印 `NB_AUTH_SECRET=` 后跟一个值，那么该值就是你的服务器使用的密钥。如果它什么都没打印，或者打印 `NB_AUTH_SECRET=` 但后面为空，则服务器使用 `server.authSecret`。
+
+使用这些检查找到的值，而不是你在 `.env` 中看到的值。`.env` 中的变量只有在 `docker-compose.yml` 将其传递给容器时才会到达服务器，而且只有在容器重新创建之后才会生效。`.env` 中的其他条目，例如 `NETBIRD_RELAY_AUTH_SECRET`（由 `getting-started-enterprise.sh` 创建）或 `NB_FLOW_AUTH_SECRET`（由启用流量功能的迁移添加），可能为其他服务保存相同的密钥，但它们不能告诉你服务器使用的是什么。
+
+该值稍后会放在两处：第 3 步中每台中继主机上的 `NB_AUTH_SECRET`，以及第 6 步中主服务器上的 `relays.secret`。
+
+<Note>
+`config.yaml` 和 `.env` 的权限为 `600`，并保存你部署中的所有密钥。只读取你需要的那一行，而不是打开整个文件，并避免将该值留在共享终端历史记录中。
+</Note>
+
+如果你的策略要求使用全新的密钥，那也可以，但需要更改的地方比你想象的多。请使用本页末尾的[轮换到新密钥](#rotating-to-a-new-secret)，而不是在这里临时发挥。
+
+## 第 3 步：创建中继配置
+
+在每台中继服务器上执行此操作。
+
+```bash
+mkdir -p ~/netbird-relay
+cd ~/netbird-relay
+```
+
+创建 `relay.env`。中继服务可以通过 Let's Encrypt 获取并续期自己的 TLS 证书：
+
+```bash
+NB_LOG_LEVEL=info
+NB_LISTEN_ADDRESS=:443
+NB_EXPOSED_ADDRESS=rels://relay-us.example.com:443
+NB_AUTH_SECRET=the-value-from-step-2
+
+# 通过 Let's Encrypt 获取 TLS
+NB_LETSENCRYPT_DOMAINS=relay-us.example.com
+NB_LETSENCRYPT_EMAIL=admin@example.com
+NB_LETSENCRYPT_DATA_DIR=/data/letsencrypt
+
+# 嵌入式 STUN（多个端口用逗号分隔，例如 3478,3479）
+NB_ENABLE_STUN=true
+NB_STUN_PORTS=3478
+```
+
+将 `relay-us.example.com` 替换为此主机自己的域名，将 `the-value-from-step-2` 替换为你读取的密钥。该文件保存该密钥，因此请设置为仅 root 可读：
+
+```bash
+chmod 600 relay.env
+```
+
+中继服务在创建其容器时读取 `relay.env`。如果稍后在正在运行的中继服务上更改该文件，请使用 `docker compose up -d` 应用更改。`docker compose restart` 会保留旧值。
+
+创建 `docker-compose.yml`：
+
+```yaml
+services:
+  relay:
+    image: netbirdio/relay:latest
+    container_name: netbird-relay
+    restart: unless-stopped
+    ports:
+      # 两种传输方式。Docker 将裸写的 '443:443' 视为仅 TCP，
+      # 因此 QUIC 需要 UDP 这一行。
+      - '443:443/tcp'
+      - '443:443/udp'
+      # 暴露 NB_STUN_PORTS 中列出的每个端口
+      - '3478:3478/udp'
+    env_file:
+      - relay.env
+    volumes:
+      - relay_data:/data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "500m"
+        max-file: "2"
+
+volumes:
+  relay_data:
+```
+
+中继镜像是开源的 `netbirdio/relay`。中继主机不需要许可证密钥。
+
+### 如果你已有 TLS 证书
+
+要使用自己的证书而非 Let's Encrypt，请从 `relay.env` 中删除三行 `NB_LETSENCRYPT_*` 并添加：
+
+```bash
+NB_TLS_CERT_FILE=/certs/fullchain.pem
+NB_TLS_KEY_FILE=/certs/privkey.pem
+```
+
+然后将 `docker-compose.yml` 中中继服务的 `volumes:` 列表替换为下面这个。不要将其添加为第二个 `volumes:` 键，那会使文件无效：
+
+```yaml
+    volumes:
+      - /path/to/certs:/certs:ro
+      - relay_data:/data
+```
+
+`fullchain.pem` 是你的证书后跟任何中间证书，且证书必须覆盖中继服务的域名。有四件事容易让人出错：
+
+- **两个变量都要设置，并删除所有 `NB_LETSENCRYPT_*` 行。** 如果残留一行 Let's Encrypt 配置，中继服务会使用 Let's Encrypt 而忽略你的文件。如果只设置了一个 `NB_TLS_*` 变量，中继服务启动时根本没有 TLS。任何一种情况的表现都是第 4 步中缺少 QUIC 行。
+- **启动日志中没有任何内容提到你的证书。** 第 5 步的 `curl -v` 是你确认提供的确实是它的方式。
+- **文件只在启动时读取一次。** 每次续期后都要重启中继服务：`docker compose restart relay`。
+- **私有 CA 必须被每个对等节点信任。** NetBird 根据每台设备的操作系统信任库检查中继服务的证书，没有单独配置 CA 的设置。不信任你的 CA 的设备会将中继服务报告为 `Unavailable` 并显示 `x509: certificate signed by unknown authority`，且无法中继到其他对等节点。在切换之前将 CA 分发到每台设备。
+
+### 如果负载均衡器或代理位于中继服务之前
+
+在这种形态下，你的代理持有证书，中继服务在其后提供纯 HTTP 服务。
+
+仅在负载均衡器或代理已经位于你的中继服务之前时才使用这种形态。不要仅仅为了在中继主机上终止 TLS 而添加一个：中继服务本身已经这样做了，而在它前面加代理会让你失去 QUIC。
+
+**在中继主机上**，`relay.env` 没有 `NB_LETSENCRYPT_*` 行，监听内部端口，并指定代理的地址：
+
+```bash
+NB_LOG_LEVEL=info
+NB_LISTEN_ADDRESS=:8080
+NB_EXPOSED_ADDRESS=rels://relay-us.example.com:443
+NB_AUTH_SECRET=the-value-from-step-2
+NB_TRUSTED_PROXIES=10.20.0.10
+NB_ENABLE_STUN=true
+NB_STUN_PORTS=3478
+```
+
+在 `NB_EXPOSED_ADDRESS` 中保留 `rels://` 的写法。由于自身没有 TLS，否则中继服务会宣告 `rel://`。
+
+在 `docker-compose.yml` 中，删除两行 `443` 端口配置，并保留 `3478:3478/udp` 用于 STUN。让端口 8080 仅可被代理访问。如果代理在另一台机器上，用 `'8080:8080/tcp'` 发布该端口，并仅在防火墙中允许代理地址访问。
+
+**你的代理必须：**
+
+- 持有中继域名的证书，并接受 443/tcp 上的连接；
+- 通过 HTTP/1.1 将 WebSocket 升级转发到中继服务的 8080 端口；
+- 将 `X-Real-Ip` 和 `X-Real-Port` 都设置为它接收到的连接的地址和源端口，覆盖客户端发送的任何内容。
+
+只有当连接来自 `NB_TRUSTED_PROXIES` 中的地址且两个头都存在时，中继服务才会使用这两个头。只设置 `X-Real-Ip` 的代理会让每个对等节点都记录为它自己的地址。透传客户端请求头的代理会让任何客户端都能在你的中继日志中写入它选择的地址。
+
+`NB_TRUSTED_PROXIES` 是中继服务看到代理连接来自的地址，这并不总是代理的公共地址。当代理和中继服务共享一个 Docker 网络时，它是代理容器在该网络上的地址。当代理是同一私有网络上的另一台机器时，它是那台机器的私有地址：发布的 Docker 端口会保留原始源地址。
+
+<Warning>
+只信任你控制的最小的代理范围。绝不要使用 `0.0.0.0/0`、`::/0`，或不可信系统能直接访问中继服务并伪造这些头的共享网络。条目是以逗号分隔的 IP 地址或 CIDR。主机名会被拒绝，而诸如 `10.20.0.10/24` 这样的前缀会信任整个 `/24`。
+</Warning>
+
+这些头只决定中继服务记录哪个客户端地址，包括用于故障排查的 `invalid signature` 行。身份验证不依赖它们。
+
+通过 `docker compose up -d relay` 应用对 `NB_TRUSTED_PROXIES` 的更改。无效条目会阻止中继服务启动：它以 `failed to parse trusted proxies: ...` 退出，并循环重启直到你修复它。要确认设置生效，请检查中继服务日志记录的是你对等节点的地址而非代理的地址：
+
+```bash
+docker compose logs relay | grep 'WS client connected from'
+```
+
+`NB_TRUSTED_PROXIES` 的 CLI 等价项是 `--trusted-proxies`，自 **v0.75.0** 起可用。
+
+启动时，中继服务会报告它无法提供 QUIC 服务：
+
+```
+WARN relay/server/server.go:78: Not starting QUIC listener: valid TLS config is required for QUIC listener
+```
+
+这在这里是预期行为。对等节点通过 WebSocket 连接，因此代理和中继主机都不需要 443/udp。代理需要 443/tcp，以及它用于获取自身证书的任何端口，通常是 80/tcp。中继主机需要 3478/udp 用于 STUN。
+
+### 如果中继服务的域名由 Cloudflare 代理
+
+请按照开源页面上的[在 Cloudflare 代理后运行中继服务](/selfhosted/maintenance/scaling/set-up-external-relays#running-the-relay-behind-cloudflares-proxy)操作，针对本版本做两处更改：按本页的[如果你已有 TLS 证书](#if-you-already-have-tls-certificates)配置证书文件，而不是开源页面的 Alternative: TLS with Existing Certificates；并在本页的[第 6 步](#step-6-point-the-main-server-at-the-relays)中列出中继服务仅用于 DNS 解析的 STUN 名称，而不是开源页面的 Edit config.yaml。
+
+## 第 4 步：启动每个中继服务
+
+```bash
+docker compose up -d
+docker compose logs -f
+```
+
+你应该看到中继服务宣告其地址、两个监听器以及 STUN 服务器：
+
+```
+INFO relay/cmd/root.go:242: server will be available on: rels://relay-us.example.com:443
+INFO relay/server/listener/ws/listener.go:51: WS server listening address: :443
+INFO relay/server/listener/quic/listener.go:39: QUIC server listening on address: :443
+INFO [component: stun] stun/server.go:71: STUN server listening on [::]:3478
+```
+
+其他行也会与这些一起出现，包括 Let's Encrypt 设置、健康检查服务器和指标服务器。每次启动的顺序都会变化，因为监听器是并发启动的。重要的是四行都存在，而不是它们的位置。
+
+缺少 QUIC 行意味着中继服务自身没有 TLS 配置，这仅在 TLS 终止代理之后才是预期的。
+
+## 第 5 步：从外部检查每个中继服务
+
+证书是在第一次请求时惰性签发的，因此此操作既完成配置也完成验证：
+
+```bash
+curl -v https://relay-us.example.com/
+```
+
+`404 page not found` 是正确的响应。重要的是 TLS 握手成功了：
+
+```
+* Server certificate:
+*  subject: CN=relay-us.example.com
+*  issuer: C=US; O=Let's Encrypt; CN=E8
+*  SSL certificate verify ok.
+```
+
+签发者中的 `CN` 命名的是为你的证书签名的中间证书，因此你的通常会不同。
+
+这里可能出两种问题，它们看起来不同。如果第一次尝试因 TLS 错误（如 `SSL_ERROR_SYSCALL`）失败，请等待几秒钟再运行一次：正是第一次请求触发了签发，而在此期间它可能会超时。
+
+相反，如果命令挂起且没有输出也没有错误，那么签发是卡住了而不是慢。中继服务会报告原因，而 `curl` 不会：
+
+```bash
+docker compose logs relay | grep -i acme
+```
+
+如果你多次重建同一台中继主机，最可能的原因是速率限制。Let's Encrypt 对一组完全相同的域名每周允许五个证书，且错误会命名它再次释放的时间。
+
+在每台中继服务器上重复第 3 至第 5 步，使用**相同的** `NB_AUTH_SECRET` 和该主机自己的域名。
+
+在所有中继服务都响应之前请勿继续。第 6 步就是切换。
+
+## 第 6 步：将主服务器指向中继服务
+
+在主服务器上，先复制当前配置，然后编辑它：
+
+```bash
+cd ~/netbird-enterprise
+cp config.yaml config.yaml.bak
+nano config.yaml
+```
+
+在具有 `config.yaml.enterprise` 的迁移后部署中，改为复制并编辑该文件。它是服务器读取的文件，对 `config.yaml` 所做的更改永远不会到达它。
+
+备份很重要，因为这里的错误不会自我宣告：部署继续工作，只有流量事件日志记录停止。
+
+在现有的 `server:` 块内添加 `stuns` 和 `relays`，与已有的键保持相同的缩进。在该块内的任何位置都可以；下面的示例将它们放在 `authSecret` 之后，以使中继设置集中在一起。`server:` 下已有的其他内容完全保持不变，包括 `getting-started-enterprise.sh` 部署所带的 `auth`、`reverseProxy`、`store`、`activityStore` 和 `trafficFlow` 部分。设置 `relays.addresses` 会关闭嵌入式中继服务，同时也会关闭嵌入式 STUN 服务器，这就是需要 `stuns` 的原因：
+
+```yaml
+server:
+  listenAddress: ":80"
+  exposedAddress: "https://netbird.example.com:443"
+
+  # 让 authSecret 保持原样。下面的 relays.addresses 才是
+  # 禁用嵌入式中继服务的配置。
+  authSecret: "your-existing-secret"
+
+  # 外部 STUN 服务器，每台中继主机一个
+  stuns:
+    - uri: "stun:relay-us.example.com:3478"
+      proto: "udp"
+    - uri: "stun:relay-eu.example.com:3478"
+      proto: "udp"
+
+  # 外部中继服务器
+  relays:
+    addresses:
+      - "rels://relay-us.example.com:443"
+      - "rels://relay-eu.example.com:443"
+    secret: "the-value-from-step-2"
+    credentialsTTL: "24h"
+
+  # ... 你现有的其余配置保持不变
+```
+
+<Warning>
+`relays.secret` 必须是你在第 2 步读取的值。它必须与每台中继主机上的 `NB_AUTH_SECRET` 匹配，如果你的部署有流量接收器，还必须与接收器的 `NB_FLOW_AUTH_SECRET` 匹配。两种不匹配的表现不同：
+
+- **与中继服务不匹配：** 该中继服务拒绝对等节点，其日志显示 `invalid signature`（请参阅[故障排查](#troubleshooting)）。
+- **与接收器不匹配：** 中继继续工作，流量事件停止。只有接收器的日志显示这一点。第 8 步正是检查这一点。
+</Warning>
+
+保留 `server.authSecret`。仅在嵌入式中继服务运行时才需要它，删除它没有任何好处。
+
+`stuns` 和 `relays` 自 **v0.65.0** 起可用。
+
+## 第 7 步：重启服务器
+
+`config.yaml` 是一个绑定挂载，因此编辑它不会改变 Docker Compose 比较的任何内容。`docker compose up -d` 会报告服务已是最新，并继续提供旧配置。请显式重启它：
+
+```bash
+cd ~/netbird-enterprise
+docker compose restart netbird-server
+```
+
+<Warning>
+不要运行 `docker compose down` 来应用此更改。在企业版部署中，这还会停止 Traefik、PostgreSQL、NATS 和流量服务。重启你更改的那一个容器就足够了。
+</Warning>
+
+确认嵌入式中继服务已关闭，且你的地址正在到达客户端：
+
+```bash
+docker compose logs --tail 400 netbird-server | grep -E 'Relay:|Relay addresses' | tail -3
+```
+
+如果服务器之前曾重启过，其日志中每次重启都会有一个这样的块。`tail` 让你只关注最近的一次，只有它反映你刚刚所做的更改。
+
+```
+INFO combined/cmd/root.go:691:   Relay: false (log level: )
+INFO combined/cmd/root.go:731:     Relay addresses: [rels://relay-us.example.com:443 rels://relay-eu.example.com:443]
+INFO combined/cmd/config.go:806: Relay addresses: [rels://relay-us.example.com:443 rels://relay-eu.example.com:443]
+```
+
+地址列表会记录两次，来自服务器中两个不同的位置。这是正常的。
+
+然后检查一个对等节点：
+
+```bash
+netbird status -d
+```
+
+```
+Relays:
+  [stun:relay-us.example.com:3478] is Available
+  [stun:relay-eu.example.com:3478] is Available
+  [rels://relay-eu.example.com:443] is Available via ws
+```
+
+你配置的每个 STUN 服务器都会出现。中继服务的行为不同：客户端并行尝试它们并保留最先响应的那个，通常是最近的那个，而它成为其**主中继（home relay）**。出现第二条 `rels://` 行也是正常的，因为当一个对等节点选择了不同的中继服务时，客户端会连接到该对等节点的主中继。
+
+后缀命名的是赢得竞速的传输方式，根据谁先响应而可能是 `ws` 或 `quic`。两者都正常，同一部署中的两个对等节点之间的胜者可能不同，且都不是问题的迹象。443/udp 带来的好处是 QUIC 尝试可以凭实力获胜或失败，而不是一直等待直到超时。
+
+## 第 8 步：确认流量事件存活
+
+**不要跳过这一步。** 这是属于企业版的检查，它捕获的故障在其他任何地方都不可见：对等节点保持连接，Dashboard 不显示错误，只有流量事件流停止。
+
+它仅适用于具有流量接收器的部署。没有接收器时，就没有流量事件可丢失，你可以收工了。
+
+再次在两个对等节点之间产生一些流量，`ping` 就足够，等待约 90 秒让客户端完成报告间隔，然后在主服务器上查找被拒绝的令牌：
+
+```bash
+cd ~/netbird-enterprise
+docker compose logs --since 120s receiver | grep -c 'invalid signature'
+```
+
+在迁移后的部署中，该服务是 `flow-receiver`，此处和下一条命令都是如此。
+
+这必须是 `0`。
+
+如果不是，`relays.secret` 与接收器的 `NB_FLOW_AUTH_SECRET` 不匹配。任一方都可能是过期的那个：
+
+- **`relays.secret` 错误。** 返回第 2 步，从服务器配置重新读取该值，并更正每台中继主机上的 `relays.secret` 和 `NB_AUTH_SECRET` 以匹配它。
+- **接收器仍持有旧值**，通常是在使用 `restart` 应用轮换之后。按照[轮换到新密钥](#rotating-to-a-new-secret)中所示检查接收器的值。确保 `.env` 持有与 `relays.secret` 相同的值，然后用 `docker compose up -d receiver` 重新创建接收器（迁移后的部署上为 `flow-receiver`）。
+
+当它们不一致时，接收器日志显示：
+
+```
+ERRO server/auth.go:127: invalid token validation: invalid signature
+```
+
+而你的对等节点会在无人查看的日志中重试：
+
+```
+ERRO flow/client/client.go:287: flow receiver sent no headers
+ERRO flow/client/client.go:143: failed to establish flow stream, retrying: check header: should have headers
+ERRO client/internal/netflow/manager.go:228: failed to send flow event to server: stream not initialized
+```
+
+要获得正向信号，请统计接收器接受的事件数：
+
+```bash
+docker compose logs --since 120s receiver | grep -c 'sending event'
+```
+
+大于零可确认事件正在到达。两项检查回答不同的问题。`invalid signature` 为 `0` 证明密钥正确，这是本页可能破坏的部分，但不能证明事件到达：接收器可能出于其他原因停止接受事件。只有大于零的计数才能证明这一点。接收器在 debug 级别记录这些行，这是其默认级别（`NB_FLOW_LOG_LEVEL`）。如果你提高了其日志级别，即使事件到达，此计数也会停留在 `0`，因此只有在事件出现在 Dashboard 的流量事件页面上时，检查才算完整。
+
+<Note>
+检查接收器的日志，而不是 Dashboard 上的流量事件页面。事件在显示在那里之前会经过丰富器和 PostgreSQL，因此 Dashboard 会滞后很多，无法告诉你事件此刻是否正在到达。
+</Note>
+
+## 测试故障转移
+
+停止某个对等节点实际正在使用的中继服务，即其 `rels://` 行上的那个，否则不会有任何可观察到的变化。然后再次检查该对等节点：
+
+```bash
+netbird status -d
+```
+
+**读取 `rels://` 行，而不是 `stun:` 行。** 它是显示故障转移生效的那一行：停止的中继服务从其中消失，存活的中继服务承载流量。
+
+```
+  [rels://relay-eu.example.com:443] is Available via ws
+```
+
+`stun:` 条目不是可靠的故障转移信号。根据情况，它们要么将停止的服务器报告为 `Unavailable` 并附带原因，要么对所有配置的 STUN 服务器都停留在 `Checking...`，包括完全健康的那些，且不会自行清除或在客户端重启后清除。这两种情况都观察到过。无论哪种情况，停止的中继服务恢复后它们都会返回 `Available`，因此不要把 `Checking...` 解读为第二次故障。
+
+要端到端证明中继流量，请强制某个对等节点使用中继而非直接连接：
+
+```bash
+sudo netbird service reconfigure --service-env NB_FORCE_RELAY=true
+```
+
+测试与另一个对等节点的连通性，然后恢复：
+
+```bash
+sudo netbird service reconfigure --service-env NB_FORCE_RELAY=false
+```
+
+## 轮换到新密钥
+
+如果你不想复用现有密钥，请生成一个并将其设置在**该值出现的每个地方**，而不仅仅是中继服务需要的地方：
+
+```bash
+openssl rand -base64 32
+```
+
+1. 每台中继主机上 `relay.env` 中的 `NB_AUTH_SECRET`。
+2. 主服务器上服务器配置中的 `relays.secret`（`config.yaml`，或在具有该文件的迁移后部署上为 `config.yaml.enterprise`）。
+3. 同一文件中的 `server.authSecret`，如果你的部署在那里设置了 `NB_AUTH_SECRET`，`netbird-server` 容器上的该变量也要改。容器的环境变量在创建时就固定了，因此更改该变量后，运行 `docker compose up -d netbird-server` 而不是下面的 restart。
+4. 主服务器上的 `.env` 中，按你的部署使用的名称：`NETBIRD_RELAY_AUTH_SECRET`（全新安装）或 `NB_FLOW_AUTH_SECRET`（从社区版迁移且启用流量功能）。这是到达流量接收器的值。没有流量功能的迁移部署在此没有条目。
+
+这四处最终都必须持有相同的值。中继需要 1 和 2 匹配，流量事件需要 2 和 4 匹配。第 3 项两者都不使用，但产品自身的迁移工具将 `server.authSecret` 视为接收器密钥必须等于的值，因此让它过期会给以后的升级埋下故障。
+
+然后应用更改。在每台中继主机上：
+
+```bash
+cd ~/netbird-relay
+docker compose up -d
+```
+
+在主服务器上，在重新运行第 8 步之前：
+
+```bash
+cd ~/netbird-enterprise
+docker compose restart netbird-server
+docker compose up -d receiver
+```
+
+在迁移后的部署上使用 `flow-receiver`。没有接收器时，只需第一条命令。
+
+主服务器的两条命令故意不同。`netbird-server` 通过绑定挂载读取 `config.yaml`，因此重启它就够了。接收器从 `.env` 获取其密钥，而容器的环境变量在创建容器时就固定了，正如中继服务的 `relay.env` 一样：`docker compose restart receiver` 会带回**旧**值且不报告任何错误。只有 `up -d` 会重新创建容器，从而获取新值。
+
+把第二条命令弄错，症状恰好就是第 8 步旨在捕获的那个，这会让你回头重新检查四个本来就正确的值。如果轮换后第 8 步仍显示 `invalid signature`，请确认接收器确实获取了新值：
+
+```bash
+docker exec netbird-receiver env | grep NB_FLOW_AUTH_SECRET
+```
+
+在迁移后的部署中，容器是 `netbird-flow-receiver`。
+
+遗漏第四项，或用 `restart` 应用它，你就会回到静默丢失流量事件的状态。
+
+## 故障排查
+
+**某个中继服务在对等节点上显示为 `Unavailable`。** 原因字符串会告诉你遇到的是哪个问题。
+
+```
+[rels://relay-us.example.com:443] is Unavailable, reason: failed to get reader: failed to read frame header: EOF
+```
+
+这一条是密钥不匹配。通过 QUIC 时，同样的拒绝读取为 `reason: closed by server`，而且只有当所有中继服务都在拒绝时，你才会在对等节点上看到它：对等节点只列出它正在使用的中继服务，因此多个中继服务中有一个坏的，只会被从列表中省略，而不是显示为失败。无论如何，中继主机会在 `docker compose logs relay` 中直接说明：
+
+```
+ERRO relay/server/relay.go:141: failed to handshake: validate sha-... (203.0.113.10:50907): invalid signature
+```
+
+让 `relays.secret` 和每台主机的 `NB_AUTH_SECRET` 完全相同。如果中继日志根本没有连接尝试，那么问题出在可达性上：确认域名解析、用 `nc -zv relay-us.example.com 443` 测试，并检查证书是否有效。
+
+其他原因字符串指向的不是密钥，而是可达性或证书。`relay client not connected` 和 `connect to relay server: context deadline exceeded` 都表示对等节点从未与中继服务完成 TLS 会话，因此在触碰任何密钥之前，先在该主机上重新检查第 5 步。
+
+原因中的 `x509: certificate signed by unknown authority` 表示对等节点不信任中继服务的证书，这发生在设备未被提供私有 CA 的情况下。请参阅[如果你已有 TLS 证书](#if-you-already-have-tls-certificates)。
+
+当所有中继服务都失败时，每个中继服务的条目都可能携带所有中继服务的错误，因此引用某台主机错误的原因可能出现在另一台主机上。中继主机自身的日志是判断哪台主机拒绝了什么内容的可靠记录。
+
+无论哪种情况，同一主机的 `stun:` 条目都保持 `Available`，因为 STUN 是无身份验证的，所以它在这里不能告诉你任何信息。
+
+**STUN 不工作。** 确认 3478/udp 已开放且设置了 `NB_ENABLE_STUN=true`。有些网络会阻止出站 UDP，因此在更改中继服务之前，请先从其他网络尝试。
+
+**流量事件停止。** 那是第 8 步中的密钥不匹配，而不是中继服务的故障。
+
+## 何时不应这样做
+
+将中继服务拆分出去会带来需要打补丁的主机、需要续期的证书，以及需要在机器之间保持同步的密钥。当中继流量正在给你的服务器造成负载，或用户距离足够远、更近的中继服务确实能带来改善时，才这样做。不要仅仅为了让部署看起来更整洁而这样做。
+
+如果你的目标是承受主服务器丢失，而不是分散中继负载，外部中继服务帮不了你：管理服务和信令服务仍在一台主机上。这正是[运行高可用的自托管部署](/selfhosted/maintenance/scaling/high-availability)的用武之地。
+
+## 总结
+
+读取你的部署已有的密钥，用它构建每台中继主机，从外部证明每个中继服务都能响应，然后将服务器配置指向它们并仅重启 `netbird-server`。最后，如果你的部署有流量接收器，请检查它是否仍在接受流量事件，因为即使它已经停止，你的对等节点看起来也会完全健康。

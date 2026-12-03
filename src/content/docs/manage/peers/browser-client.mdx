@@ -1,0 +1,198 @@
+---
+title: "浏览器客户端 - 基于 Web 的远程访问"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 浏览器客户端 - 基于 Web 的远程访问
+
+NetBird 的浏览器客户端支持直接从 Web 浏览器对 SSH、RDP 和 VNC 资源进行安全的远程访问，无需安装任何客户端软件。此功能在您的浏览器中以 WebAssembly (WASM) 形式运行 NetBird 对等节点，通过您现有的 NetBird 网络建立安全连接。
+
+## 概览
+
+浏览器客户端通过您的浏览器提供即时、安全的远程访问：
+- **无需安装** - 直接在浏览器中工作，无需下载任何软件
+- **支持 SSH、RDP 和 VNC** - 使用完整的协议实现访问 Linux、macOS 和 Windows 机器
+- **安全设计** - 所有连接均使用 WireGuard® 进行端到端加密
+- **真正的点对点** - 在您的浏览器中以 WebAssembly 形式运行完整的 NetBird 对等节点
+- **随处可用** - 从任何具有现代 Web 浏览器的设备访问您的资源
+
+<Note>
+    浏览器客户端是一个完全在浏览器中运行的真实 NetBird 对等节点。管理服务不连接到目标机器 &mdash; 所有连接都直接从您的浏览器通过 NetBird 网络发往目标对等节点。
+</Note>
+
+## 前提条件
+
+使用浏览器客户端之前，请确保：
+
+1. **管理员权限** - 您必须使用管理员账户登录 NetBird 控制台（创建临时 ACL 所需）
+2. **协议要求**：
+   - **SSH**：目标对等节点上必须启用 NetBird SSH 服务器。详细了解[启用 SSH 访问](/manage/peers/ssh)。
+   - **RDP**：目标机器上必须启用 RDP 服务器
+   - **VNC**：目标对等节点上必须启用 NetBird VNC 服务器，或者其上必须运行您自己的 VNC 服务器。详细了解[VNC 访问](/manage/peers/vnc)。
+3. **现代浏览器** - 您使用的是支持 WebAssembly 的最新版 Chrome、Firefox、Edge 或 Safari
+
+## 通过浏览器客户端访问机器
+
+### 从对等节点列表快速访问
+
+最简单的连接方式直接从对等节点控制台操作：
+
+1. 在 NetBird 控制台中导航到 **对等节点** → **服务器**（SSH、RDP 和 VNC 目标通常是服务器）
+2. 找到您要访问的对等节点
+3. 在 **远程访问** 部分，点击 **SSH** 或 **RDP** 按钮
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/peer-list-view.png" alt="对等节点列表视图" className="imagewrapper-big"/>
+</p>
+
+### SSH 连接
+
+通过 SSH 连接时：
+
+1. 点击目标对等节点的 **SSH** 按钮
+2. 将出现凭据对话框
+
+<Note>
+    通过 SSH 连接之前，请确保目标对等节点和 NetBird 控制台中都已启用 SSH 访问。详细了解[启用 SSH 访问](/manage/peers/ssh)。
+</Note>
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/ssh-credentials-modal.png" alt="SSH 凭据对话框" className="imagewrapper-big"/>
+</p>
+
+3. 如需要，在凭据对话框中调整 SSH 用户名
+4. 点击 **连接**
+5. 终端窗口将在您的浏览器中打开，显示您的 SSH 会话
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/ssh-terminal-connected.png" alt="SSH 终端已连接" className="imagewrapper-big"/>
+</p>
+
+### RDP 连接
+
+进行 RDP 访问：
+
+1. 点击目标机器的 **RDP** 按钮
+2. 将打开一个新窗口，显示凭据对话框 - 输入您的 RDP 服务器凭据：
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/rdp-credentials-modal.png" alt="RDP 凭据对话框" className="imagewrapper-big"/>
+</p>
+
+   - **用户名**：您的用户名（可以包含域名：`DOMAIN\username`）
+   - **密码**：您的 RDP 服务器密码
+
+3. 点击 **连接**
+4. 在同一窗口中，将出现证书警告对话框 - 请查看证书详细信息
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/rdp-certificate-modal.png" alt="RDP 证书对话框" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    所有 RDP 连接都会出现证书警告，因为浏览器客户端无法访问浏览器原生证书存储进行验证。接受的证书会使用浏览器存储记住。
+</Note>
+
+5. 点击 **接受并继续** 以继续连接
+6. 远程桌面将在窗口中加载
+
+<p>
+    <img src="/docs-static/img/manage/peers/browser-client/rdp-connected-session.png" alt="RDP 已连接会话" className="imagewrapper-big"/>
+</p>
+
+### VNC 连接
+
+进行 VNC 访问：
+
+1. 点击目标机器的 **VNC** 按钮
+2. 将打开一个新窗口，显示连接选项。选择 **NetBird** 使用内置的 VNC 服务器，或选择 **External** 访问机器上已运行的 VNC 服务器，然后点击 **连接**
+3. 如果启用了连接批准，将要求目标机器上登录的用户接受该连接
+4. 远程屏幕在同一窗口中加载，顶部边缘有一个工具栏，包含 **Ctrl+Alt+Del**、**粘贴**、**远程光标** 和 **结束会话**
+
+有关连接模式、平台说明和故障排除，请参阅[VNC 访问](/manage/peers/vnc)。
+
+## 连接管理
+
+### 活动会话
+
+通过浏览器客户端连接时：
+
+- **会话持久性**：只要浏览器选项卡保持打开，会话就保持活动
+- **多重连接**：打开多个选项卡，可同时连接到不同对等节点
+- **剪贴板支持**：在主机和 RDP 之间双向复制和粘贴文本
+
+### 会话安全
+
+浏览器客户端保持 NetBird 的安全标准：
+
+- **端到端加密**：所有流量均使用 WireGuard® 加密
+- **临时访问**：使用 NetBird 的临时访问机制，该机制：
+  - 创建短期对等节点，使用在浏览器中生成的 WireGuard 密钥
+  - 建立临时 ACL 规则（TCP/22、TCP/3389）
+  - 会话结束时自动移除对等节点和 ACL
+- **无数据持久化**：密钥和凭据仅存在于浏览器内存中
+
+## 故障排除
+
+### 常见连接问题
+
+**“WASM 初始化失败”**
+- 清除浏览器缓存和 cookie
+- 确保 JavaScript 已启用
+- 检查您的浏览器是否支持 WebAssembly
+- 尝试使用其他浏览器
+
+**“连接超时”**
+- 检查目标上的 SSH、RDP 或 VNC 服务是否正在运行
+
+**“身份验证失败”**
+- 对于 RDP，尝试在用户名中包含域名（例如 `DOMAIN\username`）
+
+## 已知限制
+
+**浏览器客户端限制**
+- **仅限中继连接**：没有直接的 P2P 连接（可能增加延迟）
+- **高级功能**：某些 SSH、RDP 和 VNC 功能不可用（SFTP、声音、文件共享等）
+- **并发连接**：浏览器资源限制可能影响多个同时进行的会话
+- **RDP 分辨率更改**：需要重新连接（非无缝）
+
+## 技术实现
+
+有关浏览器客户端架构的技术细节，请参阅[浏览器客户端技术架构](/manage/peers/browser-client/architecture)文档。
+
+### SSH 要求
+
+通过浏览器客户端进行 SSH 访问：
+
+- 目标对等节点上**必须启用 NetBird SSH**
+- 浏览器生成 WireGuard 密钥并通过临时访问端点预注册对等节点
+- 身份验证使用预先生成的 WireGuard 密钥对（绕过通常的 OIDC 或安装密钥流程）
+- WASM NetBird 客户端在内部处理 SSH 连接
+
+### RDP 技术栈
+
+RDP 实现是 100% 客户端的，使用：
+
+- **[IronRDP](https://github.com/Devolutions/IronRDP)**：高性能 Rust RDP 客户端（Apache 2.0/MIT 许可证）
+- **RDCleanPath 代理**：重新实现 IronRDP 的 rdp 代理以利用 NetBird
+- 两个组件都编译为 WebAssembly，完全在浏览器中运行
+
+### VNC 技术栈
+
+VNC 访问也完全在浏览器中处理：
+
+- **[noVNC](https://github.com/novnc/noVNC)**：绘制远程屏幕并发送键盘和指针输入的 JavaScript VNC 客户端（MPL 2.0 许可证）
+- **WASM NetBird 客户端中的桥**通过 NetBird 网络承载 VNC 流，因此查看器永远不会打开自己的连接
+- 对于 NetBird 内置服务器，浏览器为会话创建一次性密钥对，目标对等节点在发送任何屏幕数据之前对其进行身份验证。请参阅[VNC 访问](/manage/peers/vnc#security)。
+
+## 安全注意事项
+
+使用浏览器客户端时：
+
+1. **始终从受信任的设备连接** - 浏览器环境应当安全
+2. **在共享计算机上使用隐身/隐私模式**，确保没有会话数据持久化
+3. **正确退出** - 关闭浏览器选项卡以确保会话结束
+4. **保持浏览器更新**以获取最新的安全补丁
+5. **谨慎使用浏览器扩展**，它们可能干扰或监控您的会话
+
+浏览器客户端提供了一种便捷、安全的方式来访问您的网络资源，无需安装软件，非常适合从任何设备快速访问或在临时工作站上工作。

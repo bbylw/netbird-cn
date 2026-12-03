@@ -1,0 +1,68 @@
+---
+title: "在 Android 上安装 NetBird"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 Android 上安装 NetBird
+
+Android 版支持运行 Android 8.0 或更高版本的移动设备、平板电脑和 [Android TV](android-tv) 设备。 
+
+## 下载位置
+
+NetBird 有官方 Android 应用，您可以在 Google Play 商店下载：
+
+<p>
+    <a href="https://play.google.com/store/apps/details?id=io.netbird.client" target="_blank">
+        <img src="/docs-static/img/get-started/android/google-play-badge.png" alt="Google Play 商店" className="imagewrapper-medium"/>
+    </a>
+
+</p>
+
+也可以通过 [NetBird Android GitHub 仓库](https://github.com/netbirdio/android-client/releases) 直接下载 APK 版本安装到您的 Android 设备上。
+
+## 在 Android 上配置 NetBird
+
+### 首次启动 
+
+首次启动时，NetBird 会告知您它正在使用默认管理服务。
+
+<img src="/docs-static/img/get-started/android/first-install-dialog.png" alt="首次安装" className="imagewrapper-medium"/>
+
+选择"继续"确认，随后会进入应用主界面。 
+
+<img src="/docs-static/img/get-started/android/main-screen.png" alt="主界面" className="imagewrapper-medium"/>
+
+### 管理服务配置
+
+<Note>
+    此步骤仅适用于自托管用户，或使用安装密钥注册设备的云版用户。如果您是云版用户且 _未_ 使用安装密钥注册设备，可以放心跳到[连接到您的网络](#connecting-to-your-network)
+</Note>
+
+选择主界面左上角的汉堡菜单，然后导航到"更改服务器"菜单。
+
+<img src="/docs-static/img/get-started/android/change-server-menu-item.png" alt="更改服务器" className="imagewrapper-medium"/>
+
+更改服务器会清除设备当前的 NetBird 配置，因此需要先确认该操作才能继续：
+
+<img src="/docs-static/img/get-started/android/confirm-erase-config.png" alt="确认清除配置" className="imagewrapper-medium"/>
+
+输入管理服务端点。云版用户为 `https://api.netbird.io:443`。自托管用户通常为 `https://your_management_server_url:443`，如果不确定，可参考 `config.yaml`（旧版多容器部署为 `management.json`）中的 `exposedAddress` 字段。
+
+如果使用安装密钥注册设备，请选择"+ 使用安装密钥添加此设备"并输入安装密钥。选择"更改"以应用新的管理服务配置，成功后您将看到以下内容：
+
+<img src="/docs-static/img/get-started/android/server-changed.png" alt="服务器已更改" className="imagewrapper-medium"/>
+
+现在您可以连接到 NetBird 网络了！
+
+#### 连接到您的网络
+
+选择 NetBird 徽标按钮进行连接。应用会请求创建 VPN 连接的权限： 
+
+<img src="/docs-static/img/get-started/android/vpn-connection-request.png" alt="VPN 连接请求" className="imagewrapper-medium"/>
+
+选择"确定"。如果您未在"更改服务器"菜单中输入安装密钥，则需要通过 SSO 提供者进行认证。NetBird 会打开浏览器窗口，指引您登录 SSO 提供者。
+
+登录后，NetBird 会确认您的认证。关闭浏览器窗口后，设备应该已连接！
+
+## 下一步？
+- 配置设备的[组和策略](/manage/access-control)成员身份

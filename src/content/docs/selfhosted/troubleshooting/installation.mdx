@@ -1,0 +1,85 @@
+---
+title: "安装脚本问题"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  "自托管 NetBird 安装脚本问题：就绪等待、DNS、证书、Traefik 以及干净地重新运行。"
+
+# 安装脚本问题
+
+运行自托管 `getting-started.sh` 脚本时遇到的问题。有关其他方面，请从[故障排查](/selfhosted/troubleshooting)开始。
+
+## 脚本卡在“等待 NetBird 服务器就绪”
+
+**症状**：`getting-started.sh` 脚本在等待提示处停留数分钟，即使 netbird-server 在 `docker ps` 中看起来正常。
+
+等待检查的内容取决于您选择的反向代理选项：
+
+- **选项 0 和 1（Traefik）**：脚本通过您的反向代理探测公共主机名上的 OIDC 端点，因此仅服务器正常还不够。通往 netbird-server 的路径上有问题。探测是从安装主机本身运行的，因此请先从该主机和您网络外部的一台机器上运行下面第 5 步中的 `curl`。如果只有主机失败，说明该主机无法访问自己的公网地址（某些 NAT 配置不支持此功能），而外部客户端可能正常。否则，请逐一排查下面的原因。
+- **选项 2 至 5（Nginx、Nginx Proxy Manager、Caddy、其他）**：脚本直接在 `http://127.0.0.1:8081` 上探测 netbird-server，路径中没有代理。此处卡住意味着 netbird-server 本身不健康，请先查看 `docker compose logs netbird-server`。
+
+等待约两分钟后，脚本会打印 `Taking too long. Checking logs...`，随后显示 netbird-server 的最后 20 行日志，如果脚本能找到 Traefik 容器，也会显示其日志。请先查看这些输出；它们通常会指出问题所在。
+
+请按以下顺序检查可能的原因，从最常见的开始：
+
+**1. DNS 未指向该主机**
+
+```bash
+dig +short netbird.example.com
+```
+
+结果应为运行 NetBird 的虚拟机的公网 IP。如果为空或错误，证书挑战无法完成，探测永远不会成功。
+
+**2. 证书未颁发**
+
+对于选项 0（内置 Traefik）和选项 1（现有 Traefik），请检查是否颁发了一张真正的证书：
+
+```bash
+curl -vI https://netbird.example.com 2>&1 | grep -E "subject|issuer"
+```
+
+自签名或默认证书意味着 ACME 未完成。请检查 Traefik 日志中的 ACME 错误。常见原因包括：TCP/443 无法从互联网访问、DNS 尚未传播，或达到 Let's Encrypt 速率限制。内置 Traefik（选项 0）通过端口 443 上的 TLS-ALPN-01 挑战进行验证，因此端口 80 不影响证书颁发。使用选项 1 时，挑战取决于您的 Traefik 证书解析器。
+
+**3. Traefik 无法读取 Docker 套接字（仅选项 1）**
+
+Traefik 通过 Docker 标签发现 NetBird 容器。如果套接字已挂载但不可读（SDK 过旧、路径错误、权限被拒绝），路由将永远不会被创建。请检查 Traefik 日志中是否有 `client version is too old` 或 `permission denied while trying to connect to the Docker daemon socket`。
+
+**4. Traefik 和 NetBird 不在同一网络上（仅选项 1）**
+
+```bash
+docker network inspect <your-network-name> | grep -A 2 Containers
+```
+
+您应该看到 Traefik 和 NetBird 容器都列在其中。
+
+**5. 端到端路由失败**
+
+如果上述四项看起来都正常，请手动测试完整路径：
+
+```bash
+curl -k https://netbird.example.com/oauth2/.well-known/openid-configuration
+```
+
+有效的响应是包含 `"issuer"` 的 JSON。其他响应则指明了排查方向：502 表示 Traefik 无法访问 netbird-server，404 表示标签未匹配，连接被拒绝表示您根本没有访问到 Traefik。
+
+**确认**：探测成功，脚本会自行继续。您可以在调试期间让它保持等待。若要重新开始，请用 Ctrl+C 停止它，按照[脚本在现有安装检查时失败](#script-fails-on-existing-installation-check)中的说明删除生成的文件，修复问题后重新运行。单独使用 `docker compose down -v` 会留下 `config.yaml`，只要该文件存在，脚本就会拒绝运行。
+
+## 脚本在现有安装检查时失败
+
+**症状**：脚本立即退出，并提示生成的文件已存在。
+
+**原因**：这是有意设计的，用于保护正常运行的配置不被覆盖。
+
+**修复**：要重新开始（这会删除所有 NetBird 数据，包括用户和对等节点）：
+
+```bash
+docker compose down --volumes
+if [ -f .env ]; then sed -i '/^CROWDSEC_DASHBOARD_BOUNCER_KEY=/d' .env; fi
+rm -f docker-compose.yml dashboard.env config.yaml proxy.env \
+      traefik-dynamic.yaml nginx-netbird.conf caddyfile-netbird.txt \
+      npm-advanced-config.txt
+rm -rf crowdsec/
+```
+
+**确认**：重新运行脚本；它会通过现有安装检查并开始配置。

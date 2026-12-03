@@ -1,0 +1,75 @@
+---
+title: "代理指标"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description = 'NetBird 代理服务记录的指标。'
+
+# 代理指标
+
+NetBird 代理提供[反向代理](/manage/reverse-proxy)功能：将 HTTP / TLS / TCP / UDP 流量转发到对等节点，而无需这些对等节点可被直接访问。其指标描述入站 HTTP 层、L4（TCP/UDP）监听器、ACME 证书签发以及与管理服务的同步循环。所有指标名称都以 `proxy_` 为前缀。
+
+## 端点
+
+与其他服务不同，代理不会运行专用的指标服务器。而是将 `/metrics` 挂载到与健康检查探针相同的 HTTP 服务器上。
+
+| 设置 | 默认值 |
+| --- | --- |
+| 地址 | `localhost:8080` |
+| 路径 | `/metrics` |
+| 标志 | `--health-addr` |
+| 环境变量 | `NB_PROXY_HEALTH_ADDRESS` |
+
+```bash
+netbird-proxy --health-addr 0.0.0.0:8080
+```
+
+要从另一台主机抓取代理指标，请将健康检查服务器绑定到可路由的接口（`0.0.0.0:8080` 或特定地址），而不是 `localhost`。
+
+<Warning>
+同一个端点同时提供存活、就绪和启动探针。如果你将其公开暴露，请限制访问，仅允许你的 Prometheus 抓取器和编排器的健康检查来源访问。
+</Warning>
+
+<Note>
+以下指标表显示的是线上的 Prometheus 名称。计数器名称以 `_total` 结尾；直方图会展开为 `<name>_bucket` / `<name>_sum` / `<name>_count`。完整转换规则请参阅[命名约定](/selfhosted/observability#naming-conventions)。
+</Note>
+
+## HTTP
+
+由代理终止并转发到对等节点的入站 HTTP/HTTPS 流量。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `proxy_http_request_counter_total` | 计数器 | 处理的 HTTP 请求总数。 |
+| `proxy_http_active_requests` | 仪表 | 正在处理中的 HTTP 请求。 |
+| `proxy_http_request_duration_ms_milliseconds` | 直方图 | 端到端请求耗时。 |
+| `proxy_backend_duration_ms_milliseconds` | 直方图 | 到上游对等节点的往返时间。 |
+| `proxy_domains_count` | 仪表 | 当前配置的域名数量。 |
+| `proxy_paths_count` | 仪表 | 当前配置的路径路由数量。 |
+| `proxy_certificate_issue_duration_ms_milliseconds` | 直方图 | ACME 证书签发耗时。 |
+
+## L4（TCP/UDP）
+
+在代理上配置的第 4 层透传服务。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `proxy_l4_services_count` | 仪表 | 当前配置的 L4 服务数量。 |
+| `proxy_tcp_active_connections` | 仪表 | 活跃的 TCP/TLS 连接。 |
+| `proxy_tcp_connections_total` | 计数器 | 接受的 TCP/TLS 连接总数。 |
+| `proxy_tcp_connection_duration_ms_milliseconds` | 直方图 | TCP/TLS 连接持续时间。 |
+| `proxy_tcp_bytes_total` | 计数器 | 通过 TCP/TLS 传输的字节数。 |
+| `proxy_udp_active_sessions` | 仪表 | 活跃的 UDP 中继会话。 |
+| `proxy_udp_sessions_total` | 计数器 | 打开的 UDP 会话总数。 |
+| `proxy_udp_packets_total` | 计数器 | 中继的 UDP 数据包。 |
+| `proxy_udp_bytes_total` | 计数器 | 通过 UDP 传输的字节数。 |
+
+## 与管理服务同步
+
+代理通过 gRPC 流从管理服务接收配置（域名、路径、L4 服务）。
+
+| 指标 | 类型 | 描述 |
+| --- | --- | --- |
+| `proxy_sync_snapshot_duration_ms_milliseconds` | 直方图 | 应用来自管理服务的初始快照所需时间。 |
+| `proxy_sync_batch_duration_ms_milliseconds` | 直方图 | 应用一批映射所需时间。 |
+| `proxy_peer_add_duration_ms_milliseconds` | 直方图 | 向内置客户端添加对等节点所需时间（密钥生成 + gRPC + 嵌入）。 |

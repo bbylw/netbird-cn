@@ -1,0 +1,116 @@
+---
+title: "提供者"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+export const description =
+  '将 AI 提供者和网关（OpenAI、Anthropic、Azure OpenAI、AWS Bedrock、Google Vertex AI、Mistral、Kimi（Moonshot AI）、LiteLLM、agentgateway、Portkey、Bifrost、Cloudflare、Vercel、OpenRouter 或任何兼容 OpenAI 的端点）连接到 NetBird 智能体网络，并暴露一个统一的无密钥端点。'
+
+# 提供者
+
+**提供者**是 NetBird 将请求路由到的上游 LLM 服务。连接一个提供者会将其 API 密钥存储在服务端，并通过你的无密钥、仅限隧道的[智能体网络端点](/agent-network/how-it-works#llm-apis-and-ai-gateways)暴露它，因此智能体永远不会持有提供者密钥。
+
+<p>
+    <img src="/docs-static/img/agent-network/providers/agent-network-providers-list.png" alt="智能体网络提供者列表" className="imagewrapper-big" />
+</p>
+
+## 支持的提供者
+
+当你连接提供者时，选择器会将目录分为第一方 **AI 提供者**、多提供者 **AI 网关**和一个**自定义**兜底类别。
+
+### AI 提供者
+
+第一方厂商 API：
+
+- OpenAI
+- Anthropic
+- Azure OpenAI
+- AWS Bedrock
+- Google Vertex AI
+- Mistral
+- Kimi (Moonshot AI)
+
+### AI 网关
+
+位于多个提供者之上的路由与聚合层。NetBird 还可以将发起调用的智能体的身份转发给这些网关，使网关能够应用其自身的归因和预算（参见[工作原理](/agent-network/how-it-works#llm-apis-and-ai-gateways)）：
+
+- LiteLLM Proxy
+- agentgateway
+- Portkey AI Gateway
+- Bifrost
+- Cloudflare AI Gateway
+- Vercel AI Gateway
+- OpenRouter
+
+### 自定义
+
+- 自定义／自托管：任何兼容 OpenAI 的端点，包括由 Ollama、vLLM 或私有 GPU 主机提供的本地模型。
+
+## 连接提供者
+
+1. 前往 **智能体网络 → 智能体 → 提供者**，点击 **连接提供者**。
+2. 选择提供者或网关。NetBird 会为该厂商预填上游 URL 和正确的身份验证请求头。
+3. 粘贴提供者的 **API 密钥**。它会以加密形式存储在服务端，且从不发送给调用者。
+4. _（可选）_ 限制**允许的模型**，并设置用于用量和日志中成本估算的**按模型定价**。
+5. _（可选，仅网关）_ 填写任何网关专属字段（例如 Portkey 配置 ID）以及用于归因的身份请求头。
+6. 保存该提供者。
+
+<p>
+    <img src="/docs-static/img/agent-network/providers/agent-network-create-provider.png" alt="智能体网络连接提供者对话框" className="imagewrapper" />
+</p>
+
+## 自定义与自托管提供者
+
+对于任何非第一方厂商或具名网关的兼容 OpenAI 端点、私有推理服务器、本地部署，或像 Ollama、vLLM 这样的本地模型运行时（vLLM 也有自己的具名条目），请选择**自定义／自托管**。NetBird 与它的通信方式就和与 OpenAI 通信一样：你提供请求被转发到的**上游 URL**，以及（如果端点需要的话）作为 bearer token 发送的 **API 密钥**。
+
+<p>
+    <img src="/docs-static/img/agent-network/providers/agent-network-custom-provider.png" alt="自定义提供者设置，包含跳过 TLS 验证开关" className="imagewrapper" />
+</p>
+
+### 跳过 TLS 验证
+
+自托管端点通常使用自签名或其他不受信任的证书提供 HTTPS，这会使代理以未知证书错误拒绝连接。在自定义提供者上启用**跳过 TLS 验证**会禁用上游 TLS 证书校验，使请求仍能通过。
+
+<Warning>
+这会关闭该提供者上游流量的证书检查，从而消除对中间人攻击的防护。请仅将其用于快速测试。除此之外，请在你的代理实例上挂载 CA／受信任证书，而不是跳过验证。
+</Warning>
+
+该开关仅对自定义（自托管）提供者显示，且**默认关闭**。
+
+### 身份元数据
+
+默认情况下，NetBird 会在每个上游请求上标记调用者的**用户**和**授权该请求的组**，以便提供者或网关将使用情况归因到真实调用者，而非共享的 API 密钥。具体的请求头或字段取决于提供者。详情参见该提供者的[集成指南](/agent-network/integrations)（例如，AWS Bedrock 将其放在用于[成本分摊标签](/agent-network/integrations/bedrock#cost-allocation)的请求头中，而 AI 网关会收到其自身的归因请求头）。
+
+这由提供者上的**转发身份元数据**开关控制，该开关**默认开启**，且仅对支持它的提供者显示（OpenAI 或 Anthropic 等第一方 API 没有这样的元数据通道，因此不会显示该开关）。关闭它可使调用者身份不进入上游请求。
+
+<p>
+    <img src="/docs-static/img/agent-network/providers/agent-network-provider-metadata.png" alt="连接提供者对话框，包含禁用身份元数据开关" className="imagewrapper" />
+</p>
+
+## 模型与定价
+
+每个提供者都带有所提供模型的列表。留空会使该提供者成为接受任何模型的兜底项（网关通常如此）；列出特定模型则会将路由限制在这些模型上。按模型定价决定[用量与日志](/agent-network/usage-and-logs)中显示的成本数值；如果你的协议价与目录默认值不同，请进行调整。
+
+每个模型都有每 1k 令牌的**输入**和**输出**价格，以及可选的**缓存**费率，与提供者对提示词缓存的计费方式相对应。适用哪些缓存字段取决于提供者的定价结构：OpenAI 形态的提供者使用单一的**缓存输入**费率（缓存令牌是提示词的子集），而 Anthropic 形态的提供者（包括 Amazon Bedrock 上的 Claude 和 Google Vertex AI）使用独立的**缓存读取**和**缓存创建**费率（在输入之上叠加的桶）。网关和自定义提供者会暴露所有缓存字段，因为 NetBird 无法提前知道上游的形态。
+
+将缓存费率留**空**可在 NetBird 对该模型存在默认值时继承该默认值；将其设为 **0** 则按普通输入费率（无折扣）对该缓存桶计费。参见[缓存如何计量](/agent-network/usage-and-logs/access-logs)以了解这些桶如何出现在成本明细中。
+
+自托管用户可以使用定价文件来设置这些字段预填所依据的目录默认值。参见 [`server.agentNetwork.pricingDefaultsFile`](/selfhosted/maintenance/configuration-files#agent-network-settings)。
+
+### 添加目录中不存在的模型
+
+如果你需要的模型不在选择器中，请直接在**模型**字段中输入其模型 ID，而不要从列表中选择，例如 `eu.anthropic.claude-sonnet-5`。NetBird 不认识的模型没有目录默认值，因此你需要自行设置其**输入**和**输出**价格（以及适用的缓存费率），以便用量和日志报告准确的成本。
+
+<p>
+    <img src="/docs-static/img/agent-network/providers/agent-network-custom-model.png" alt="模型标签页，包含自定义模型 ID 和手动输入的输入／输出定价" className="imagewrapper" />
+</p>
+
+## 无密钥端点
+
+所有已连接的提供者共享一个账户级端点，它在你连接第一个提供者时生成，且只能通过 NetBird 覆盖网络访问。
+
+<p>
+    <img src="/docs-static/img/agent-network/quickstart/agent-network-endpoint.png" alt="提供者页面上的智能体网络端点" className="imagewrapper" />
+</p>
+
+智能体向该端点发送普通的提供者请求，无需 API 密钥；哪些身份可以访问哪些提供者由[策略](/agent-network/policies)决定。

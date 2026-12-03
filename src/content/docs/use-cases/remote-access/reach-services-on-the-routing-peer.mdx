@@ -1,0 +1,55 @@
+---
+title: "访问路由对等节点上的服务"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 访问路由对等节点上的服务
+
+大多数路由对等节点指南讲的是访问对等节点*后面*的资源。本篇讲的是相反的情况：访问*运行在路由对等节点本身上*的服务，即通过对等节点自己的 LAN IP 访问——当唯一运行 NetBird 客户端的机器*就是*服务主机时，就会是这种形态。经典例子是一台运行 NetBird 并向远程用户提供 SMB/DFS 共享的文件服务器。
+
+## 场景
+
+每个对等节点都有两个地址：它的 **NetBird IP**（`100.x` overlay 地址，即 `netbird status` 中显示的那个）和它的 **LAN IP**（在本地网络上的地址）。本例讲的是通过对等节点的 **LAN IP** 访问服务——也就是其名称在企业网络中解析到的地址。
+
+NetBird 客户端只安装在文件服务器上，因此文件服务器*就是*路由对等节点。远程用户将文件服务器名称（以及任何 DFS 路径）解析为其 LAN IP——但该地址属于路由对等节点本身，因此发往它的流量必须*在对等节点上本地交付，而不是转发*到其后面的网络。症状是：DNS 解析成功，但到文件服务器的 SMB 连接和 ping 失败。
+
+```
+远程用户 ──隧道──► 文件服务器 = 路由对等节点  （其自身 LAN IP 上的 SMB/DFS 共享）
+ (NetBird)                         └──► 域控制器（无客户端，位于同一 LAN）
+```
+
+<Note>
+**性能。** 在 Linux 服务主机上，这种形态可以全速运行——Linux 文件服务器或 NAS 完全可以充当自己的路由对等节点。在 Windows 和 macOS 上，客户端的数据路径运行在用户空间，这会限制文件传输吞吐量；对于 Windows 服务器上的繁忙共享，在前方放置一台专用的 Linux 路由对等节点是更快的方案（参见[Active Directory 指南的第 1 步](/use-cases/remote-access/active-directory#step-1-decide-where-the-net-bird-client-runs)）。
+</Note>
+
+## 配置
+
+目标*就是*路由对等节点，通过其自身的 LAN IP 寻址。请一并完成以下设置：
+
+1. **到该地址的资源** —— 一个覆盖文件服务器 LAN IP 的资源：可以是 `/32`，也可以是设置为其 DNS 名称的域名资源（对等节点解析自己的名称，并在 IP 变化时保持路由更新）。
+2. **从你的用户组到路由对等节点（或路由对等节点组）的对等节点到对等节点策略**，作用于服务端口（SMB = **TCP 445**）。访问对等节点*本身*与访问其*后面*的机器是两种独立的权限——这条策略授予的就是前者。
+3. **在 Windows 或 macOS 路由对等节点上，设置 `NB_ENABLE_LOCAL_FORWARDING` [环境变量](/client/environment-variables)** —— 它让 NetBird 客户端能够向自身 LAN IP 上的服务交付流量，而不仅仅是继续转发：
+
+   ```powershell
+   netbird service reconfigure --service-env NB_ENABLE_LOCAL_FORWARDING=true
+   ```
+
+   Linux 对等节点使用默认的内核转发时不需要此设置——仅在 netstack 模式下需要。
+
+第 1 步和第 3 步之所以存在，只是因为客户端通过**LAN IP**访问文件服务器。通过 **NetBird IP** 访问对等节点只需要第 2 步的策略——每个客户端都已经有一条到它的路由，无需添加资源，也无需转发标志。
+
+完成这些设置后，映射到该共享的驱动器无需更改即可工作——通过隧道以其 LAN IP 访问。
+
+**已加入域的客户端（AD/DFS）**还需要一样东西——针对你的 AD 域的 NetBird **DNS 名称服务器**。添加一条匹配域为 `corp.example.com`、指向 DC IP 地址（例如 `10.0.0.10`）的记录，以便客户端解析公司 DNS 并登录。DC 也必须能通过 NetBird 访问。完整配置请参阅 **[Active Directory 与 Windows 文件共享](/use-cases/remote-access/active-directory)**。
+
+## 验证
+
+- 使用 `Test-NetConnection <host> -Port <port>`（或 `nc -z`）测试可达性，不要用 `ping`。ICMP 需要单独的对等节点到对等节点策略；服务可用而 `ping` 失败，是缺少 ICMP 策略的典型特征，而非路由故障。
+- 服务现在应能通过隧道在路由对等节点的 LAN IP 上响应——对于文件服务器，映射驱动器可照常打开。
+- 仍然无法访问？[资源连接故障排查](/help/troubleshooting-resource-connectivity)可帮助你判断问题出在 DNS、路由、策略、对等节点上的转发，还是服务本身。
+
+## 备选方案：将名称解析到 NetBird IP
+
+如果你无法在文件服务器上设置 `NB_ENABLE_LOCAL_FORWARDING`，还有一种不需要资源、路由或转发标志的替代方案：让每个客户端将文件服务器的名称解析到其 NetBird IP（`100.x` 地址），而非 LAN IP——通过 `hosts` 文件条目或 Windows NRPT 规则（按名称覆盖 DNS）。客户端随后通过 NetBird overlay 直接连接到它。登录仍然有效，因为 Kerberos 绑定的是服务器的*名称*，而非其 IP 地址。
+
+请将其视为*最后的手段，而非主要路径*：它必须在每个客户端上配置，而上述方案只在 NetBird 中配置一次，对客户端不可见。

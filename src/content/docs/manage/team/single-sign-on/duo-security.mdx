@@ -1,0 +1,75 @@
+---
+title: "在 NetBird Cloud 上使用 Duo Security"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 在 NetBird Cloud 上使用 Duo Security
+
+你可以将 Duo Security 用作 NetBird 的身份提供者，但这需要一些额外的配置步骤。Duo Security 是一个基于云的安全平台，通过单点登录 (SSO)、多因素身份验证 (MFA) 和设备信任提供安全访问。Duo 提供全面的身份验证和访问策略来保护应用和数据。
+
+<Note>
+    对符合 OIDC 标准的 IdP 的支持适用于 Team 套餐及以上。
+    免费套餐支持 Google、Microsoft 和社交登录。
+    自托管部署在开源社区版和[企业商业许可证](/selfhosted/enterprise)中都支持符合 OIDC 标准的 IdP。请参阅[自托管身份提供者](/selfhosted/identity-providers)。
+</Note>
+
+## 先决条件
+
+在开始使用 Duo 单点登录之前，请确保满足以下所有要求：
+
+- 一名具有 Owner、Administrator 或 Application Manager 角色的 Duo 管理员
+
+## 第 1 步：创建新的 OIDC 应用程序
+
+登录 [Duo 管理面板](https://admin.duosecurity.com/)。在左侧边栏导航到 **Applications**，然后点击 **Applications**。点击 **+ Add Application**，这将打开应用目录。搜索 **Generic OIDC**，然后点击其旁边的 **+ Add**。
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/duo-idp/duo-select-application.png" alt="Duo 应用目录，已选择通用 OIDC" className="imagewrapper-big"/>
+</p>
+
+## 第 2 步：配置基本设置
+
+使用以下设置配置 Basic Configuration 部分：
+- **Application name**：NetBird
+- **Application Type**：Generic OIDC Relying Party - Single Sign-On
+- **User access**：`Enable for all users`（如果适用于所有用户）或 `Enable only for permitted groups`（用于细粒度访问控制）
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/duo-idp/duo-basic-configuration.png" alt="Duo 基本配置表单，包含应用程序名称、类型和用户访问设置" className="imagewrapper-big"/>
+</p>
+
+## 第 3 步：配置依赖方设置
+
+使用以下设置配置 Relying Party 部分：
+- **Grant Type**：Authorization Code, Refresh Tokens
+- **Sign-In Redirect URLs**：`https://login.netbird.io/login/callback`
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/duo-idp/duo-relying-party.png" alt="Duo 依赖方设置，包含授权码授权类型和 NetBird 登录重定向 URL" className="imagewrapper-big"/>
+</p>
+
+## 第 4 步：配置 OIDC 响应
+
+使用以下范围配置 OIDC Response 部分：
+- **Scopes**：openid, profile, email
+
+<p>
+    <img src="/docs-static/img/manage/team/single-sign-on/duo-idp/duo-oidc-response.png" alt="Duo OIDC 响应部分，已选择 openid、profile 和 email 范围" className="imagewrapper-big"/>
+</p>
+
+点击 **Save**（保存）完成应用程序配置。
+
+## 第 5 步：与 NetBird 支持团队分享信息
+
+从应用程序元数据中，复制 **Client ID**、**Client Secret** 和 **Discovery URL**。将以下信息分享给 support@netbird.io 的 NetBird 支持团队：
+
+- **Client ID**
+- **Client Secret**
+- **Discovery URL**
+- **你的用户的电子邮件域名**
+
+<Note>
+我们建议使用安全渠道分享客户端密钥。你可以发送单独的电子邮件，并使用类似以下的密钥分享服务：<br/>
+- https://onetimesecret.com/en/ <br/>
+- https://password.link/en <br/>
+</Note>
