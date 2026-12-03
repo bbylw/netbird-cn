@@ -2,61 +2,89 @@
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
 const rowOne = [
-  { name: "Linux", icon: "ph:linux-logo" },
-  { name: "macOS", icon: "ph:apple-logo" },
-  { name: "Windows", icon: "ph:windows-logo" },
-  { name: "iOS", icon: "ph:device-mobile" },
-  { name: "Android", icon: "ph:android-logo" },
-  { name: "FreeBSD", icon: "ph:terminal-window" },
-  { name: "Docker", icon: "ph:cube" },
-  { name: "Kubernetes", icon: "ph:tree-structure" },
+  { name: "Linux", icon: "ph:linux-logo", href: "/get-started/install/linux/" },
+  { name: "macOS", icon: "ph:apple-logo", href: "/get-started/install/macos/" },
+  { name: "Windows", icon: "ph:windows-logo", href: "/get-started/install/windows/" },
+  { name: "iOS", icon: "ph:device-mobile", href: "/get-started/install/ios/" },
+  { name: "Android", icon: "ph:android-logo", href: "/get-started/install/android/" },
+  { name: "FreeBSD", icon: "ph:terminal-window", href: "/get-started/install/" },
+  { name: "Docker", icon: "ph:cube", href: "/get-started/install/docker/" },
+  { name: "Kubernetes", icon: "ph:tree-structure", href: "/use-cases/kubernetes/" },
 ];
 
 const rowTwo = [
-  { name: "Synology", icon: "ph:hard-drives" },
-  { name: "TrueNAS", icon: "ph:database" },
-  { name: "Unraid", icon: "ph:stack" },
-  { name: "Proxmox VE", icon: "ph:monitor" },
-  { name: "OpenWrt", icon: "ph:wifi-high" },
-  { name: "pfSense", icon: "ph:shield-check" },
-  { name: "OPNsense", icon: "ph:shield-star" },
-  { name: "MikroTik", icon: "ph:arrows-left-right" },
-  { name: "Raspberry Pi", icon: "ph:cpu" },
-  { name: "Apple TV", icon: "ph:television" },
+  { name: "Synology", icon: "ph:hard-drives", href: "/get-started/install/synology/" },
+  { name: "TrueNAS", icon: "ph:database", href: "/get-started/install/truenas/" },
+  { name: "Unraid", icon: "ph:stack", href: "/get-started/install/unraid/" },
+  { name: "Proxmox VE", icon: "ph:monitor", href: "/get-started/install/proxmox-ve/" },
+  { name: "OpenWrt", icon: "ph:wifi-high", href: "/get-started/install/openwrt/" },
+  { name: "pfSense", icon: "ph:shield-check", href: "/get-started/install/pfsense/" },
+  { name: "OPNsense", icon: "ph:shield-star", href: "/get-started/install/opnsense/" },
+  { name: "MikroTik", icon: "ph:arrows-left-right", href: "/get-started/install/mikrotik/" },
+  { name: "Raspberry Pi", icon: "ph:cpu", href: "/get-started/install/raspberrypi/" },
+  { name: "Apple TV", icon: "ph:television", href: "/get-started/install/tvos/" },
 ];
 ---
 
 <section class="lp-sec" id="platforms" data-marquee-root>
   <div class="lp-wrap">
     <div class="lp-sec-head lp-sec-head--center">
-      <p class="lp-kicker"><span>06</span> 随处运行</p>
+      <p class="lp-kicker">
+        <Icon name="ph:devices" />
+        全平台生态
+      </p>
       <h2 class="lp-h2">你的设备，都能加入同一张网络</h2>
-      <p class="lp-sub">从桌面系统到路由器、NAS、容器与无服务器环境，同一份身份与策略。</p>
+      <p class="lp-sub">从桌面系统到路由器、NAS、容器与嵌入式设备，点击任意平台直达对应安装指南。</p>
     </div>
   </div>
 
-  <p class="sr-only">支持平台：Linux、macOS、Windows、iOS、Android、FreeBSD、Docker、Kubernetes、Synology、TrueNAS、Unraid、Proxmox VE、OpenWrt、pfSense、OPNsense、MikroTik、Raspberry Pi、Apple TV。</p>
-
-  <div class="lp-marquee" aria-hidden="true">
+  <div class="lp-marquee">
     <div class="lp-marquee-track">
-      {[0, 1].map(() => (
-        <ul class="lp-marquee-group">
-          {rowOne.map((p) => (
-            <li class="lp-plat"><Icon name={p.icon} />{p.name}</li>
-          ))}
-        </ul>
-      ))}
+      <ul class="lp-marquee-group">
+        {rowOne.map((p) => (
+          <li>
+            <a class="lp-plat" href={p.href}>
+              <Icon name={p.icon} />
+              <span>{p.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <ul class="lp-marquee-group" aria-hidden="true">
+        {rowOne.map((p) => (
+          <li>
+            <a class="lp-plat" href={p.href} tabindex="-1">
+              <Icon name={p.icon} />
+              <span>{p.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   </div>
-  <div class="lp-marquee lp-marquee--reverse" aria-hidden="true">
+
+  <div class="lp-marquee lp-marquee--reverse">
     <div class="lp-marquee-track">
-      {[0, 1].map(() => (
-        <ul class="lp-marquee-group">
-          {rowTwo.map((p) => (
-            <li class="lp-plat"><Icon name={p.icon} />{p.name}</li>
-          ))}
-        </ul>
-      ))}
+      <ul class="lp-marquee-group">
+        {rowTwo.map((p) => (
+          <li>
+            <a class="lp-plat" href={p.href}>
+              <Icon name={p.icon} />
+              <span>{p.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <ul class="lp-marquee-group" aria-hidden="true">
+        {rowTwo.map((p) => (
+          <li>
+            <a class="lp-plat" href={p.href} tabindex="-1">
+              <Icon name={p.icon} />
+              <span>{p.name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   </div>
 
@@ -69,7 +97,7 @@ const rowTwo = [
       </button>
       <p class="lp-platform-note">
         还有更多平台与嵌入式场景，详见
-        <a href="/get-started/install/">安装指南</a>
+        <a href="/get-started/install/">安装指南总览</a>
       </p>
     </div>
   </div>

@@ -2,13 +2,13 @@
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
 const rows = [
-  ["流量路径", "设备之间点对点直连", "全部汇聚到中心网关"],
-  ["NAT 与防火墙", "自动穿透，无需端口映射", "需要公网 IP 与端口转发"],
-  ["访问控制", "组 + 策略，默认拒绝", "进入内网即默认信任"],
-  ["扩容", "加设备即可，无中心瓶颈", "网关容量成为瓶颈"],
-  ["身份集成", "SSO / MFA / IdP 组同步", "通常需要额外叠加"],
-  ["部署方式", "云版开箱即用，也可自托管", "一般需要自建服务器"],
-  ["可观测性", "连接状态、流量事件、审计日志", "依赖额外工具拼装"],
+  ["流量路径", "设备之间点对点直连，无回源绕行", "全部流量汇聚到中心网关"],
+  ["NAT 与防火墙", "ICE / STUN 自动穿透，无需端口映射", "需要固定公网 IP 与端口转发"],
+  ["访问控制", "基于身份与组的零信任，默认拒绝", "进入内网即默认信任横向访问"],
+  ["横向扩容", "新增设备即可，无中心带宽瓶颈", "网关吞吐与并发成为性能瓶颈"],
+  ["身份集成", "原生支持 SSO / MFA / IdP 组同步", "通常需要额外叠加外部认证系统"],
+  ["部署方式", "云端开箱即用，或全栈自托管", "普遍需要自建与维护多台服务器"],
+  ["可观测性", "内置连接状态、流量事件与审计日志", "依赖额外监控与日志工具拼装"],
 ];
 ---
 
@@ -16,7 +16,10 @@ const rows = [
   <div class="lp-wrap">
     <div class="lp-sec-head lp-sec-head--split">
       <div>
-        <p class="lp-kicker"><span>04</span> 对比</p>
+        <p class="lp-kicker">
+          <Icon name="ph:arrows-left-right" />
+          架构对比
+        </p>
         <h2 class="lp-h2">和传统 VPN 的差别，<br class="lp-br-m" />不只是快一点</h2>
       </div>
       <a href="/about-netbird/netbird-vs-traditional-vpn/" class="lp-btn lp-btn-ghost">阅读完整对比</a>
@@ -26,9 +29,19 @@ const rows = [
       <table class="lp-table">
         <thead>
           <tr>
-            <th scope="col">能力</th>
-            <th scope="col" class="lp-col-nb">NetBird</th>
-            <th scope="col">传统 VPN</th>
+            <th scope="col">能力维度</th>
+            <th scope="col" class="lp-col-nb">
+              <div class="lp-th-stack">
+                <span>NetBird</span>
+                <small class="lp-mono">P2P 零信任网格</small>
+              </div>
+            </th>
+            <th scope="col">
+              <div class="lp-th-stack">
+                <span>传统 VPN</span>
+                <small class="lp-mono">集中式边界网关</small>
+              </div>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -37,14 +50,14 @@ const rows = [
               <td>{label}</td>
               <td class="lp-col-nb" data-label="NetBird">
                 <span class="lp-cell">
-                  <Icon name="ph:check" class="lp-yes" />
-                  {nb}
+                  <Icon name="ph:check-circle" class="lp-yes" />
+                  <span>{nb}</span>
                 </span>
               </td>
               <td data-label="传统 VPN">
                 <span class="lp-cell">
-                  <Icon name="ph:x" class="lp-no" />
-                  {vpn}
+                  <Icon name="ph:x-circle" class="lp-no" />
+                  <span>{vpn}</span>
                 </span>
               </td>
             </tr>

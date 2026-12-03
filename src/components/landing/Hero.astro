@@ -1,7 +1,22 @@
 ---
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
-const assurances = ["无需公网 IP", "端到端加密", "自托管或云版"];
+const assurances = ["无需公网 IP", "WireGuard 端到端加密", "开源可自托管"];
+const installCmd = "curl -fsSL https://pkgs.netbird.io/install.sh | sh";
+
+const initialPeers = [
+  { name: "macbook-pro", label: "笔记本", ip: "100.84.12.34", lat: "18 ms", icon: "ph:laptop" },
+  { name: "iphone-16", label: "手机", ip: "100.84.12.51", lat: "24 ms", icon: "ph:device-mobile" },
+  { name: "nas-home", label: "家庭 NAS", ip: "100.84.20.7", lat: "4 ms", icon: "ph:hard-drives" },
+  { name: "vps-fra", label: "云端 VPS", ip: "100.84.31.9", lat: "32 ms", icon: "ph:cloud" },
+];
+
+const specs = [
+  { val: "0", unit: "", label: "需要开放的入站端口", sub: "UDP 打洞" },
+  { val: "20", unit: "+", label: "原生支持平台与系统", sub: "桌面 / NAS / 路由" },
+  { val: "100", unit: "%", label: "开源且支持完整自托管", sub: "BSD-3 / AGPL" },
+  { val: "< 5", unit: "分钟", label: "从安装到首台设备直连", sub: "单条脚本接入" },
+];
 ---
 
 <section class="lp-hero">
@@ -14,31 +29,50 @@ const assurances = ["无需公网 IP", "端到端加密", "自托管或云版"];
   <div class="lp-wrap">
     <div class="lp-hero-inner">
       <div class="lp-hero-copy">
-        <p class="lp-pill">
-          <span class="lp-dot"></span>
-          开源 · WireGuard 驱动 · 零信任访问控制
-        </p>
+        <a
+          href="https://github.com/netbirdio/netbird"
+          target="_blank"
+          rel="noopener"
+          class="lp-badge-link"
+        >
+          <span class="lp-dot" aria-hidden="true"></span>
+          <span>开源 WireGuard 零信任网格</span>
+          <Icon name="ph:arrow-up-right" />
+        </a>
 
         <h1 class="lp-h1">
-          让私有网络<br />
-          <span class="lp-grad">像呼吸一样简单</span>
+          直连每一台设备，<br />
+          <span class="lp-h1-accent">无需开放任何端口</span>
         </h1>
 
         <p class="lp-lead">
-          NetBird 用 WireGuard 建立<strong>点对点加密网络</strong>：设备自动互联，策略集中下发。
-          不用开放端口，不用维护 VPN 网关，几分钟就能把团队、家庭和云端连成一张网。
+          NetBird 基于 WireGuard 构建<strong>点对点加密私有网络</strong>：设备自动穿透 NAT 互联，
+          访问策略从控制平面集中下发。不用配置端口映射，也不用维护笨重的中心 VPN 网关。
         </p>
 
         <div class="lp-cta-row">
           <a href="/get-started/" class="lp-btn lp-btn-primary">
-            5 分钟上手
+            5 分钟快速上手
             <Icon name="ph:arrow-right" />
           </a>
-          <a href="#architecture" class="lp-btn lp-btn-ghost">了解工作原理</a>
-          <span class="lp-mono-note">
-            <Icon name="ph:terminal-window" />
-            curl -fsSL https://pkgs.netbird.io/install.sh | sh
-          </span>
+          <a href="/selfhosted/selfhosted-quickstart/" class="lp-btn lp-btn-ghost">
+            自托管部署
+          </a>
+        </div>
+
+        <div class="lp-install-bar">
+          <span class="lp-install-prompt" aria-hidden="true">$</span>
+          <code class="lp-install-cmd">{installCmd}</code>
+          <button
+            class="lp-install-copy"
+            type="button"
+            data-copy={installCmd}
+            aria-label="复制一键安装命令"
+          >
+            <Icon name="ph:copy" data-copy-icon />
+            <Icon name="ph:check" data-copied-icon />
+            <span data-copy-label>复制</span>
+          </button>
         </div>
 
         <ul class="lp-assurance">
@@ -52,125 +86,181 @@ const assurances = ["无需公网 IP", "端到端加密", "自托管或云版"];
       </div>
 
       <div class="lp-hero-visual">
-        <div class="lp-console">
+        <div class="lp-console" data-hero-workbench>
           <div class="lp-console-top">
             <div class="lp-traffic" aria-hidden="true"><i></i><i></i><i></i></div>
-            <span class="lp-console-title">NetBird · 控制台</span>
-            <span class="lp-console-title lp-push">v0.27.4</span>
+            <span class="lp-console-title">NetBird · 实时拓扑</span>
+            <div class="lp-topo-tabs" role="tablist" aria-label="拓扑场景切换">
+              <button type="button" role="tab" aria-selected="true" data-topo-tab="homelab">家庭 Homelab</button>
+              <button type="button" role="tab" aria-selected="false" data-topo-tab="prod">多云生产</button>
+              <button type="button" role="tab" aria-selected="false" data-topo-tab="remote">远程办公</button>
+            </div>
           </div>
 
           <div class="lp-console-body">
             <div class="lp-net-head">
               <div>
-                <span class="lp-net-label">网络</span>
-                <strong>homelab-mesh</strong>
+                <span class="lp-net-label">MESH NETWORK</span>
+                <strong data-topo-net>homelab-mesh</strong>
               </div>
               <div class="lp-net-chips">
                 <span class="lp-chip lp-chip--live"><i></i>4 台在线</span>
-                <span class="lp-chip">WireGuard</span>
+                <span class="lp-chip">WireGuard P2P</span>
               </div>
             </div>
 
             <div class="lp-topo">
-              <svg viewBox="0 0 520 260" role="img" aria-label="四台设备通过加密隧道直连的网状网络示意图">
+              <svg viewBox="0 0 520 264" role="img" aria-label="四台设备通过 WireGuard 加密隧道点对点直连的交互式拓扑图">
                 <defs>
-                  <radialGradient id="lp-topo-glow" cx="50%" cy="45%" r="55%">
-                    <stop offset="0" stop-color="currentColor" stop-opacity=".07" />
+                  <radialGradient id="lp-topo-glow" cx="50%" cy="48%" r="54%">
+                    <stop offset="0" stop-color="currentColor" stop-opacity=".1" />
                     <stop offset="1" stop-color="currentColor" stop-opacity="0" />
                   </radialGradient>
                 </defs>
-                <rect x="0" y="0" width="520" height="260" fill="url(#lp-topo-glow)" style="color: var(--lp-accent)" />
+                <rect x="0" y="0" width="520" height="264" fill="url(#lp-topo-glow)" style="color: var(--lp-accent)" />
 
-                <g transform="translate(26 6)">
-                <g>
-                  <path id="lp-l-ab" class="lp-link" d="M78 140 206 58" />
-                  <path id="lp-l-ac" class="lp-link lp-link--live" d="M78 140 222 206" />
-                  <path id="lp-l-ad" class="lp-link lp-link--live" d="M78 140 400 132" />
-                  <path id="lp-l-bc" class="lp-link" d="M206 58 222 206" />
-                  <path id="lp-l-bd" class="lp-link lp-link--live" d="M206 58 400 132" />
-                  <path id="lp-l-cd" class="lp-link" d="M222 206 400 132" />
-                </g>
-
-                <g>
-                  <circle class="lp-packet" r="2.6">
-                    <animateMotion dur="3.4s" repeatCount="indefinite" begin="0s">
-                      <mpath href="#lp-l-ac" />
-                    </animateMotion>
-                  </circle>
-                  <circle class="lp-packet" r="2.2" opacity=".8">
-                    <animateMotion dur="2.8s" repeatCount="indefinite" begin="1.1s">
-                      <mpath href="#lp-l-bd" />
-                    </animateMotion>
-                  </circle>
-                  <circle class="lp-packet" r="2.2" opacity=".8">
-                    <animateMotion dur="4.2s" repeatCount="indefinite" begin=".6s">
-                      <mpath href="#lp-l-ad" />
-                    </animateMotion>
-                  </circle>
-                </g>
-
-                <g>
-                  <circle class="lp-node-ring" cx="78" cy="140" r="22" />
-                  <g class="lp-node-icon" transform="translate(78 140) scale(1.15)">
-                    <rect x="-7" y="-6" width="14" height="9" rx="1.4" />
-                    <path d="M-10 5h20" />
+                <g transform="translate(26 8)">
+                  <g>
+                    <path id="lp-l-01" class="lp-link is-active" data-topo-link="0-1" d="M78 140 206 58" />
+                    <path id="lp-l-02" class="lp-link is-active" data-topo-link="0-2" d="M78 140 222 206" />
+                    <path id="lp-l-03" class="lp-link is-active" data-topo-link="0-3" d="M78 140 400 132" />
+                    <path id="lp-l-12" class="lp-link" data-topo-link="1-2" d="M206 58 222 206" />
+                    <path id="lp-l-13" class="lp-link" data-topo-link="1-3" d="M206 58 400 132" />
+                    <path id="lp-l-23" class="lp-link" data-topo-link="2-3" d="M222 206 400 132" />
                   </g>
-                  <text class="lp-topo-label" x="78" y="182" text-anchor="middle">笔记本</text>
 
-                  <circle class="lp-node-ring" cx="206" cy="58" r="22" />
-                  <g class="lp-node-icon" transform="translate(206 58) scale(1.15)">
-                    <rect x="-4.5" y="-8" width="9" height="16" rx="2.2" />
-                    <path d="M-1.6 5.4h3.2" />
+                  <g>
+                    <circle class="lp-packet" r="2.5">
+                      <animateMotion dur="2.8s" repeatCount="indefinite" begin="0s">
+                        <mpath href="#lp-l-02" />
+                      </animateMotion>
+                    </circle>
+                    <circle class="lp-packet" r="2.3" opacity=".85">
+                      <animateMotion dur="3.4s" repeatCount="indefinite" begin="0.8s">
+                        <mpath href="#lp-l-03" />
+                      </animateMotion>
+                    </circle>
+                    <circle class="lp-packet" r="2.1" opacity=".8">
+                      <animateMotion dur="2.6s" repeatCount="indefinite" begin="1.4s">
+                        <mpath href="#lp-l-01" />
+                      </animateMotion>
+                    </circle>
                   </g>
-                  <text class="lp-topo-label" x="206" y="24" text-anchor="middle">手机</text>
 
-                  <circle class="lp-node-ring" cx="222" cy="206" r="22" />
-                  <g class="lp-node-icon" transform="translate(222 206) scale(1.15)">
-                    <rect x="-8" y="-6" width="16" height="12" rx="2" />
-                    <path d="M-4 0h8" />
-                  </g>
-                  <text class="lp-topo-label" x="222" y="248" text-anchor="middle">家庭 NAS</text>
+                  <g>
+                    <g
+                      class="lp-topo-node is-selected"
+                      data-topo-node="0"
+                      role="button"
+                      tabindex="0"
+                      aria-label="选择节点 macbook-pro"
+                      aria-pressed="true"
+                    >
+                      <circle class="lp-node-halo" cx="78" cy="140" r="29" />
+                      <circle class="lp-node-ring" cx="78" cy="140" r="22" />
+                      <g class="lp-node-icon" transform="translate(78 140) scale(1.15)">
+                        <rect x="-7" y="-6" width="14" height="9" rx="1.4" />
+                        <path d="M-10 5h20" />
+                      </g>
+                      <text class="lp-topo-label" x="78" y="182" text-anchor="middle" data-topo-label="0">笔记本</text>
+                    </g>
 
-                  <circle class="lp-node-ring" cx="400" cy="132" r="22" />
-                  <g class="lp-node-icon" transform="translate(400 132) scale(1.15)">
-                    <rect x="-8" y="-7" width="16" height="6" rx="1.5" />
-                    <rect x="-8" y="1" width="16" height="6" rx="1.5" />
-                    <path d="M-5 -4h.01M-5 4h.01" />
+                    <g
+                      class="lp-topo-node"
+                      data-topo-node="1"
+                      role="button"
+                      tabindex="0"
+                      aria-label="选择节点 iphone-16"
+                      aria-pressed="false"
+                    >
+                      <circle class="lp-node-halo" cx="206" cy="58" r="29" />
+                      <circle class="lp-node-ring" cx="206" cy="58" r="22" />
+                      <g class="lp-node-icon" transform="translate(206 58) scale(1.15)">
+                        <rect x="-4.5" y="-8" width="9" height="16" rx="2.2" />
+                        <path d="M-1.6 5.4h3.2" />
+                      </g>
+                      <text class="lp-topo-label" x="206" y="24" text-anchor="middle" data-topo-label="1">手机</text>
+                    </g>
+
+                    <g
+                      class="lp-topo-node"
+                      data-topo-node="2"
+                      role="button"
+                      tabindex="0"
+                      aria-label="选择节点 nas-home"
+                      aria-pressed="false"
+                    >
+                      <circle class="lp-node-halo" cx="222" cy="206" r="29" />
+                      <circle class="lp-node-ring" cx="222" cy="206" r="22" />
+                      <g class="lp-node-icon" transform="translate(222 206) scale(1.15)">
+                        <rect x="-8" y="-6" width="16" height="12" rx="2" />
+                        <path d="M-4 0h8" />
+                      </g>
+                      <text class="lp-topo-label" x="222" y="248" text-anchor="middle" data-topo-label="2">家庭 NAS</text>
+                    </g>
+
+                    <g
+                      class="lp-topo-node"
+                      data-topo-node="3"
+                      role="button"
+                      tabindex="0"
+                      aria-label="选择节点 vps-fra"
+                      aria-pressed="false"
+                    >
+                      <circle class="lp-node-halo" cx="400" cy="132" r="29" />
+                      <circle class="lp-node-ring" cx="400" cy="132" r="22" />
+                      <g class="lp-node-icon" transform="translate(400 132) scale(1.15)">
+                        <rect x="-8" y="-7" width="16" height="6" rx="1.5" />
+                        <rect x="-8" y="1" width="16" height="6" rx="1.5" />
+                        <path d="M-5 -4h.01M-5 4h.01" />
+                      </g>
+                      <text class="lp-topo-label" x="400" y="174" text-anchor="middle" data-topo-label="3">云端 VPS</text>
+                    </g>
                   </g>
-                  <text class="lp-topo-label" x="400" y="174" text-anchor="middle">云端 VPS</text>
+
+                  <g>
+                    <text class="lp-topo-lat" x="138" y="182" data-topo-lat="0-2">4 ms</text>
+                    <text class="lp-topo-lat" x="240" y="128" data-topo-lat="0-3">18 ms</text>
+                    <text class="lp-topo-lat" x="306" y="88" data-topo-lat="1-3">32 ms</text>
+                  </g>
                 </g>
-
-                <g>
-                  <text class="lp-topo-lat" x="146" y="166">4 ms</text>
-                  <text class="lp-topo-lat" x="243" y="124">18 ms</text>
-                  <text class="lp-topo-lat" x="308" y="88">32 ms</text>
-                </g>
-              </g>
               </svg>
             </div>
 
+            <div class="lp-inspector" data-topo-inspector aria-live="polite">
+              <span class="lp-inspector-dot" aria-hidden="true"></span>
+              <span class="lp-inspector-main">
+                <strong data-insp-name>macbook-pro</strong>
+                <span class="lp-mono" data-insp-ip>100.84.12.34</span>
+              </span>
+              <span class="lp-inspector-meta">NAT 穿透成功 · P2P 直连</span>
+              <span class="lp-inspector-rtt lp-mono" data-insp-rtt>18 ms</span>
+            </div>
+
             <ul class="lp-peers">
-              <li>
-                <Icon name="ph:laptop" />
-                <span class="lp-peer-name"><b>macbook-pro</b><span class="lp-peer-ip">100.84.12.34</span></span>
-                <span class="lp-peer-lat">18 ms</span>
-              </li>
-              <li>
-                <Icon name="ph:hard-drives" />
-                <span class="lp-peer-name"><b>nas-home</b><span class="lp-peer-ip">100.84.20.7</span></span>
-                <span class="lp-peer-lat">4 ms</span>
-              </li>
-              <li>
-                <Icon name="ph:cloud" />
-                <span class="lp-peer-name"><b>vps-fra</b><span class="lp-peer-ip">100.84.31.9</span></span>
-                <span class="lp-peer-lat">32 ms</span>
-              </li>
+              {initialPeers.map((peer, idx) => (
+                <li>
+                  <button
+                    type="button"
+                    class:list={["lp-peer-btn", idx === 0 && "is-selected"]}
+                    data-topo-peer={String(idx)}
+                    aria-pressed={idx === 0 ? "true" : "false"}
+                  >
+                    <Icon name={peer.icon} />
+                    <span class="lp-peer-name">
+                      <b data-peer-name>{peer.name}</b>
+                      <span class="lp-peer-ip" data-peer-ip>{peer.ip}</span>
+                    </span>
+                    <span class="lp-peer-lat" data-peer-lat>{peer.lat}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
 
             <div class="lp-cmd">
               <span class="lp-prompt">$</span>
               <code>netbird up</code>
-              <span class="lp-cmd-ok"><Icon name="ph:check" /> Connected</span>
+              <span class="lp-cmd-ok"><Icon name="ph:check" /> Connected · ChaCha20-Poly1305</span>
               <button class="lp-copy" type="button" data-copy="netbird up" aria-label="复制 netbird up 命令">
                 <Icon name="ph:copy" data-copy-icon />
                 <Icon name="ph:check" data-copied-icon />
@@ -178,34 +268,22 @@ const assurances = ["无需公网 IP", "端到端加密", "自托管或云版"];
             </div>
           </div>
         </div>
-
-        <div class="lp-float">
-          <span class="lp-float-icon"><Icon name="ph:lightning" /></span>
-          <div>
-            <strong>NAT 穿透成功</strong>
-            <small>直连 18 ms · 无需开放端口</small>
-          </div>
-        </div>
       </div>
     </div>
 
     <div class="lp-stats" data-reveal>
-      <div class="lp-stat">
-        <b>0</b>
-        <span>需要开放的入站端口</span>
-      </div>
-      <div class="lp-stat">
-        <b>20<small>+</small></b>
-        <span>平台与运行环境</span>
-      </div>
-      <div class="lp-stat">
-        <b>100<small>%</small></b>
-        <span>开源，可自托管</span>
-      </div>
-      <div class="lp-stat">
-        <b>5<small>分钟</small></b>
-        <span>从安装到设备连接</span>
-      </div>
+      {specs.map((spec) => (
+        <div class="lp-stat">
+          <div class="lp-stat-top">
+            <b>
+              {spec.val}
+              {spec.unit && <small>{spec.unit}</small>}
+            </b>
+            <span class="lp-stat-sub lp-mono">{spec.sub}</span>
+          </div>
+          <span class="lp-stat-label">{spec.label}</span>
+        </div>
+      ))}
     </div>
   </div>
 </section>

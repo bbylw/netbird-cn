@@ -3,10 +3,10 @@ import Logo from "../Logo.astro";
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
 const nav = [
-  { label: "产品能力", href: "#features" },
-  { label: "快速开始", href: "#quickstart" },
-  { label: "工作原理", href: "#architecture" },
-  { label: "使用场景", href: "#use-cases" },
+  { label: "产品能力", href: "#features", section: "features" },
+  { label: "快速开始", href: "#quickstart", section: "quickstart" },
+  { label: "工作原理", href: "#architecture", section: "architecture" },
+  { label: "使用场景", href: "#use-cases", section: "use-cases" },
   { label: "文档", href: "/introduction/" },
 ];
 ---
@@ -19,7 +19,14 @@ const nav = [
     </a>
 
     <nav class="lp-nav" aria-label="主导航">
-      {nav.map((item) => <a href={item.href}>{item.label}</a>)}
+      {nav.map((item) => (
+        <a
+          href={item.href}
+          data-nav-link={item.section ? item.section : undefined}
+        >
+          {item.label}
+        </a>
+      ))}
     </nav>
 
     <div class="lp-actions">

@@ -6,7 +6,7 @@ const steps = [
     id: "install",
     no: "01",
     title: "安装客户端",
-    desc: "一条命令完成安装，macOS、Linux、Windows 与移动端均有对应方式。",
+    desc: "一条命令完成安装，macOS、Linux、Windows、Docker 与移动端均有原生包。",
     tab: "安装 · install.sh",
     command: "curl -fsSL https://pkgs.netbird.io/install.sh | sh",
   },
@@ -21,8 +21,8 @@ const steps = [
   {
     id: "connect",
     no: "03",
-    title: "连接第一台设备",
-    desc: "在控制台用组与策略定义访问关系，设备自动建立加密隧道。",
+    title: "验证并下发策略",
+    desc: "在控制台用组与策略定义访问关系，设备自动建立 WireGuard 直连隧道。",
     tab: "验证 · netbird status",
     command: "netbird status",
   },
@@ -33,11 +33,14 @@ const steps = [
   <div class="lp-wrap">
     <div class="lp-sec-head">
       <div>
-        <p class="lp-kicker"><span>02</span> 快速开始</p>
+        <p class="lp-kicker">
+          <Icon name="ph:terminal-window" />
+          快速开始
+        </p>
         <h2 class="lp-h2">从零到互联，只要三条命令</h2>
       </div>
       <p class="lp-sub">
-        先用 NetBird Cloud 体验，再按自己的节奏迁移到自托管部署。官方文档里的每一步，这里都有中文版。
+        先用 NetBird Cloud 体验，再按自己的节奏迁移到自托管部署。官方文档里的每一步，这里都有完整中文指南。
       </p>
     </div>
 
@@ -77,6 +80,13 @@ const steps = [
         <div class="lp-term-bar">
           <div class="lp-traffic" aria-hidden="true"><i></i><i></i><i></i></div>
           <span class="lp-term-tab" data-term-label>{steps[0].tab}</span>
+
+          <div class="lp-os-tabs" role="group" aria-label="切换操作系统安装命令" data-os-group>
+            <button type="button" aria-pressed="true" data-os-tab="unix">macOS / Linux</button>
+            <button type="button" aria-pressed="false" data-os-tab="windows">Windows</button>
+            <button type="button" aria-pressed="false" data-os-tab="docker">Docker</button>
+          </div>
+
           <button
             class="lp-copy lp-push"
             type="button"
@@ -90,8 +100,17 @@ const steps = [
         </div>
 
         <div class="lp-term-body">
-          <div class="lp-term-panel" id="step-panel-install" role="tabpanel" tabindex="0" aria-labelledby="step-tab-install" data-panel="install" data-command={steps[0].command}>
-            <pre><span class="t-dim"># macOS / Linux</span>
+          <div
+            class="lp-term-panel"
+            id="step-panel-install"
+            role="tabpanel"
+            tabindex="0"
+            aria-labelledby="step-tab-install"
+            data-panel="install"
+            data-command={steps[0].command}
+          >
+            <div data-os-panel="unix">
+              <pre><span class="t-dim"># macOS / Linux 一键安装</span>
 $ curl -fsSL \
     https://pkgs.netbird.io/install.sh | sh
 <span class="t-dim">→ 检测系统 darwin/arm64</span>
@@ -99,19 +118,57 @@ $ curl -fsSL \
 <span class="t-dim">→ 校验 SHA256 签名</span>
 <span class="t-ok">✓ 已安装到 /usr/local/bin/netbird</span>
 <span class="t-ok">✓ NetBird 安装完成</span></pre>
+            </div>
+
+            <div data-os-panel="windows" hidden>
+              <pre><span class="t-dim"># Windows (PowerShell / winget)</span>
+&gt; winget install NetBird.NetBird
+<span class="t-dim">→ 正在校验安装包签名…</span>
+<span class="t-dim">→ 注册 NetBird Windows 服务</span>
+<span class="t-ok">✓ 已成功安装 NetBird Desktop 与 CLI</span>
+<span class="t-ok">✓ 可直接执行 netbird up 连接</span></pre>
+            </div>
+
+            <div data-os-panel="docker" hidden>
+              <pre><span class="t-dim"># Docker 容器化节点</span>
+$ docker run --rm -d \
+    --cap-add=NET_ADMIN \
+    -e NB_SETUP_KEY=$KEY \
+    netbirdio/netbird:latest
+<span class="t-dim">→ 启动 netbird-agent 容器</span>
+<span class="t-ok">✓ WireGuard 接口 wt0 已就绪</span></pre>
+            </div>
           </div>
 
-          <div class="lp-term-panel" id="step-panel-login" role="tabpanel" tabindex="0" aria-labelledby="step-tab-login" data-panel="login" data-command={steps[1].command} hidden>
+          <div
+            class="lp-term-panel"
+            id="step-panel-login"
+            role="tabpanel"
+            tabindex="0"
+            aria-labelledby="step-tab-login"
+            data-panel="login"
+            data-command={steps[1].command}
+            hidden
+          >
             <pre>$ netbird up
 <span class="t-dim">Opening browser for authentication…</span>
 <span class="t-ok">✓ Logged in as you@example.com</span>
 <span class="t-ok">✓ Connected · NetBird IP 100.84.12.34</span>
 
-<span class="t-dim"># 无界面服务器可改用安装密钥</span>
+<span class="t-dim"># 无界面服务器可改用一次性安装密钥</span>
 $ sudo netbird up --setup-key <span class="t-accent">&lt;YOUR_SETUP_KEY&gt;</span></pre>
           </div>
 
-          <div class="lp-term-panel" id="step-panel-connect" role="tabpanel" tabindex="0" aria-labelledby="step-tab-connect" data-panel="connect" data-command={steps[2].command} hidden>
+          <div
+            class="lp-term-panel"
+            id="step-panel-connect"
+            role="tabpanel"
+            tabindex="0"
+            aria-labelledby="step-tab-connect"
+            data-panel="connect"
+            data-command={steps[2].command}
+            hidden
+          >
             <pre>$ netbird status
 OS: linux/amd64
 Management: <span class="t-ok">Connected</span>

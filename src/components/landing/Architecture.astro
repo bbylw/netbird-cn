@@ -3,24 +3,32 @@ import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
 const parts = [
   {
+    id: "management",
     icon: "ph:buildings",
     title: "管理服务",
+    tag: "gRPC / HTTPS",
     desc: "维护网络状态，分配 100.64.0.0/10 私有地址，下发访问策略与 DNS 配置。",
   },
   {
+    id: "signal",
     icon: "ph:arrows-left-right",
     title: "信令服务",
-    desc: "通过 ICE / STUN 交换加密候选，帮助两台设备找到彼此的最佳路径。",
+    tag: "ICE / STUN",
+    desc: "交换加密后的连接候选地址，协助处于 NAT 后的两台设备找到最优直连路径。",
   },
   {
+    id: "relay",
     icon: "ph:swap",
     title: "中继服务",
-    desc: "直连不可达时转发加密流量；私钥始终留在设备上，中继无法解密。",
+    tag: "E2EE 转发",
+    desc: "直连不可达时转发 WireGuard 加密流量；私钥始终留在设备上，中继无法解密。",
   },
   {
+    id: "client",
     icon: "ph:laptop",
     title: "客户端",
-    desc: "每台设备管理自己的 WireGuard 接口，只接受通过身份验证的连接。",
+    tag: "WireGuard UDP",
+    desc: "每台设备自主管理内核 WireGuard 接口，仅接受通过策略验证的加密对等连接。",
   },
 ];
 ---
@@ -29,7 +37,10 @@ const parts = [
   <div class="lp-wrap">
     <div class="lp-sec-head">
       <div>
-        <p class="lp-kicker"><span>03</span> 内部机制</p>
+        <p class="lp-kicker">
+          <Icon name="ph:tree-structure" />
+          内部架构
+        </p>
         <h2 class="lp-h2">没有中心网关，只有一条更短的路</h2>
       </div>
       <p class="lp-sub">
@@ -38,68 +49,89 @@ const parts = [
     </div>
 
     <div class="lp-arch-layout">
-      <div class="lp-arch-card" data-reveal>
-        <svg viewBox="0 0 620 400" role="img" aria-label="NetBird 架构图：管理服务、信令服务与中继服务通过控制通道协调三台对等节点，节点之间以 WireGuard 直连">
-          <text class="arch-kicker" x="30" y="16">控制平面</text>
+      <div class="lp-arch-card" data-reveal data-arch-root>
+        <div class="lp-arch-head">
+          <span class="lp-mono lp-arch-hint">点击组件或列表项查看职责边界</span>
+          <button type="button" class="lp-arch-reset" data-arch-reset hidden>全部组件</button>
+        </div>
 
-          <g class="arch-box arch-box--accent">
-            <rect x="170" y="30" width="280" height="56" rx="12" />
-            <text class="arch-title" x="310" y="53" text-anchor="middle">管理服务</text>
-            <text class="arch-sub" x="310" y="71" text-anchor="middle">网络状态 · 策略 · DNS · 密钥</text>
-          </g>
-          <g class="arch-box">
-            <rect x="170" y="96" width="280" height="52" rx="12" />
-            <text class="arch-title" x="310" y="118" text-anchor="middle">信令服务</text>
-            <text class="arch-sub" x="310" y="136" text-anchor="middle">交换 ICE 连接候选</text>
-          </g>
-          <g class="arch-box">
-            <rect x="170" y="158" width="280" height="52" rx="12" />
-            <text class="arch-title" x="310" y="180" text-anchor="middle">中继服务</text>
-            <text class="arch-sub" x="310" y="198" text-anchor="middle">直连失败时转发加密流量</text>
-          </g>
+        <svg viewBox="0 0 640 420" role="img" aria-label="NetBird 架构图：管理服务、信令服务与中继服务组成控制平面，三台对等节点在数据平面以 WireGuard 点对点直连">
+          <!-- Control plane zone -->
+          <rect class="arch-zone" x="18" y="16" width="604" height="214" rx="14" />
+          <text class="arch-kicker" x="34" y="37">CONTROL PLANE · 控制平面</text>
 
+          <!-- Control plane wires -->
           <g class="arch-wires">
-            <path class="arch-wire arch-wire--dash" d="M170 58 H105 V240" />
-            <path class="arch-wire arch-wire--dash" d="M450 122 H515 V240" />
-            <path class="arch-wire arch-wire--dot" d="M310 210 V240" />
-            <path class="arch-wire arch-wire--dash" d="M105 240 H515" />
-            <path class="arch-wire arch-wire--dash" d="M105 240 V296" />
-            <path class="arch-wire arch-wire--dash" d="M310 240 V296" />
-            <path class="arch-wire arch-wire--dash" d="M515 240 V296" />
+            <path class="arch-wire arch-wire--dash" data-arch-part="management" d="M178 72 H112 V264" />
+            <path class="arch-wire arch-wire--dash" data-arch-part="signal" d="M462 134 H528 V264" />
+            <path class="arch-wire arch-wire--dot" data-arch-part="relay" d="M320 220 V264" />
+            <path class="arch-wire arch-wire--dash" data-arch-part="management" d="M112 264 H528" />
+            <path class="arch-wire arch-wire--dash" data-arch-part="client" d="M112 264 V308" />
+            <path class="arch-wire arch-wire--dash" data-arch-part="client" d="M320 264 V308" />
+            <path class="arch-wire arch-wire--dash" data-arch-part="client" d="M528 264 V308" />
           </g>
 
-          <text class="arch-kicker" x="30" y="278">数据平面</text>
+          <!-- Control plane protocol labels -->
+          <text class="arch-proto" data-arch-part="management" x="118" y="254">gRPC / HTTPS</text>
+          <text class="arch-proto" data-arch-part="signal" x="466" y="254">ICE / STUN</text>
 
-          <path class="arch-data" d="M180 336 H235" />
-          <path class="arch-data" d="M385 336 H440" />
+          <!-- Control plane boxes -->
+          <g class="arch-box arch-box--accent" data-arch-part="management" role="button" tabindex="0" aria-label="高亮管理服务">
+            <rect x="178" y="44" width="284" height="54" rx="12" />
+            <text class="arch-title" x="320" y="66" text-anchor="middle">管理服务 (Management)</text>
+            <text class="arch-sub" x="320" y="84" text-anchor="middle">网络状态 · 访问策略 · DNS · 公钥分发</text>
+          </g>
 
-          <g class="arch-box">
-            <rect x="30" y="296" width="150" height="80" rx="12" />
-            <g class="arch-node-icon" transform="translate(105 320)">
+          <g class="arch-box" data-arch-part="signal" role="button" tabindex="0" aria-label="高亮信令服务">
+            <rect x="178" y="106" width="284" height="52" rx="12" />
+            <text class="arch-title" x="320" y="128" text-anchor="middle">信令服务 (Signal)</text>
+            <text class="arch-sub" x="320" y="145" text-anchor="middle">加密交换 ICE / STUN 候选地址</text>
+          </g>
+
+          <g class="arch-box" data-arch-part="relay" role="button" tabindex="0" aria-label="高亮中继服务">
+            <rect x="178" y="166" width="284" height="52" rx="12" />
+            <text class="arch-title" x="320" y="188" text-anchor="middle">中继服务 (Relay)</text>
+            <text class="arch-sub" x="320" y="205" text-anchor="middle">直连受阻时兜底转发 E2EE 密文</text>
+          </g>
+
+          <!-- Data plane zone -->
+          <rect class="arch-zone arch-zone--data" x="18" y="274" width="604" height="130" rx="14" />
+          <text class="arch-kicker" x="34" y="295">DATA PLANE · 数据平面 (WireGuard UDP · E2EE)</text>
+
+          <!-- P2P data lines -->
+          <path class="arch-data" data-arch-part="client" d="M188 348 H245" />
+          <path class="arch-data" data-arch-part="client" d="M395 348 H452" />
+
+          <!-- Peer nodes -->
+          <g class="arch-box" data-arch-part="client" role="button" tabindex="0" aria-label="高亮客户端节点">
+            <rect x="36" y="308" width="152" height="80" rx="12" />
+            <g class="arch-node-icon" transform="translate(112 332)">
               <rect x="-7" y="-5" width="14" height="8" rx="1.4" />
               <path d="M-9.5 4h19" />
             </g>
-            <text class="arch-peer" x="105" y="348" text-anchor="middle">笔记本</text>
-            <text class="arch-ip" x="105" y="363" text-anchor="middle">100.84.12.34</text>
+            <text class="arch-peer" x="112" y="360" text-anchor="middle">笔记本</text>
+            <text class="arch-ip" x="112" y="375" text-anchor="middle">100.84.12.34</text>
           </g>
-          <g class="arch-box">
-            <rect x="235" y="296" width="150" height="80" rx="12" />
-            <g class="arch-node-icon" transform="translate(310 320)">
+
+          <g class="arch-box" data-arch-part="client" role="button" tabindex="0" aria-label="高亮客户端节点">
+            <rect x="244" y="308" width="152" height="80" rx="12" />
+            <g class="arch-node-icon" transform="translate(320 332)">
               <rect x="-4" y="-7" width="8" height="14" rx="2" />
               <path d="M-1.4 4.6h2.8" />
             </g>
-            <text class="arch-peer" x="310" y="348" text-anchor="middle">手机</text>
-            <text class="arch-ip" x="310" y="363" text-anchor="middle">100.84.20.7</text>
+            <text class="arch-peer" x="320" y="360" text-anchor="middle">手机</text>
+            <text class="arch-ip" x="320" y="375" text-anchor="middle">100.84.20.7</text>
           </g>
-          <g class="arch-box">
-            <rect x="440" y="296" width="150" height="80" rx="12" />
-            <g class="arch-node-icon" transform="translate(515 320)">
+
+          <g class="arch-box" data-arch-part="client" role="button" tabindex="0" aria-label="高亮客户端节点">
+            <rect x="452" y="308" width="152" height="80" rx="12" />
+            <g class="arch-node-icon" transform="translate(528 332)">
               <rect x="-7" y="-6" width="14" height="5" rx="1.3" />
               <rect x="-7" y="1" width="14" height="5" rx="1.3" />
               <path d="M-4.4 -3.5h.01M-4.4 3.5h.01" />
             </g>
-            <text class="arch-peer" x="515" y="348" text-anchor="middle">服务器</text>
-            <text class="arch-ip" x="515" y="363" text-anchor="middle">100.84.31.9</text>
+            <text class="arch-peer" x="528" y="360" text-anchor="middle">服务器</text>
+            <text class="arch-ip" x="528" y="375" text-anchor="middle">100.84.31.9</text>
           </g>
         </svg>
 
@@ -108,21 +140,33 @@ const parts = [
           <span><i class="lp-legend-line lp-legend-line--dash"></i>控制通道</span>
           <span><i class="lp-legend-line lp-legend-line--dot"></i>中继回退</span>
         </div>
+
+        <p class="lp-arch-note" data-arch-note aria-live="polite">
+          控制面与数据面完全解耦：业务流量直达对等节点，不经过管理服务器。
+        </p>
       </div>
 
       <div>
         <h3 class="lp-h3 lp-h3-lg">四个组件，各司其职</h3>
-        <ul class="lp-arch-list">
+        <div class="lp-arch-list" role="list">
           {parts.map((part) => (
-            <li>
+            <button
+              type="button"
+              class="lp-arch-item"
+              data-arch-part={part.id}
+              aria-pressed="false"
+            >
               <span class="lp-arch-bullet"><Icon name={part.icon} /></span>
-              <div>
-                <strong>{part.title}</strong>
+              <div class="lp-arch-item-body">
+                <div class="lp-arch-item-head">
+                  <strong>{part.title}</strong>
+                  <span class="lp-arch-tag lp-mono">{part.tag}</span>
+                </div>
                 <p>{part.desc}</p>
               </div>
-            </li>
+            </button>
           ))}
-        </ul>
+        </div>
         <a href="/about-netbird/how-netbird-works/" class="lp-textlink lp-mt">
           了解完整架构
           <Icon name="ph:arrow-right" />

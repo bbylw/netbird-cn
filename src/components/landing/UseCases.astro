@@ -3,31 +3,39 @@ import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
 const cases = [
   {
+    id: "remote",
     icon: "ph:globe-hemisphere-west",
     label: "远程访问",
+    tags: "无公网 IP · 零跳板机",
     title: "远程访问办公室与家中设备",
-    desc: "不用把 SSH、数据库或管理后台暴露到公网，登录即可直达内网资源。",
+    desc: "不用把 SSH、数据库或管理后台暴露到公网，通过 SSO 登录后即可直达内网资源。",
     href: "/use-cases/remote-access/",
   },
   {
+    id: "homelab",
     icon: "ph:house-line",
     label: "Homelab",
+    tags: "NAS · Proxmox · 软路由",
     title: "把 Homelab 连成一张网",
-    desc: "NAS、树莓派、虚拟机和软路由自动互联，在外面也能像在局域网里一样访问。",
+    desc: "NAS、树莓派、虚拟机和软路由自动互联，出门在外也能像在局域网里一样稳定访问。",
     href: "/use-cases/homelab/",
   },
   {
+    id: "k8s",
     icon: "ph:cube",
     label: "Kubernetes",
+    tags: "Operator · 路由节点",
     title: "让集群加入同一张网络",
-    desc: "用 Operator 或路由对等节点接入集群，直接访问 Pod 与服务，无需跳板机。",
+    desc: "用 Operator 或路由对等节点接入集群，直接访问 Pod 与 Service，无需维护跳板机。",
     href: "/use-cases/kubernetes/",
   },
   {
+    id: "cloud",
     icon: "ph:cloud",
     label: "云与多云",
+    tags: "AWS · GCP · Azure",
     title: "跨云连接 VPC 与私有子网",
-    desc: "把 AWS、GCP、Azure 的私有网络接进来，替代笨重的站点到站点 VPN。",
+    desc: "把多云环境与本地机房的私有子网打通，替代配置繁琐且昂贵的站点到站点 VPN。",
     href: "/use-cases/cloud/",
   },
 ];
@@ -37,22 +45,64 @@ const cases = [
   <div class="lp-wrap">
     <div class="lp-sec-head">
       <div>
-        <p class="lp-kicker"><span>05</span> 使用场景</p>
+        <p class="lp-kicker">
+          <Icon name="ph:sparkle" />
+          应用场景
+        </p>
         <h2 class="lp-h2">从一台 NAS，<br class="lp-br-m" />到一整个多云环境</h2>
       </div>
-      <p class="lp-sub">同一套客户端与策略，覆盖个人、家庭与团队的全部连接需求。</p>
+      <p class="lp-sub">同一套客户端与零信任策略，覆盖个人、家庭实验室与研发团队的全部连接需求。</p>
     </div>
 
     <div class="lp-cases">
       {cases.map((item, i) => (
-        <a href={item.href} class="lp-case" data-reveal style={`--d:${i * 0.05}s`}>
+        <a href={item.href} class="lp-case lp-spotlight" data-reveal style={`--d:${i * 0.05}s`}>
           <div class="lp-case-top">
             <span class="lp-ico"><Icon name={item.icon} /></span>
+
+            <svg class="lp-case-motif" viewBox="0 0 112 36" aria-hidden="true">
+              {item.id === "remote" && (
+                <g>
+                  <circle cx="18" cy="18" r="6" class="m-node" />
+                  <path d="M24 18 H88" class="m-line m-line--accent" />
+                  <rect x="88" y="10" width="16" height="16" rx="4" class="m-node" />
+                </g>
+              )}
+              {item.id === "homelab" && (
+                <g>
+                  <circle cx="24" cy="12" r="4.5" class="m-node" />
+                  <circle cx="88" cy="12" r="4.5" class="m-node" />
+                  <circle cx="56" cy="27" r="4.5" class="m-node" />
+                  <path d="M28 12 H84 M27 15 L52 25 M85 15 L60 25" class="m-line m-line--accent" />
+                </g>
+              )}
+              {item.id === "k8s" && (
+                <g>
+                  <polygon points="56,4 69,11.5 69,24.5 56,32 43,24.5 43,11.5" class="m-node m-node--accent" />
+                  <path d="M16 18 H43 M69 18 H96" class="m-line" />
+                  <circle cx="14" cy="18" r="3.5" class="m-node" />
+                  <circle cx="98" cy="18" r="3.5" class="m-node" />
+                </g>
+              )}
+              {item.id === "cloud" && (
+                <g>
+                  <rect x="10" y="9" width="24" height="18" rx="4" class="m-node" />
+                  <rect x="78" y="9" width="24" height="18" rx="4" class="m-node" />
+                  <path d="M34 18 H78" class="m-line m-line--accent" />
+                </g>
+              )}
+            </svg>
+
             <span class="lp-case-arrow"><Icon name="ph:arrow-up-right" /></span>
           </div>
+
           <h3>{item.title}</h3>
           <p>{item.desc}</p>
-          <span class="lp-case-meta">{item.label} 指南 <Icon name="ph:arrow-right" /></span>
+
+          <div class="lp-case-foot">
+            <span class="lp-case-tags lp-mono">{item.tags}</span>
+            <span class="lp-case-meta">{item.label}指南 <Icon name="ph:arrow-right" /></span>
+          </div>
         </a>
       ))}
     </div>

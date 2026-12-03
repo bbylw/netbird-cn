@@ -1,21 +1,41 @@
 ---
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+
+const installCmd = "curl -fsSL https://pkgs.netbird.io/install.sh | sh";
 ---
 
 <section class="lp-sec lp-sec--tight" id="start">
   <div class="lp-wrap">
     <div class="lp-cta" data-reveal>
       <div class="lp-cta-inner">
-        <h2>把网络还给自己</h2>
-        <p>开源、可自托管、无需开放端口。从一台笔记本开始，几分钟内连接整个团队。</p>
+        <p class="lp-cta-kicker lp-mono">READY TO CONNECT</p>
+        <h2>把私有网络的主权还给自己</h2>
+        <p>开源、可完整自托管、无需开放任何入站端口。从一台笔记本开始，几分钟内安全连接整个团队与基础设施。</p>
+
         <div class="lp-cta-actions">
-          <a href="/get-started/" class="lp-btn lp-btn-light">
-            开始使用
+          <a href="/get-started/" class="lp-btn lp-btn-cta">
+            立即开始部署
             <Icon name="ph:arrow-right" />
           </a>
-          <a href="/selfhosted/" class="lp-btn lp-btn-outline-light">了解自托管</a>
+          <a href="/selfhosted/selfhosted-quickstart/" class="lp-btn lp-btn-outline-light">
+            自托管部署指南
+          </a>
         </div>
-        <p class="lp-cta-note">curl -fsSL https://pkgs.netbird.io/install.sh | sh</p>
+
+        <div class="lp-cta-cmd">
+          <span class="lp-cta-prompt" aria-hidden="true">$</span>
+          <code>{installCmd}</code>
+          <button
+            class="lp-cta-copy"
+            type="button"
+            data-copy={installCmd}
+            aria-label="复制安装命令"
+          >
+            <Icon name="ph:copy" data-copy-icon />
+            <Icon name="ph:check" data-copied-icon />
+            <span data-copy-label>复制</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

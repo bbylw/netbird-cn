@@ -1,161 +1,222 @@
 ---
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
-const idps = ["Okta", "Microsoft Entra ID", "Google Workspace", "Auth0", "Keycloak", "任意 OIDC"];
-
-const platforms = [
-  { name: "Linux", icon: "ph:linux-logo" },
-  { name: "macOS", icon: "ph:apple-logo" },
-  { name: "Windows", icon: "ph:windows-logo" },
-  { name: "Android", icon: "ph:android-logo" },
-  { name: "iOS", icon: "ph:device-mobile" },
-  { name: "Docker", icon: "ph:cube" },
-  { name: "K8s", icon: "ph:tree-structure" },
-  { name: "NAS", icon: "ph:hard-drives" },
+const idps = [
+  "Okta",
+  "Entra ID",
+  "Google Workspace",
+  "Keycloak",
+  "Auth0",
+  "任意 OIDC",
 ];
+
+const apiCmd = `curl https://api.netbird.io/api/peers \\\n  -H "Authorization: Token $NB_TOKEN"`;
 ---
 
 <section class="lp-sec" id="features">
   <div class="lp-wrap">
     <div class="lp-sec-head">
       <div>
-        <p class="lp-kicker"><span>01</span> 为什么是 NetBird</p>
+        <p class="lp-kicker">
+          <Icon name="ph:broadcast" />
+          核心能力
+        </p>
         <h2 class="lp-h2">连接、安全与自动化<br />都在同一张网里</h2>
       </div>
       <p class="lp-sub">
-        传统 VPN 把流量汇聚到一台网关；NetBird 让设备直接对话，再用集中策略守住边界。
+        传统 VPN 把流量汇聚到一台中心网关；NetBird 让设备直接对话，再用集中策略守住边界。
       </p>
     </div>
 
     <div class="lp-bento">
-      <!-- 连接 -->
-      <article class="lp-card" data-reveal>
+      <!-- Card 1: Span 7 — Interactive NAT Traversal Simulator -->
+      <article class="lp-card lp-card--7 lp-spotlight" data-reveal>
         <div class="lp-card-top">
           <span class="lp-ico"><Icon name="ph:path" /></span>
-          <div class="lp-seg" role="group" aria-label="连接路径">
-            <button type="button" aria-pressed="true" data-route-toggle="direct">直连</button>
-            <button type="button" aria-pressed="false" data-route-toggle="relay">中继</button>
+          <div class="lp-seg" role="group" aria-label="连接路径模式">
+            <button type="button" aria-pressed="true" data-route-toggle="direct">直连 P2P</button>
+            <button type="button" aria-pressed="false" data-route-toggle="relay">中继回退</button>
           </div>
         </div>
-        <h3 class="lp-h3">直连优先，中继兜底</h3>
+        <h3 class="lp-h3">直连优先，中继加密兜底</h3>
         <p>
-          ICE / STUN 自动寻找最优路径，运营商级 NAT 阻断直连时，流量无缝切到中继——连接始终可达。
+          ICE / STUN 自动寻找最优路径，运营商级对称 NAT 阻断直连时，流量无缝切到中继——连接始终可达。
         </p>
 
         <div class="lp-visual">
           <div class="lp-route" data-route="direct">
-            <svg viewBox="0 0 420 152" role="img" aria-label="两台设备直连或经由中继连接的示意图">
-              <path class="lp-route-path lp-route-relay" d="M66 86 V44 Q66 38 72 38 H348 Q354 38 354 44 V86" />
-              <path class="lp-route-path lp-route-direct" d="M108 104 H312" />
+            <div class="lp-route-pills">
+              <span class="lp-route-pill lp-route-pill--live" data-route-metric-direct>1 跳直连 · 18 ms</span>
+              <span class="lp-route-pill" data-route-metric-relay hidden>加密中继 · 42 ms</span>
+              <span class="lp-route-pill lp-route-pill--lock">
+                <Icon name="ph:lock-key" />
+                私钥仅存本地，中继无法解密
+              </span>
+            </div>
 
-              <rect class="lp-route-node" x="24" y="86" width="84" height="36" rx="8" />
-              <text x="66" y="108" text-anchor="middle">笔记本</text>
-              <rect class="lp-route-node" x="312" y="86" width="84" height="36" rx="8" />
-              <text x="354" y="108" text-anchor="middle">服务器</text>
-              <rect class="lp-route-node" x="170" y="20" width="80" height="34" rx="8" />
-              <text x="210" y="41" text-anchor="middle">中继服务</text>
+            <svg viewBox="0 0 440 156" role="img" aria-label="两台设备穿透 NAT 防火墙直连或经由中继加密转发的示意图">
+              <!-- NAT / Firewall boundaries -->
+              <line class="lp-nat-wall" x1="126" y1="74" x2="126" y2="138" />
+              <text class="lp-nat-label" x="126" y="149" text-anchor="middle">NAT</text>
+              <line class="lp-nat-wall" x1="314" y1="74" x2="314" y2="138" />
+              <text class="lp-nat-label" x="314" y="149" text-anchor="middle">防火墙</text>
 
-              <circle class="lp-route-packet lp-route-packet--direct" r="2.4">
-                <animateMotion dur="2.6s" repeatCount="indefinite">
+              <!-- Paths -->
+              <path class="lp-route-path lp-route-relay" d="M68 86 V42 Q68 36 74 36 H366 Q372 36 372 42 V86" />
+              <path class="lp-route-path lp-route-direct" d="M110 104 H330" />
+
+              <!-- Nodes -->
+              <rect class="lp-route-node" x="24" y="86" width="86" height="36" rx="8" />
+              <text class="lp-route-text" x="67" y="108" text-anchor="middle">笔记本</text>
+              <rect class="lp-route-node" x="330" y="86" width="86" height="36" rx="8" />
+              <text class="lp-route-text" x="373" y="108" text-anchor="middle">内网服务器</text>
+              <rect class="lp-route-node lp-route-node--relay" x="176" y="18" width="88" height="34" rx="8" />
+              <text class="lp-route-text" x="220" y="39" text-anchor="middle">中继服务</text>
+
+              <!-- Animated Packets -->
+              <circle class="lp-route-packet lp-route-packet--direct" r="2.6">
+                <animateMotion dur="2.3s" repeatCount="indefinite">
                   <mpath href="#lp-route-direct-path" />
                 </animateMotion>
               </circle>
-              <path id="lp-route-direct-path" d="M108 104 H312" fill="none" />
-              <circle class="lp-route-packet lp-route-packet--relay" r="2.4">
-                <animateMotion dur="4s" repeatCount="indefinite">
+              <path id="lp-route-direct-path" d="M110 104 H330" fill="none" />
+              <circle class="lp-route-packet lp-route-packet--relay" r="2.6">
+                <animateMotion dur="3.6s" repeatCount="indefinite">
                   <mpath href="#lp-route-relay-path" />
                 </animateMotion>
               </circle>
-              <path id="lp-route-relay-path" d="M66 86 V44 Q66 38 72 38 H348 Q354 38 354 44 V86" fill="none" />
+              <path id="lp-route-relay-path" d="M68 86 V42 Q68 36 74 36 H366 Q372 36 372 42 V86" fill="none" />
             </svg>
-            <p class="lp-route-note" data-note-direct>直连 18 ms · 流量不经过任何服务器</p>
-            <p class="lp-route-note" data-note-relay hidden>中继 42 ms · 仅转发加密流量，内容不可读</p>
+            <p class="lp-route-note" data-note-direct aria-live="polite">
+              UDP 打洞已建立 · 端到端流量不经过任何中转服务器
+            </p>
+            <p class="lp-route-note" data-note-relay hidden aria-live="polite">
+              已自动切换加密中继 · Relay 仅见 WireGuard 密文包
+            </p>
           </div>
         </div>
       </article>
 
-      <!-- 访问控制 -->
-      <article class="lp-card" data-reveal style="--d:.06s">
+      <!-- Card 2: Span 5 — Interactive Zero-Trust Policy Simulator -->
+      <article class="lp-card lp-card--5 lp-spotlight" data-reveal style="--d:.05s">
         <div class="lp-card-top">
           <span class="lp-ico"><Icon name="ph:shield-check" /></span>
-          <span class="lp-tag">零信任</span>
+          <div class="lp-seg" role="group" aria-label="模拟角色切换" data-policy-sim>
+            <button type="button" aria-pressed="true" data-policy-role="engineers">研发团队</button>
+            <button type="button" aria-pressed="false" data-policy-role="contractors">外包成员</button>
+            <button type="button" aria-pressed="false" data-policy-role="on-call">值班运维</button>
+          </div>
         </div>
-        <h3 class="lp-h3">访问控制，默认拒绝</h3>
-        <p>用组、规则和策略描述「谁可以访问什么」，在所有环境一致生效，而不是靠网络边界默认信任。</p>
+        <h3 class="lp-h3">默认拒绝的零信任访问控制</h3>
+        <p>用组、标签与端口规则精确描述「谁可以访问什么」，策略实时同步到每台设备内核，拒绝隐式内网漫游。</p>
 
         <div class="lp-visual">
           <div class="lp-policy">
-            <div class="lp-policy-row">
-              <span class="lp-policy-from">engineers</span>
+            <div class="lp-policy-row" data-policy-row="0">
+              <span class="lp-policy-from" data-policy-actor>engineers</span>
               <Icon name="ph:arrow-right" />
               <span class="lp-policy-to">prod-db:5432</span>
-              <span class="lp-verdict lp-verdict--allow">允许</span>
+              <span class="lp-verdict lp-verdict--allow" data-policy-verdict>允许</span>
             </div>
-            <div class="lp-policy-row">
-              <span class="lp-policy-from">contractors</span>
+            <div class="lp-policy-row" data-policy-row="1">
+              <span class="lp-policy-from" data-policy-actor>engineers</span>
               <Icon name="ph:arrow-right" />
-              <span class="lp-policy-to">prod-db</span>
-              <span class="lp-verdict lp-verdict--deny">拒绝</span>
+              <span class="lp-policy-to">k8s-api:6443</span>
+              <span class="lp-verdict lp-verdict--allow" data-policy-verdict>允许</span>
             </div>
-            <div class="lp-policy-row">
-              <span class="lp-policy-from">on-call</span>
+            <div class="lp-policy-row" data-policy-row="2">
+              <span class="lp-policy-from" data-policy-actor>engineers</span>
               <Icon name="ph:arrow-right" />
               <span class="lp-policy-to">bastion:22</span>
-              <span class="lp-verdict lp-verdict--allow">允许</span>
+              <span class="lp-verdict lp-verdict--deny" data-policy-verdict>拒绝</span>
             </div>
           </div>
+          <p class="lp-policy-summary" data-policy-summary aria-live="polite">
+            当前策略（研发团队）：允许访问生产库与 K8s API，禁止直连跳板机
+          </p>
         </div>
       </article>
 
-      <!-- 身份 -->
-      <article class="lp-card lp-card--sm" data-reveal>
+      <!-- Card 3: Span 4 — Identity & SSO Sync -->
+      <article class="lp-card lp-card--4 lp-spotlight" data-reveal>
         <div class="lp-card-top">
           <span class="lp-ico"><Icon name="ph:fingerprint" /></span>
-          <span class="lp-tag">身份</span>
+          <span class="lp-tag">身份同步</span>
         </div>
-        <h3 class="lp-h3">身份即边界</h3>
-        <p>接入现有 IdP，用户组自动同步，离职即失效。</p>
+        <h3 class="lp-h3">接入现有身份源，离职即撤权</h3>
+        <p>原生对接企业 IdP，成员与分组变更实时同步，设备会话到期自动重认证。</p>
         <div class="lp-visual">
           <div class="lp-idps">
             {idps.map((name) => (
               <span class="lp-idp"><i></i>{name}</span>
             ))}
           </div>
+          <p class="lp-card-foot lp-mono">
+            <Icon name="ph:check-circle" />
+            SCIM / JWT 组自动同步
+          </p>
         </div>
       </article>
 
-      <!-- 平台 -->
-      <article class="lp-card lp-card--sm" data-reveal style="--d:.06s">
+      <!-- Card 4: Span 4 — Private DNS & Reverse Proxy -->
+      <article class="lp-card lp-card--4 lp-spotlight" data-reveal style="--d:.05s">
         <div class="lp-card-top">
-          <span class="lp-ico"><Icon name="ph:devices" /></span>
-          <span class="lp-tag">平台</span>
+          <span class="lp-ico"><Icon name="ph:globe-simple" /></span>
+          <span class="lp-tag">DNS &amp; 代理</span>
         </div>
-        <h3 class="lp-h3">全平台覆盖</h3>
-        <p>从笔记本到路由器，从容器到 NAS，同一张网络。</p>
+        <h3 class="lp-h3">私有 DNS 与零端口反向代理</h3>
+        <p>内置分流 DNS 与内网反向代理，用可读域名和自动 TLS 证书访问内网服务。</p>
         <div class="lp-visual">
-          <div class="lp-platforms-mini">
-            {platforms.map((p) => (
-              <span class="lp-platform-mini">
-                <Icon name={p.icon} />
-                {p.name}
-              </span>
-            ))}
+          <div class="lp-dns-box">
+            <div class="lp-dns-row">
+              <span class="lp-dns-host">nas.netbird.cloud</span>
+              <Icon name="ph:arrow-right" />
+              <span class="lp-dns-ip lp-mono">100.84.20.7</span>
+            </div>
+            <div class="lp-dns-meta lp-mono">
+              <span class="lp-dns-badge"><Icon name="ph:lock" /> TLS 自动签发</span>
+              <span>无需记 IP</span>
+            </div>
+          </div>
+          <div class="lp-card-links">
+            <a href="/manage/dns/" class="lp-mini-link">私有 DNS <Icon name="ph:arrow-right" /></a>
+            <a href="/manage/reverse-proxy/" class="lp-mini-link">反向代理 <Icon name="ph:arrow-right" /></a>
           </div>
         </div>
       </article>
 
-      <!-- API -->
-      <article class="lp-card lp-card--sm" data-reveal style="--d:.12s">
+      <!-- Card 5: Span 4 — Network as Code -->
+      <article class="lp-card lp-card--4 lp-spotlight" data-reveal style="--d:.1s">
         <div class="lp-card-top">
           <span class="lp-ico"><Icon name="ph:code" /></span>
-          <span class="lp-tag">自动化</span>
+          <div class="lp-seg" role="group" aria-label="代码格式切换">
+            <button type="button" aria-pressed="true" data-code-tab="api">REST API</button>
+            <button type="button" aria-pressed="false" data-code-tab="tf">Terraform</button>
+          </div>
         </div>
-        <h3 class="lp-h3">网络即代码</h3>
-        <p>服务用户令牌调用公开 API，把网络配置放进流水线。</p>
+        <h3 class="lp-h3">公开 API 与基础设施即代码</h3>
+        <p>通过服务令牌与 Terraform Provider，把路由、组与访问策略纳入 Git 流水线。</p>
         <div class="lp-visual">
-          <pre class="lp-code"><span class="c-dim"># 列出网络中的对等节点</span>
+          <div class="lp-code-wrap">
+            <button
+              class="lp-code-copy"
+              type="button"
+              data-copy={apiCmd}
+              data-code-copy
+              aria-label="复制示例代码"
+            >
+              <Icon name="ph:copy" data-copy-icon />
+              <Icon name="ph:check" data-copied-icon />
+            </button>
+            <pre class="lp-code" data-code-panel="api"><span class="c-dim"># 列出网络中的对等节点</span>
 curl https://api.netbird.io/api/peers \
   -H <span class="c-str">"Authorization: Token $NB_TOKEN"</span></pre>
+            <pre class="lp-code" data-code-panel="tf" hidden><span class="c-dim"># 声明式访问控制策略</span>
+<span class="c-key">resource</span> <span class="c-str">"netbird_policy"</span> <span class="c-str">"db"</span> {"{"}
+  name    = <span class="c-str">"allow-prod-db"</span>
+  enabled = <span class="c-key">true</span>
+{"}"}</pre>
+          </div>
         </div>
       </article>
     </div>
