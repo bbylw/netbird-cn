@@ -26,18 +26,24 @@ const HEIGHT = 630;
 const LEFT = 80;
 const COLUMN = WIDTH - LEFT - 200;
 
-const TITLE: CardTypography = { fontFamily: "Inter", fontWeight: 500, letterSpacing: "-0.025em", lineHeight: 1.1, color: FOREGROUND };
-const SECTION: CardTypography = { fontFamily: "Inter", fontWeight: 400, lineHeight: 1.2, color: MUTED };
+const TITLE: CardTypography = { fontFamily: "Inter, Noto Sans SC", fontWeight: 500, letterSpacing: "-0.025em", lineHeight: 1.1, color: FOREGROUND };
+const SECTION: CardTypography = { fontFamily: "Inter, Noto Sans SC", fontWeight: 400, lineHeight: 1.2, color: MUTED };
 
 // Fonts sit beside this file, not in public/, so they never ship. Read from
 // the project so `astro build --root <site>` finds them.
 const font = (file: string) => new URL(`src/pages/og/_fonts/${file}`, root);
+// The CJK faces are Noto Sans SC subsets covering every non-ASCII character
+// in src/content/docs, so Chinese titles draw instead of tofu. After adding
+// pages with new characters, rebuild both subsets with pyftsubset using the
+// docs' character set (--layout-features='*' --no-hinting --recalc-bounds).
 const renderer = await createCardRenderer({
   width: WIDTH,
   height: HEIGHT,
   fonts: [
     { name: "Inter", source: font("Inter-Regular.ttf"), weight: 400 },
     { name: "Inter", source: font("Inter-Medium.ttf"), weight: 500 },
+    { name: "Noto Sans SC", source: font("NotoSansSC-Regular.otf"), weight: 400 },
+    { name: "Noto Sans SC", source: font("NotoSansSC-Medium.otf"), weight: 500 },
   ],
   emoji: "strip",
 });
