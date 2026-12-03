@@ -2,15 +2,15 @@
 const { tag, label, title } = Astro.props;
 ---
 
-<div class="nb-code-group my-5 overflow-hidden rounded-xl border border-border">
+<div class="nb-code-group my-5 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
   {(tag || label || title) && (
-    <div class="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs">
-      {tag && <span class="rounded bg-primary/10 px-1.5 py-0.5 font-bold text-primary">{tag}</span>}
-      {label && <code class="font-mono text-foreground">{label}</code>}
+    <div class="flex flex-wrap items-center gap-2 border-b border-border bg-muted/70 px-4 py-2 text-xs">
+      {tag && <span class="rounded bg-brand/10 px-1.5 py-0.5 font-mono font-semibold text-brand">{tag}</span>}
+      {label && <code class="font-mono font-medium text-foreground">{label}</code>}
       {title && <span class="text-muted-foreground">{title}</span>}
     </div>
   )}
-  <div class="nb-code-group-body [&>div]:my-0 [&_pre]:my-0 [&_pre]:rounded-none [&_pre]:border-0">
+  <div class="nb-code-group-body [&_.nb-code-figure]:my-0 [&_.nb-code-figure]:border-0 [&_.nb-code-figure]:rounded-none [&_.nb-code-figure]:shadow-none [&>div]:my-0 [&_pre]:my-0 [&_pre]:rounded-none [&_pre]:border-0">
     <slot />
   </div>
 </div>

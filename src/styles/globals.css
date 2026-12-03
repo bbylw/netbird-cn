@@ -25,39 +25,36 @@
 	color-scheme: light;
 
 	/* Surfaces (paired with foregrounds for contrast) */
-	--nb-background: oklch(0.99 0 0);
-	--nb-foreground: oklch(0.21 0 0);
+	--nb-background: oklch(0.99 0.002 85);
+	--nb-foreground: oklch(0.18 0.006 60);
 
 	--nb-card: oklch(1 0 0);
 	--nb-card-foreground: var(--nb-foreground);
 
-	--nb-muted: oklch(0.98 0 0);
+	--nb-muted: oklch(0.968 0.003 80);
 	/* 4.5:1 or better on every light surface, inline code included. */
-	--nb-muted-foreground: oklch(0.52 0 0);
+	--nb-muted-foreground: oklch(0.47 0.008 70);
 
-	--nb-accent: oklch(0.967 0 0);
+	--nb-accent: oklch(0.955 0.004 80);
 	--nb-accent-foreground: var(--nb-foreground);
 
 	/* Primary action / brand */
-	--nb-primary: oklch(0.145 0 0);
-	--nb-primary-foreground: oklch(0.97 0 0);
-	--nb-primary-hover: oklch(0.371 0 0);
+	--nb-primary: oklch(0.18 0.006 60);
+	--nb-primary-foreground: oklch(0.98 0 0);
+	--nb-primary-hover: oklch(0.32 0.008 60);
 
-	/* Brand — Nimbus steel, the accent of the Chrome palette: a grey with a
-	   trace of blue, so it reads apart from the pure-neutral ink. Used only
-	   for wayfinding: where you are (current page, section, tab) and what you
-	   can act on (focus, link hover). */
-	--nb-brand: oklch(0.373 0.034 260.2);
+	/* Brand — NetBird Signal Orange */
+	--nb-brand: oklch(0.57 0.19 36);
 	/* The current page's fill: a light wash of the brand. */
-	--nb-brand-wash: color-mix(in oklch, var(--nb-brand) 7%, transparent);
+	--nb-brand-wash: color-mix(in oklch, var(--nb-brand) 9%, transparent);
 
 	/* Borders / focus */
-	--nb-border: oklch(0.935 0 0);
-	--nb-border-strong: oklch(0.87 0 0);
-	--nb-selected: oklch(0.92 0 0);
+	--nb-border: oklch(0.18 0.006 60 / 0.09);
+	--nb-border-strong: oklch(0.18 0.006 60 / 0.16);
+	--nb-selected: oklch(0.92 0.004 80);
 	/* Inline code's tint. */
-	--nb-code-tint: color-mix(in oklch, var(--nb-foreground) 4.5%, transparent);
-	--nb-ring: oklch(0.373 0.034 260.2 / 0.4);
+	--nb-code-tint: color-mix(in oklch, var(--nb-foreground) 5%, transparent);
+	--nb-ring: oklch(0.57 0.19 36 / 0.35);
 
 	/* Status colors — paired (saturated for text/border + muted for bg) */
 	--nb-info: oklch(0.424 0.199 265.638);
@@ -111,8 +108,8 @@
 
 	/* Typography — self-hosted via @fontsource-variable in BaseLayout.astro */
 	--nb-font-sans:
-		"Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
-		sans-serif;
+		"Inter Variable", "Inter", "PingFang SC", "Hiragino Sans GB",
+		"Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
 	--nb-font-mono:
 		"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Code",
 		"Source Code Pro", Menlo, Consolas, monospace;
@@ -123,11 +120,11 @@
 	   larger glyph needs less stroke to carry the same visual weight. */
 	--nb-h1-size: 2.25rem;
 	--nb-h1-leading: 2.75rem;
-	--nb-h1-weight: 500;
+	--nb-h1-weight: 700;
 	--nb-h1-tracking: -0.025em;
 	--nb-h2-size: 1.5rem;
 	--nb-h2-leading: 2rem;
-	--nb-h2-weight: 550;
+	--nb-h2-weight: 650;
 	--nb-h2-tracking: -0.018em;
 	--nb-h3-size: 1.25rem;
 	--nb-h3-leading: 1.75rem;
@@ -158,30 +155,30 @@
 [data-mode="dark"] {
 	color-scheme: dark;
 
-	--nb-background: oklch(0.085 0 0);
-	--nb-foreground: oklch(0.97 0 0);
+	--nb-background: oklch(0.135 0.007 255);
+	--nb-foreground: oklch(0.955 0.004 255);
 
-	--nb-card: #0F0F0F;
+	--nb-card: oklch(0.175 0.009 255);
 	--nb-card-foreground: var(--nb-foreground);
 
-	--nb-muted: #060606;
-	--nb-muted-foreground: oklch(0.708 0 0);
+	--nb-muted: oklch(0.155 0.008 255);
+	--nb-muted-foreground: oklch(0.708 0.008 255);
 
-	--nb-accent: oklch(0.269 0 0);
+	--nb-accent: oklch(0.23 0.01 255);
 	--nb-accent-foreground: var(--nb-foreground);
 
-	--nb-primary: oklch(0.9 0 0);
-	--nb-primary-foreground: oklch(0.085 0 0);
-	--nb-primary-hover: oklch(0.7 0 0);
+	--nb-primary: oklch(0.94 0.004 255);
+	--nb-primary-foreground: oklch(0.135 0.007 255);
+	--nb-primary-hover: oklch(0.82 0.006 255);
 
-	--nb-brand: oklch(0.837 0.018 261.3);
-	--nb-brand-wash: color-mix(in oklch, var(--nb-brand) 10%, transparent);
+	--nb-brand: oklch(0.75 0.175 48);
+	--nb-brand-wash: color-mix(in oklch, var(--nb-brand) 13%, transparent);
 
-	--nb-border: oklch(0.269 0 0);
-	--nb-border-strong: oklch(0.371 0 0);
-	--nb-selected: oklch(0.371 0 0);
-	--nb-code-tint: color-mix(in oklch, var(--nb-foreground) 6%, transparent);
-	--nb-ring: oklch(0.837 0.018 261.3 / 0.45);
+	--nb-border: oklch(1 0 0 / 0.09);
+	--nb-border-strong: oklch(1 0 0 / 0.16);
+	--nb-selected: oklch(0.28 0.01 255);
+	--nb-code-tint: color-mix(in oklch, var(--nb-foreground) 7%, transparent);
+	--nb-ring: oklch(0.75 0.175 48 / 0.42);
 
 	--nb-info: oklch(0.707 0.165 254.624);
 	--nb-info-foreground: oklch(0.707 0.165 254.624);
@@ -465,7 +462,11 @@ pre.astro-code span {
 	border: 1px solid var(--nb-border);
 	border-radius: var(--nb-radius);
 	background-color: var(--nb-card);
+	box-shadow: var(--nb-shadow-sm);
 	overflow: hidden;
+}
+[data-mode="dark"] .nb-code-figure {
+	box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.04), var(--nb-shadow-sm);
 }
 .nb-code-figure > pre.astro-code {
 	margin: 0;
@@ -680,6 +681,7 @@ pre.astro-code .highlighted-word {
 	:is(.nb-sidebar-link, :is([data-nb-sidebar], [data-nb-api-nav], [data-nb-nav-results]) li > a)[aria-current="page"] {
 		background-color: var(--nb-brand-wash);
 		color: var(--nb-brand);
+		box-shadow: inset 2px 0 0 var(--nb-brand);
 	}
 	:is(.nb-sidebar-link, :is([data-nb-sidebar], [data-nb-api-nav], [data-nb-nav-results]) li > a):focus-visible,
 	:is(.nb-sidebar-row, :is([data-nb-sidebar], [data-nb-api-nav]) details > summary):focus-visible {
@@ -688,6 +690,9 @@ pre.astro-code .highlighted-word {
 	/* The group holds the current page. */
 	:is(.nb-sidebar-row, :is([data-nb-sidebar], [data-nb-api-nav]) details > summary)[data-nb-active] {
 		color: var(--nb-foreground);
+	}
+	:is([data-nb-sidebar], [data-nb-api-nav]) details > summary[data-nb-active] svg {
+		color: var(--nb-brand);
 	}
 	/* The caret, drawn once as a mask instead of an inline SVG per group. */
 	:is(.nb-sidebar-row, :is([data-nb-sidebar], [data-nb-api-nav]) details > summary)::after {
@@ -738,7 +743,7 @@ pre.astro-code .highlighted-word {
 		font-weight: 450;
 	}
 	:is([data-nb-sidebar], [data-nb-api-nav], [data-nb-nav-results]) li > a[aria-current="page"] {
-		font-weight: 500;
+		font-weight: 600;
 	}
 	/* A top-level group reads as a section heading, set apart from the loose
 	   pages above it; consecutive groups keep the row spacing. */
@@ -799,5 +804,35 @@ body:not(:has([data-mobile-sidebar])) [data-menu-btn] {
 @media (max-width: 47.999rem) {
 	:root:has([data-nb-header-tabs]) {
 		--nb-header-height: calc(6rem + 1px);
+	}
+}
+
+/* ---- Docs reading progress bar ---- */
+.nb-reading-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -1px;
+	height: 2px;
+	background: linear-gradient(90deg, var(--nb-brand), oklch(0.74 0.17 48));
+	transform: scaleX(0);
+	transform-origin: left;
+	pointer-events: none;
+	opacity: 0;
+}
+
+@supports (animation-timeline: scroll()) {
+	.nb-reading-progress {
+		opacity: 0.9;
+		animation: nb-reading-grow auto linear;
+		animation-timeline: scroll(root block);
+	}
+	@keyframes nb-reading-grow {
+		from {
+			transform: scaleX(0);
+		}
+		to {
+			transform: scaleX(1);
+		}
 	}
 }

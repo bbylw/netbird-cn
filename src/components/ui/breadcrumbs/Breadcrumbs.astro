@@ -1,4 +1,5 @@
 ---
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 import { cn } from "@/lib/cn";
 import type { HTMLAttributes } from "astro/types";
 import type { Breadcrumb } from "@cloudflare/nimbus-docs/types";
@@ -39,7 +40,8 @@ const tailItems = shouldCollapse ? items.slice(items.length - tailCount) : [];
           {isCurrent(!shouldCollapse && i === items.length - 1) || !crumb.href ? (
             <span aria-current={isCurrent(!shouldCollapse && i === items.length - 1) ? "page" : undefined} title={crumb.label} class="text-foreground truncate max-w-[12rem]">{crumb.label}</span>
           ) : (
-            <a href={resolveHref(crumb.href)} title={crumb.label} class="hover:text-foreground transition-colors truncate max-w-[12rem]">
+            <a href={resolveHref(crumb.href)} title={crumb.label} class="inline-flex items-center hover:text-foreground transition-colors truncate max-w-[12rem] no-underline">
+              {i === 0 && crumb.href === "/" && <Icon name="ph:house" class="w-3.5 h-3.5 me-1 shrink-0" />}
               {crumb.label}
             </a>
           )}
@@ -52,7 +54,7 @@ const tailItems = shouldCollapse ? items.slice(items.length - tailCount) : [];
           <details class="relative group">
             <summary
               class="list-none cursor-pointer select-none rounded px-1 py-0.5 transition-colors hover:bg-accent hover:text-foreground [&::-webkit-details-marker]:hidden group-open:before:fixed group-open:before:inset-0 group-open:before:z-[39] group-open:before:cursor-default group-open:before:content-['']"
-              aria-label={`Show ${collapsedItems.length} more path segments`}
+              aria-label={`展开其余 ${collapsedItems.length} 级路径`}
             >
               <span class="tracking-widest">&hellip;</span>
             </summary>
@@ -82,7 +84,8 @@ const tailItems = shouldCollapse ? items.slice(items.length - tailCount) : [];
           {isCurrent(i === tailItems.length - 1) || !crumb.href ? (
             <span aria-current={isCurrent(i === tailItems.length - 1) ? "page" : undefined} title={crumb.label} class="text-foreground truncate max-w-[12rem]">{crumb.label}</span>
           ) : (
-            <a href={resolveHref(crumb.href)} title={crumb.label} class="hover:text-foreground transition-colors truncate max-w-[12rem]">
+            <a href={resolveHref(crumb.href)} title={crumb.label} class="inline-flex items-center hover:text-foreground transition-colors truncate max-w-[12rem] no-underline">
+              {i === 0 && crumb.href === "/" && <Icon name="ph:house" class="w-3.5 h-3.5 me-1 shrink-0" />}
               {crumb.label}
             </a>
           )}

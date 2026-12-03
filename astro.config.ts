@@ -3,7 +3,27 @@ import tailwindcss from "@tailwindcss/vite";
 import nimbus, {
   defineConfig as defineNimbusConfig,
 } from "@cloudflare/nimbus-docs";
-import { tableScroll } from "@cloudflare/nimbus-docs/markdown";
+import {
+  externalLinks,
+  tableScroll,
+  type HastPluginDefinition,
+} from "@cloudflare/nimbus-docs/markdown";
+
+/**
+ * Strip redundant <h1> headings authored inside MDX bodies, since
+ * DocsLayout.astro already renders the canonical <h1>{title}</h1> from frontmatter.
+ */
+function stripBodyH1(): HastPluginDefinition {
+  return {
+    name: "netbird:strip-body-h1",
+    element: {
+      filter: ["h1"],
+      visit(_node, ctx) {
+        ctx.removeNode(_node);
+      },
+    },
+  };
+}
 
 const nimbusConfig = defineNimbusConfig({
   // 站点正式上线时改成真实域名（末尾不带斜杠）。
@@ -13,9 +33,20 @@ const nimbusConfig = defineNimbusConfig({
   locale: "zh-CN",
   github: "https://github.com/netbirdio/netbird",
   socialImageAlt: "NetBird 中文文档预览",
-  // 落地页是独立的 Astro 路由，文档侧边栏由 src/content/docs 自动生成。
+  // 按从入门到进阶的学习路径组织侧边栏分组顺序。
   sidebar: {
-    items: [{ autogenerate: { collection: "docs" } }],
+    items: [
+      "introduction",
+      { label: "快速开始", autogenerate: { directory: "get-started" }, icon: "ph:rocket-launch" },
+      { label: "认识 NetBird", autogenerate: { directory: "about-netbird" }, icon: "ph:compass" },
+      { label: "客户端指南", autogenerate: { directory: "client" }, icon: "ph:laptop" },
+      { label: "管理与配置", autogenerate: { directory: "manage" }, icon: "ph:sliders-horizontal" },
+      { label: "自托管部署", autogenerate: { directory: "selfhosted" }, icon: "ph:hard-drives" },
+      { label: "使用场景", autogenerate: { directory: "use-cases" }, icon: "ph:sparkle" },
+      { label: "智能体网络", autogenerate: { directory: "agent-network" }, icon: "ph:robot" },
+      { label: "API 参考", autogenerate: { directory: "ipa" }, icon: "ph:code" },
+      { label: "帮助与排障", autogenerate: { directory: "help" }, icon: "ph:lifebuoy" },
+    ],
     defaultCollapsed: true,
   },
 });
@@ -37,23 +68,16 @@ export default defineConfig({
   },
   integrations: [
     nimbus(nimbusConfig, {
-      // Authoring rules are opt-in by design — your repo, your taste. The
-      // two below are the load-bearing pair: frontmatter has to validate
-      // against the content schema for the page to render properly, and
-      // broken internal links are 404s for your readers. Add the others
-      // (heading hierarchy, code-block language, style, etc.) when you're
-      // ready to enforce them — see `nimbus-docs lint --help`.
       rules: {
         "nimbus/frontmatter-shape": "error",
         "nimbus/internal-link": "error",
       },
       markdown: {
-        // Wrap wide tables so they scroll instead of overflowing the page
-        // (styled by `.nb-table-scroll` in src/styles/prose.css).
-        hastPlugins: [tableScroll()],
-        // `## Install {#install}` gives a heading a fixed id. A heading that
-        // ends in other `{…}` text, such as `{account_id}` in a .md file, is
-        // read as attributes too; remove this to keep it as text.
+        hastPlugins: [
+          tableScroll(),
+          stripBodyH1(),
+          externalLinks({ internalHosts: ["netbird.ndjp.net"] }),
+        ],
         features: { headingAttributes: true },
       },
     }),

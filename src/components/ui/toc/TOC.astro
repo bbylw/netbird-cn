@@ -4,6 +4,7 @@
  * (border-s + S-curve SVGs at indent changes); animated active indicator
  * lives in toc.client.ts.
  */
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 import { cn } from "@/lib/cn";
 import type { HTMLAttributes } from "astro/types";
 import type { TOCItem } from "@cloudflare/nimbus-docs/types";
@@ -91,6 +92,15 @@ const headings = allHeadings.filter((h) => h.slug);
         })}
       </ul>
     </nav>
+    <div class="mt-6 pt-4 border-t border-border">
+      <a
+        href="#main-content"
+        class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:text-brand"
+      >
+        <Icon name="ph:arrow-up" class="w-3.5 h-3.5" />
+        回到顶部
+      </a>
+    </div>
   </div>
 )}
 

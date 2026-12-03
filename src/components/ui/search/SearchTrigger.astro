@@ -13,13 +13,15 @@ const key = shortcuts.search;
   data-slot="search-trigger"
   data-search-trigger
   type="button"
-  class="flex items-center gap-2 rounded-md border border-border bg-card text-sm leading-5 text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground p-2 sm:px-2.5 sm:py-1.5"
+  class="flex items-center justify-between gap-2 rounded-md border border-border bg-card text-sm leading-5 text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground p-2 sm:w-44 lg:w-56 sm:px-2.5 sm:py-1.5"
   data-nb-shortcut-for={key || undefined}
 >
-  <Icon name="ph:magnifying-glass" class="h-4 w-4" />
-  <span class="sr-only md:not-sr-only">搜索文档</span>
+  <span class="flex items-center gap-2 min-w-0">
+    <Icon name="ph:magnifying-glass" class="h-4 w-4 shrink-0" />
+    <span class="sr-only sm:not-sr-only truncate">搜索文档…</span>
+  </span>
   {key && (
-    <kbd aria-hidden="true" dir="ltr" data-nb-shortcut-hint={key} class="hidden sm:inline-flex items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 text-[0.625rem] leading-4 font-medium text-muted-foreground">
+    <kbd aria-hidden="true" dir="ltr" data-nb-shortcut-hint={key} class="hidden sm:inline-flex shrink-0 items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 text-[0.625rem] leading-4 font-medium text-muted-foreground">
       {shortcutLabel(key)}
     </kbd>
   )}

@@ -57,23 +57,39 @@ const sections =
       ];
 const showSections = sections.length >= 2;
 const homeHref = withBase("/", import.meta.env.BASE_URL);
+const docsHomeHref = withBase("/introduction/", import.meta.env.BASE_URL);
 const resolveSectionHref = (href: string): string =>
   withBase(href, import.meta.env.BASE_URL);
+
+const quickLinks = [
+  { label: "快速开始", href: "/get-started/", prefix: "/get-started" },
+  { label: "自托管", href: "/selfhosted/selfhosted-quickstart/", prefix: "/selfhosted" },
+  { label: "管理配置", href: "/manage/", prefix: "/manage" },
+  { label: "使用场景", href: "/use-cases/", prefix: "/use-cases" },
+  { label: "API", href: "/ipa/", prefix: "/ipa" },
+];
+const isQuickActive = (prefix: string) =>
+  currentSlug === prefix || currentSlug.startsWith(`${prefix}/`);
 ---
 
-<header class="sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur-lg">
+<header class="sticky top-0 z-30 border-b border-border bg-card/85 backdrop-blur-lg">
   <div class="mx-auto flex items-center justify-between gap-3 h-14 px-4 lg:px-6">
-    <div class="flex items-center gap-3 min-w-0">
+    <div class="flex items-center gap-2.5 min-w-0">
       <slot name="brand">
-        {/* The mark alone; the site title stays as the link's accessible name. */}
-        <a href={homeHref} class="flex shrink-0 items-center text-foreground transition-opacity hover:opacity-70">
+        <a href={homeHref} class="flex shrink-0 items-center gap-2 text-foreground no-underline transition-opacity hover:opacity-80">
           <Logo class="h-5 w-7 shrink-0" />
-          <span class="sr-only">{config.title}</span>
+          <span class="font-semibold tracking-tight text-[0.95rem]">NetBird</span>
+        </a>
+        <a
+          href={docsHomeHref}
+          class="hidden sm:inline-flex items-center rounded-full border border-border bg-muted/70 px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground no-underline transition-colors hover:border-border-strong hover:text-foreground"
+        >
+          文档
         </a>
       </slot>
 
-      {showSections && (
-        <nav aria-label="文档分区" class="hidden md:flex items-center gap-1 ms-4 ps-4 border-s border-border h-6 min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {showSections ? (
+        <nav aria-label="文档分区" class="hidden md:flex items-center gap-1 ms-3 ps-3 border-s border-border h-6 min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {sections.map((section) => (
             <a
               href={resolveSectionHref(section.href)}
@@ -88,6 +104,26 @@ const resolveSectionHref = (href: string): string =>
               {section.label}
             </a>
           ))}
+        </nav>
+      ) : (
+        <nav aria-label="核心文档导航" class="hidden lg:flex items-center gap-1 ms-2 ps-3 border-s border-border h-6 min-w-0">
+          {quickLinks.map((item) => {
+            const active = isQuickActive(item.prefix);
+            return (
+              <a
+                href={resolveSectionHref(item.href)}
+                aria-current={active ? "page" : undefined}
+                class:list={[
+                  "px-2.5 py-1 rounded-md text-[0.8125rem] leading-4 font-medium no-underline transition-colors shrink-0 whitespace-nowrap",
+                  active
+                    ? "text-brand bg-brand/10 font-semibold"
+                    : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
+                ]}
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </nav>
       )}
     </div>
@@ -144,4 +180,5 @@ const resolveSectionHref = (href: string): string =>
       ))}
     </nav>
   )}
+  <div class="nb-reading-progress" aria-hidden="true"></div>
 </header>

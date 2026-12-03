@@ -4,7 +4,7 @@ const params = new URLSearchParams({ rel: "0" });
 if (start) params.set("start", String(start));
 ---
 
-<div class="my-6 overflow-hidden rounded-xl border border-border">
+<div class="my-6 overflow-hidden rounded-xl border border-border bg-muted/40 shadow-sm">
   <iframe
     class="aspect-video w-full"
     src={`https://www.youtube-nocookie.com/embed/${videoId}?${params}`}
