@@ -1,0 +1,76 @@
+---
+import Logo from "../Logo.astro";
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+
+const columns = [
+  {
+    title: "产品",
+    links: [
+      { label: "产品能力", href: "#features" },
+      { label: "工作原理", href: "#architecture" },
+      { label: "使用场景", href: "#use-cases" },
+      { label: "支持平台", href: "#platforms" },
+    ],
+  },
+  {
+    title: "项目",
+    links: [
+      { label: "netbird.io", href: "https://netbird.io" },
+      { label: "GitHub 仓库", href: "https://github.com/netbirdio/netbird" },
+      { label: "下载客户端", href: "https://app.netbird.io/install" },
+      { label: "Discord 社区", href: "https://docs.netbird.io/discord-url" },
+    ],
+  },
+];
+---
+
+<footer class="lp-footer">
+  <div class="lp-wrap">
+    <div class="lp-footer-grid">
+      <div class="lp-footer-brand">
+        <a href="/" class="lp-brand" aria-label="NetBird 首页">
+          <Logo class="lp-brand-mark" />
+          <span class="lp-brand-text">NetBird</span>
+        </a>
+        <p>
+          基于 WireGuard 的免配置点对点私有网络，开源、可自托管。本站内容取自 NetBird 官方文档与仓库。
+        </p>
+        <div class="lp-footer-social">
+          <a class="lp-icon-btn" href="https://github.com/netbirdio/netbird" target="_blank" rel="noopener" aria-label="GitHub">
+            <Icon name="ph:github-logo" />
+          </a>
+          <a class="lp-icon-btn" href="https://docs.netbird.io/discord-url" target="_blank" rel="noopener" aria-label="Discord">
+            <Icon name="ph:discord-logo" />
+          </a>
+          <a class="lp-icon-btn" href="https://netbird.io" target="_blank" rel="noopener" aria-label="NetBird 官网">
+            <Icon name="ph:globe" />
+          </a>
+        </div>
+      </div>
+
+      {columns.map((col) => (
+        <div>
+          <h4>{col.title}</h4>
+          <ul>
+            {col.links.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  target={link.href.startsWith("http") ? "_blank" : undefined}
+                  rel={link.href.startsWith("http") ? "noopener" : undefined}
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+
+    <div class="lp-footer-bottom">
+      <span>© 2026 NetBird · 内容取自官方文档与仓库</span>
+      <span>社区翻译，与 NetBird GmbH 无隶属关系</span>
+    </div>
+  </div>
+</footer>

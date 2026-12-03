@@ -1,0 +1,94 @@
+---
+/**
+ * Shell for the marketing landing page. Separate from BaseLayout on purpose:
+ * the landing page has no docs chrome, no search dialog and no sidebar, but
+ * it must share the same fonts, tokens and light/dark behavior.
+ */
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
+import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
+import "../styles/globals.css";
+import "../styles/landing.css";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
+const ogImage = new URL("/og.png", Astro.site ?? Astro.url).href;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0d0c" media="(prefers-color-scheme: dark)" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="NetBird" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <script is:inline>
+      (() => {
+        const KEY = "ui-mode";
+        const media = window.matchMedia("(prefers-color-scheme: dark)");
+        let unsaved = null;
+        const readPref = () => {
+          if (unsaved) return unsaved;
+          try {
+            const v = localStorage.getItem(KEY);
+            return v === "dark" || v === "light" ? v : null;
+          } catch {
+            return null;
+          }
+        };
+        const root = document.documentElement;
+        const apply = () => {
+          const mode = readPref() ?? (media.matches ? "dark" : "light");
+          if (mode === "dark") root.setAttribute("data-mode", "dark");
+          else root.removeAttribute("data-mode");
+          root.style.colorScheme = mode;
+          document.querySelectorAll("[data-nb-theme-toggle]").forEach((b) => {
+            b.setAttribute("data-nb-state", mode);
+            b.setAttribute("aria-pressed", String(mode === "dark"));
+          });
+        };
+        window.__nbApplyTheme = (mode) => {
+          if (mode === "dark" || mode === "light") unsaved = mode;
+          apply();
+        };
+        apply();
+        media.addEventListener("change", () => {
+          if (!readPref()) apply();
+        });
+        // Reveal-on-scroll is opt-in: without JS nothing is ever hidden.
+        // The watchdog un-hides everything if the page module never boots.
+        root.classList.add("lp-js");
+        setTimeout(() => {
+          if (!window.__lpReady) root.classList.remove("lp-js");
+        }, 2600);
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen bg-background text-foreground antialiased">
+    <a class="lp-skip" href="#main">跳到主要内容</a>
+    <slot />
+  </body>
+</html>

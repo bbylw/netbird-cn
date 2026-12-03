@@ -1,0 +1,77 @@
+---
+import Logo from "../Logo.astro";
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+
+const nav = [
+  { label: "产品能力", href: "#features" },
+  { label: "快速开始", href: "#quickstart" },
+  { label: "工作原理", href: "#architecture" },
+  { label: "使用场景", href: "#use-cases" },
+  { label: "文档", href: "/introduction/" },
+];
+---
+
+<header class="lp-header" data-header>
+  <div class="lp-wrap lp-header-inner">
+    <a href="/" class="lp-brand" aria-label="NetBird 首页">
+      <Logo class="lp-brand-mark" />
+      <span class="lp-brand-text">NetBird</span>
+    </a>
+
+    <nav class="lp-nav" aria-label="主导航">
+      {nav.map((item) => <a href={item.href}>{item.label}</a>)}
+    </nav>
+
+    <div class="lp-actions">
+      <a
+        class="lp-icon-btn"
+        href="https://github.com/netbirdio/netbird"
+        target="_blank"
+        rel="noopener"
+        aria-label="在 GitHub 上查看 NetBird"
+        title="GitHub"
+      >
+        <Icon name="ph:github-logo" />
+      </a>
+      <button
+        class="lp-icon-btn lp-theme"
+        type="button"
+        data-theme-toggle
+        aria-label="切换深浅色主题"
+        aria-pressed="false"
+        title="切换主题"
+      >
+        <Icon name="ph:sun" class="lp-theme-sun" />
+        <Icon name="ph:moon" class="lp-theme-moon" />
+      </button>
+      <a href="/get-started/" class="lp-btn lp-btn-primary lp-btn-sm">立即开始</a>
+      <button
+        class="lp-icon-btn lp-menu-btn"
+        type="button"
+        data-lp-menu-btn
+        aria-expanded="false"
+        aria-controls="lp-mobile-nav"
+        aria-label="打开导航菜单"
+      >
+        <Icon name="ph:list" data-menu-open />
+        <Icon name="ph:x" data-menu-close />
+      </button>
+    </div>
+  </div>
+
+  <div class="lp-progress" data-progress aria-hidden="true"></div>
+
+  <div class="lp-mobile" id="lp-mobile-nav" data-menu-panel>
+    {nav.map((item) => (
+      <a href={item.href}>
+        {item.label}
+        <Icon name="ph:arrow-up-right" />
+      </a>
+    ))}
+    <a href="https://github.com/netbirdio/netbird" target="_blank" rel="noopener">
+      GitHub 仓库
+      <Icon name="ph:arrow-up-right" />
+    </a>
+    <a href="/get-started/" class="lp-btn lp-btn-primary">立即开始</a>
+  </div>
+</header>

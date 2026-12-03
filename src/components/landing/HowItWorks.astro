@@ -1,0 +1,129 @@
+---
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+
+const steps = [
+  {
+    id: "install",
+    no: "01",
+    title: "安装客户端",
+    desc: "一条命令完成安装，macOS、Linux、Windows 与移动端均有对应方式。",
+    tab: "安装 · install.sh",
+    command: "curl -fsSL https://pkgs.netbird.io/install.sh | sh",
+  },
+  {
+    id: "login",
+    no: "02",
+    title: "登录并授权设备",
+    desc: "浏览器完成 SSO 登录；无界面服务器改用一次性安装密钥注册。",
+    tab: "登录 · netbird up",
+    command: "netbird up",
+  },
+  {
+    id: "connect",
+    no: "03",
+    title: "连接第一台设备",
+    desc: "在控制台用组与策略定义访问关系，设备自动建立加密隧道。",
+    tab: "验证 · netbird status",
+    command: "netbird status",
+  },
+];
+---
+
+<section class="lp-sec lp-sec--band" id="quickstart">
+  <div class="lp-wrap">
+    <div class="lp-sec-head">
+      <div>
+        <p class="lp-kicker"><span>02</span> 快速开始</p>
+        <h2 class="lp-h2">从零到互联，只要三条命令</h2>
+      </div>
+      <p class="lp-sub">
+        先用 NetBird Cloud 体验，再按自己的节奏迁移到自托管部署。官方文档里的每一步，这里都有中文版。
+      </p>
+    </div>
+
+    <div class="lp-steps-layout">
+      <div>
+        <div class="lp-steps" role="tablist" aria-label="快速开始步骤">
+          {steps.map((step, i) => (
+            <button
+              class="lp-step"
+              type="button"
+              role="tab"
+              id={`step-tab-${step.id}`}
+              aria-controls={`step-panel-${step.id}`}
+              aria-selected={i === 0 ? "true" : "false"}
+              data-step={step.id}
+              data-tab={step.tab}
+            >
+              <span class="lp-step-no">{step.no}</span>
+              <span class="lp-step-body">
+                <span class="lp-step-title">{step.title}</span>
+                <span class="lp-step-desc">{step.desc}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div class="lp-cta-row">
+          <a href="/get-started/" class="lp-btn lp-btn-primary">完整快速开始</a>
+          <a href="/selfhosted/selfhosted-quickstart/" class="lp-btn lp-btn-ghost">自托管部署指南</a>
+        </div>
+        <p class="lp-mono-note lp-note-inline">
+          命令来自官方文档；生产环境请先阅读自托管章节中的域名、证书与 IdP 要求。
+        </p>
+      </div>
+
+      <div class="lp-term">
+        <div class="lp-term-bar">
+          <div class="lp-traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+          <span class="lp-term-tab" data-term-label>{steps[0].tab}</span>
+          <button
+            class="lp-copy"
+            type="button"
+            data-term-copy
+            data-copy={steps[0].command}
+            aria-label="复制当前步骤的命令"
+            class="lp-copy lp-push"
+          >
+            <Icon name="ph:copy" data-copy-icon />
+            <Icon name="ph:check" data-copied-icon />
+          </button>
+        </div>
+
+        <div class="lp-term-body">
+          <div class="lp-term-panel" id="step-panel-install" role="tabpanel" aria-labelledby="step-tab-install" data-panel="install" data-command={steps[0].command}>
+            <pre><span class="t-dim"># macOS / Linux</span>
+$ curl -fsSL \
+    https://pkgs.netbird.io/install.sh | sh
+<span class="t-dim">→ 检测系统 darwin/arm64</span>
+<span class="t-dim">→ 下载 netbird_0.27.4_darwin_arm64.tar.gz</span>
+<span class="t-dim">→ 校验 SHA256 签名</span>
+<span class="t-ok">✓ 已安装到 /usr/local/bin/netbird</span>
+<span class="t-ok">✓ NetBird 安装完成</span></pre>
+          </div>
+
+          <div class="lp-term-panel" id="step-panel-login" role="tabpanel" aria-labelledby="step-tab-login" data-panel="login" data-command={steps[1].command} hidden>
+            <pre>$ netbird up
+<span class="t-dim">Opening browser for authentication…</span>
+<span class="t-ok">✓ Logged in as you@example.com</span>
+<span class="t-ok">✓ Connected · NetBird IP 100.84.12.34</span>
+
+<span class="t-dim"># 无界面服务器可改用安装密钥</span>
+$ sudo netbird up --setup-key <span class="t-accent">&lt;YOUR_SETUP_KEY&gt;</span></pre>
+          </div>
+
+          <div class="lp-term-panel" id="step-panel-connect" role="tabpanel" aria-labelledby="step-tab-connect" data-panel="connect" data-command={steps[2].command} hidden>
+            <pre>$ netbird status
+OS: linux/amd64
+Management: <span class="t-ok">Connected</span>
+Signal: <span class="t-ok">Connected</span>
+Relays: <span class="t-ok">2/2 Available</span>
+Nameservers: <span class="t-ok">1/1 Available</span>
+NetBird IP: 100.119.62.6/16
+Peers count: <span class="t-ok">2/3 Connected</span></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

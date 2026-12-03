@@ -1,0 +1,60 @@
+---
+import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
+
+const cases = [
+  {
+    icon: "ph:globe-hemisphere-west",
+    label: "远程访问",
+    title: "远程访问办公室与家中设备",
+    desc: "不用把 SSH、数据库或管理后台暴露到公网，登录即可直达内网资源。",
+    href: "/use-cases/remote-access/",
+  },
+  {
+    icon: "ph:house-line",
+    label: "Homelab",
+    title: "把 Homelab 连成一张网",
+    desc: "NAS、树莓派、虚拟机和软路由自动互联，在外面也能像在局域网里一样访问。",
+    href: "/use-cases/homelab/",
+  },
+  {
+    icon: "ph:cube",
+    label: "Kubernetes",
+    title: "让集群加入同一张网络",
+    desc: "用 Operator 或路由对等节点接入集群，直接访问 Pod 与服务，无需跳板机。",
+    href: "/use-cases/kubernetes/",
+  },
+  {
+    icon: "ph:cloud",
+    label: "云与多云",
+    title: "跨云连接 VPC 与私有子网",
+    desc: "把 AWS、GCP、Azure 的私有网络接进来，替代笨重的站点到站点 VPN。",
+    href: "/use-cases/cloud/",
+  },
+];
+---
+
+<section class="lp-sec" id="use-cases">
+  <div class="lp-wrap">
+    <div class="lp-sec-head">
+      <div>
+        <p class="lp-kicker"><span>05</span> 使用场景</p>
+        <h2 class="lp-h2">从一台 NAS，<br class="lp-br-m" />到一整个多云环境</h2>
+      </div>
+      <p class="lp-sub">同一套客户端与策略，覆盖个人、家庭与团队的全部连接需求。</p>
+    </div>
+
+    <div class="lp-cases">
+      {cases.map((item, i) => (
+        <a href={item.href} class="lp-case" data-reveal style={`--d:${i * 0.05}s`}>
+          <div class="lp-case-top">
+            <span class="lp-ico"><Icon name={item.icon} /></span>
+            <span class="lp-case-arrow"><Icon name="ph:arrow-up-right" /></span>
+          </div>
+          <h3>{item.title}</h3>
+          <p>{item.desc}</p>
+          <span class="lp-case-meta">{item.label} 指南 <Icon name="ph:arrow-right" /></span>
+        </a>
+      ))}
+    </div>
+  </div>
+</section>
