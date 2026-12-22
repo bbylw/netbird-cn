@@ -1,0 +1,218 @@
+---
+title: "启用抗量子能力"
+description: "使用 ML-KEM 后量子密钥交换保护 NetBird 连接：模式、启用方式、账号设置，以及已弃用的 Rosenpass 迁移指南。"
+---
+
+# 启用抗量子能力
+
+WireGuard 使用的 Curve25519 密钥交换与当今大多数密钥交换一样，可能被足够强大的量子计算机攻破。现在记录的流量可能在多年后被解密，这种风险称为“先收集，后解密”。虽然这样的计算机尚不存在，但需要长期保密的数据（例如凭据、客户记录或商业机密）一旦经过网络，就已经面临这种风险。
+
+量子计算机并不是唯一的担忧。2026 年 12 月，NSA、CISA 和美国白宫国家网络总监办公室报告了 AI 驱动的新发现对当前部分在使用密码学的影响。他们并未看到立即的、广泛的威胁，但敦促各组织尽快升级。
+
+NetBird 通过 [**ML-KEM**](https://csrc.nist.gov/pubs/fips/203/final) 应对这两种风险：对等节点执行混合后量子密钥交换，并据此派生 WireGuard 预共享密钥，使连接具备抗量子能力。再结合 NetBird 将你的资源保留在公网之外，并允许你[自托管](/selfhosted/selfhosted-quickstart)整个私有网络与远程访问技术栈，攻击者可乘之机更少，他们记录的流量也能保持受保护状态。
+
+<Note>
+    NetBird 此前提供 Rosenpass 来实现相同目的。Rosenpass 已弃用，请参阅 [Rosenpass（已弃用）](#rosenpass-deprecated)了解如何迁离。桌面应用 **设置 → 安全** 下的 **启用 Rosenpass** 开关（v0.85 之前名为 **启用抗量子能力**）开启的是 Rosenpass，而不是 ML-KEM。ML-KEM 有独立的 **启用 ML-KEM** 开关，参见[在桌面应用中](#in-the-desktop-app)。
+</Note>
+
+## ML-KEM
+
+<Note>
+    ML-KEM 支持仍处于实验阶段，默认关闭。在正式发布之前，其设置可能发生变化。在 Linux、macOS、Windows、FreeBSD 和 Docker 上，可以通过 `netbird up` 标志、环境变量、MDM 或 NetBird 管理服务中的账号设置开启；从 v0.85.1 起还可以在桌面应用中开启。在 Android 和 iOS 上，仅 MDM 和账号设置适用，前提是应用发布了包含 ML-KEM 的客户端版本。
+</Note>
+
+### 模式
+
+| 模式 | 支持 ML-KEM 的对等节点 | 不支持 ML-KEM 的对等节点 |
+|---|---|---|
+| 关闭（默认） | 经典 WireGuard 连接，不使用后量子密钥。 | 经典 WireGuard 连接。 |
+| 宽松 | 通常使用后量子密钥建立隧道。如果交换尚未完成（失败或超时），隧道会先在不使用该密钥的情况下建立，并在之后的交换完成后切换；除非 NetBird 管理服务报告该对等节点运行 ML-KEM，此时与严格模式一样，在密钥就位之前不会传输任何流量。 | 经典 WireGuard 连接，不使用后量子密钥（若设置了 `--preshared-key` 则使用它）。 |
+| 严格 | 在建立后量子密钥之前不会传输任何流量。 | 不会传输任何流量。 |
+
+不运行 ML-KEM 的对等节点包括旧版客户端和处于关闭模式的客户端。它们之间以及与宽松模式的对等节点仍可正常工作，但无法与严格模式的对等节点连接。只有当所有必须互通的节点都已运行 ML-KEM 后，才应开启严格模式。
+
+### 启用 ML-KEM
+
+使用 `netbird up` 时，设置会保存在配置文件中。已连接的客户端会忽略这些标志，因此请先断开连接：
+
+```shell
+netbird down
+
+# Permissive mode
+netbird up --enable-pq-mlkem --pq-mlkem-strict=false
+
+# Strict mode
+netbird up --enable-pq-mlkem --pq-mlkem-strict
+```
+
+#### 在桌面应用中
+
+从 v0.85.1 起，打开 **设置 → 安全**，在 **加密** 下开启 **启用 ML-KEM**。宽松模式下保持关闭 **启用 ML-KEM 严格模式**；严格模式下则将其开启。注意配置文件可能仍保留此前 `netbird up --pq-mlkem-strict` 写入的严格模式，所以请检查。该设置会像 `netbird up --enable-pq-mlkem` 一样保存在配置文件中，并在下次客户端连接时生效：请断开后重新连接。
+
+ML-KEM 和 Rosenpass 不能同时运行，因此开启 **启用 ML-KEM** 会关闭 **启用 Rosenpass** 及其宽松模式，而开启 **启用 Rosenpass** 会关闭 ML-KEM。
+
+当 [MDM 策略](/client/mdm-integration)设置了某个开关（`mlkemEnabled`、`mlkemStrict`）时，对应开关会被隐藏；如果策略开启了 Rosenpass，ML-KEM 开关也会隐藏。这些开关只显示配置文件中的设置：守护进程环境变量和[账号设置](#set-a-minimum-mode-for-the-account)仍然可能让客户端运行 ML-KEM，甚至以严格模式运行，即使开关处于关闭状态。`netbird status` 会显示客户端实际运行的模式。
+
+#### 使用环境变量
+
+请在**守护进程**上设置环境变量，而不是在 CLI 上。它们会覆盖已保存的设置。参见[设置环境变量](/client/environment-variables#setting-environment-variables)。
+
+```shell
+# Permissive mode
+sudo netbird service reconfigure --service-env NB_ENABLE_PQ_MLKEM=true,NB_PQ_MLKEM_STRICT=false
+
+# Strict mode
+sudo netbird service reconfigure --service-env NB_ENABLE_PQ_MLKEM=true,NB_PQ_MLKEM_STRICT=true
+```
+
+在 Docker 中，将这些变量传给容器：
+
+```shell
+docker run -d --cap-add=NET_ADMIN --device /dev/net/tun \
+  -e NB_SETUP_KEY=<setup-key> \
+  -e NB_ENABLE_PQ_MLKEM=true \
+  -v netbird-client:/var/lib/netbird \
+  netbirdio/netbird:latest
+```
+
+| 变量 | 描述 |
+|---|---|
+| `NB_ENABLE_PQ_MLKEM` | `true` 启用 ML-KEM 交换。默认 `false`。 |
+| `NB_PQ_MLKEM_STRICT` | `true` 选择严格模式。默认 `false`（宽松模式）。仅在启用 ML-KEM 时生效。 |
+| `NB_PQ_MLKEM_LOG_LEVEL` | 交换日志级别：`trace`、`debug`、`info`、`warn`、`error`。默认 `info`。ML-KEM 日志仍会经过客户端日志级别过滤，因此只有客户端日志级别同样详细时，`debug` 和 `trace` 才会出现。 |
+
+<Note>
+    如果同时启用了 Rosenpass，ML-KEM 优先：Rosenpass 不会启动，客户端会记录一条警告。与不使用 ML-KEM 时一样，如果双方设置了 `--preshared-key`，则需使用相同的值。
+</Note>
+
+### 为账号设置最低模式
+
+如果不想逐个修改客户端，而是为所有对等节点开启 ML-KEM，请前往 NetBird 控制台的 [**设置 → 客户端**](/manage/settings/clients#post-quantum-key-exchange)，在 **后量子密钥交换** 下选择模式并点击 **保存更改**。这会设置账号设置 `pq_mlkem_mode`，即[模式如何选择](#how-the-mode-is-chosen)中所述的最低要求。该功能需要 NetBird 管理服务 v0.85.0 或更高版本，旧版客户端会忽略它。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/client/post-quantum-key-exchange/dashboard-account-setting.png" alt="NetBird 控制台“设置 > 客户端”中的后量子密钥交换设置，设为严格并显示警告" className="imagewrapper-big"/>
+</p>
+
+**关闭**表示由每个对等节点自己的设置决定。选择 **严格** 时会显示警告：对等节点将无法访问不运行 ML-KEM 的对等节点，因此请在所有客户端都支持后再设置。
+
+### 检查状态
+
+`netbird status` 会显示配置的机制，`netbird status -d` 还会显示每个对等节点的隧道是否受到保护：
+
+```text
+Peers detail:
+ peer-a.netbird.cloud:
+  NetBird IP: 100.64.0.2
+  Status: Connected
+  ...
+  Quantum resistance: true
+
+...
+Quantum resistance: true
+Quantum resistance mechanism: ML-KEM strict
+```
+
+当某个对等节点未受保护时，该行会说明原因，例如 `false (ML-KEM: not converged yet, or peer does not run the exchange)`。
+
+机制一行显示客户端实际运行的模式，包括管理服务设置的[最低要求](#how-the-mode-is-chosen)。如果客户端无法打开 ML-KEM 端口，宽松模式会在没有 ML-KEM 的情况下继续运行，严格模式则会阻止客户端启动。
+
+要再次关闭 ML-KEM，请在开启它的来源中撤销：在桌面应用中关闭 **启用 ML-KEM**，或执行以下示例：
+
+```shell
+# Saved with netbird up
+netbird down
+netbird up --enable-pq-mlkem=false
+
+# Set in the daemon environment
+sudo netbird service reconfigure --service-env NB_ENABLE_PQ_MLKEM=false
+```
+
+当 MDM 策略或管理服务的账号设置要求时，对等节点会保持使用 ML-KEM，参见[模式如何选择](#how-the-mode-is-chosen)。
+
+### 模式如何选择
+
+客户端会按顺序从第一个设置了对应选项的来源读取启用和严格设置：
+
+1. [MDM 策略](/client/mdm-integration)：`mlkemEnabled` 和 `mlkemStrict`。无法读取的 `mlkemStrict` 视为 `true`；无法读取的 `mlkemEnabled` 会被忽略。
+2. 守护进程环境变量：`NB_ENABLE_PQ_MLKEM` 和 `NB_PQ_MLKEM_STRICT`。
+3. 配置文件：由 `netbird up --enable-pq-mlkem` 和 `--pq-mlkem-strict` 或桌面应用开关保存。
+
+严格模式仅在启用了 ML-KEM 时生效。之后 NetBird 管理服务可以在此基础上提高要求：账号设置 `pq_mlkem_mode`（`off`、`permissive` 或 `strict`）是最低要求，每个对等节点运行其自身模式与该最低要求中更严格的一个。管理服务可以开启 ML-KEM 或将其设为严格，但永远不会在对等节点上关闭它或放宽要求，内嵌代理对等节点最高只能运行宽松模式。当最低要求变化时，客户端会重新启动连接以应用它。
+
+### 工作原理
+
+1. 当两个对等节点连接时，它们执行混合密钥交换 **X25519 + ML-KEM-1024**：按照 [draft-ietf-tls-ecdhe-mlkem](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/) 的构造，将 ML-KEM-1024（FIPS 203）与 X25519 结合。对于只能观察交换过程的攻击者来说，无论现在还是将来，只要两种算法中至少有一种未被攻破（无论是被量子计算机还是经典密码分析的进展攻破），密钥就能保持秘密。
+2. 交换内容放在对等节点原本就通过信令服务相互发送的 offer 和 answer 中，这些消息使用对等节点的 WireGuard 密钥端到端加密。当不发起交换的对等节点发送第一个 offer 时，另一个对等节点会回复自己的 offer，这会增加一条信令消息。密钥在配置连接之前派生，因此首次 WireGuard 握手通常就已经使用它。
+3. 双方使用 HKDF-SHA256 从两个共享秘密派生出相同的 WireGuard 预共享密钥。该密钥与交换记录以及双方的 WireGuard 公钥绑定，因此不能复用于另一对对等节点或另一次交换。通过 `--preshared-key` 设置的预共享密钥也会混入其中。
+4. 在流量传输期间，每次 WireGuard 重新生成密钥（约每两分钟）时，双方都会直接通过隧道本身在 NetBird 接口的 UDP 端口 `51833` 上重复交换，并切换到新密钥。轮换消息使用由当前预共享密钥派生的密钥进行认证。在用户态和 netstack 模式下，空闲隧道会停止轮换，因此[惰性连接](/manage/peers/lazy-connection)仍可回到空闲状态。在内核模式（使用 WireGuard 内核模块的 Linux）下，客户端无法区分用户流量与保活消息，因此只要隧道开启，交换就会持续进行。
+
+始终由同一个对等节点（也就是控制连接建立的一方）发起交换，因此双方最终总会得到唯一的密钥。
+
+### 什么是预共享密钥，以及它如何派生
+
+预共享密钥来自客户端中的独立库 [`client/internal/pqkem`](https://github.com/netbirdio/netbird/tree/main/client/internal/pqkem)。该库并不关心其输出如何使用：它与其他对等节点执行 X25519 + ML-KEM-1024 交换，并返回一个本身即具备后量子安全性的 32 字节秘密。
+
+WireGuard 是该秘密的使用方。每次握手时，它运行自己的 Noise 密钥交换（同样基于 X25519），并将预共享密钥混入会话密钥。预共享密钥并不依赖这一步：在 WireGuard 使用它之前，它就已经具备后量子安全性。
+
+在库内部将 X25519 与 ML-KEM 结合，可以保证除非两者都被攻破，否则秘密始终安全。ML-KEM 能抵御量子计算机，但直到 2024 年才被标准化；X25519 经过了大约二十年的检验，但会被量子计算机攻破。将它们结合意味着，未来无论在哪个算法中发现弱点（例如较新的 ML-KEM 或其实现中的缺陷），都不会单独暴露密钥。
+
+<Note>
+    只有预共享密钥是后量子的。对等节点身份验证仍依赖 WireGuard 密钥和信令服务的端到端加密，两者都基于 X25519。事后攻破 X25519 不会暴露密钥，但如果在交换进行时就能攻破它，攻击者可以冒充对等节点参与交换。ML-KEM 无法防范这种情况。
+</Note>
+
+<Note>
+    客户端自行在 NetBird 接口的 UDP 端口 `51833` 上接受入站流量，因此访问控制策略无需允许该端口。如果端口已被占用，客户端会选择另一个端口并告知其他对等节点。
+</Note>
+
+## Rosenpass（已弃用）
+
+<Warning>
+    Rosenpass 支持已弃用，可能会在未来版本中移除。请勿在新部署中启用它。从 v0.82.0 起，使用 `--enable-rosenpass` 或 `--rosenpass-permissive` 时 `netbird up` 会打印弃用警告，桌面应用也会在 **设置 → 安全** 下显示提示。
+</Warning>
+
+客户端还可以通过内嵌的 [Rosenpass](https://rosenpass.eu) 服务器（自 v0.25.4 起）轮换 WireGuard 预共享密钥。它仍然可用，但可能会在未来版本中移除。可以通过 `netbird up --enable-rosenpass`、桌面应用 **设置 → 安全** 下的 **启用 Rosenpass**（v0.85 之前名为 **启用抗量子能力**）、iOS 和 Android 应用 **设置 → 高级** 下的同名选项，或 `rosenpassEnabled` [MDM 键](/client/mdm-integration)开启。开启 Rosenpass 的对等节点只会连接同样运行它的对等节点，除非开启了宽松模式。
+
+### 禁用 Rosenpass
+
+关闭桌面应用 **设置 → 安全** 下的 **启用 Rosenpass**（v0.85 之前名为 **启用抗量子能力**），或 iOS 和 Android 应用 **设置 → 高级** 下的同名选项。如果开关缺失或呈灰色，说明你的组织通过 MDM 管理它（通过 `rosenpassEnabled` 或[只读模式](/client/mdm-integration#disableUpdateSettings)），只读模式还会拒绝下面的 CLI 命令。请联系管理员更改策略。否则，在 CLI 中运行：
+
+```bash
+netbird down
+netbird up --enable-rosenpass=false
+```
+
+### 迁移到 ML-KEM
+
+当某个对等节点启用 ML-KEM 时，它的 Rosenpass 会停止，因此仍处于严格 Rosenpass 模式的对等节点将无法再连接到它。请按以下顺序迁移整个网络：
+
+1. 在每个对等节点上开启 Rosenpass [宽松模式](#enable-permissive-mode)。对于由 MDM 管理的节点，请在策略中设置 `rosenpassPermissive`。
+2. 逐个对等节点以宽松模式[启用 ML-KEM](#enable-ml-kem)。先确认没有任何设置会让它变为严格：没有 `NB_PQ_MLKEM_STRICT`，没有 `mlkemStrict` 策略，也没有严格的账号设置，详见[模式如何选择](#how-the-mode-is-chosen)。
+3. 在每个对等节点上[禁用 Rosenpass](#disable-rosenpass)。对于由 MDM 管理的节点，请在策略中将 `rosenpassEnabled` 设为 `false`。
+4. 仅在所有对等节点都运行 ML-KEM 之后，才将 ML-KEM 切换为严格模式。
+
+### 启用宽松模式
+
+对于仍在使用 Rosenpass 的环境，宽松模式允许其节点通过不带后量子密钥的标准 WireGuard 连接来连接到未启用 Rosenpass 的对等节点：
+
+```bash
+netbird down
+netbird up --enable-rosenpass --rosenpass-permissive
+```
+
+## 后量子 TLS
+
+ML-KEM 和 Rosenpass 保护对等节点之间的 WireGuard 隧道。启用它们不会改变与 NetBird 服务器之间的 TLS 连接，TLS 会协商自己的密钥交换。TLS 1.3 可以使用混合的 `X25519MLKEM768` 组，它将 X25519 与 ML-KEM-768 结合。客户端和终止 TLS 的服务器都必须支持它。如果客户端不支持，只要双方有共同支持的组，服务器就会协商经典组。
+
+对于自托管部署，由终止 TLS 的组件决定可用的组：如果有 CDN 或负载均衡器在你的反向代理前面终止 TLS，则由它决定；否则由反向代理决定。有关支持它的 Traefik、Caddy 和 Nginx 版本、自定义 TLS 设置以及验证命令，请参阅[自托管反向代理的后量子 TLS](/selfhosted/external-reverse-proxy#post-quantum-tls)。
+
+`netbird status -d` 中的 **抗量子** 行报告的是与各个对等节点之间的隧道，而不是与服务器之间的 TLS 密钥交换。证书认证也是独立的：协商 `X25519MLKEM768` 并不会让 RSA 或 ECDSA 证书具备后量子安全性。
+
+## 开始使用
+<div>
+    <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
+</div>
+
+- 请务必在 [GitHub 上给我们点星](https://github.com/netbirdio/netbird)
+- 在 [X 上关注我们](https://x.com/netbird)
+- 加入我们的 [Discord 服务器](https://docs.netbird.io/discord-url)
+- 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

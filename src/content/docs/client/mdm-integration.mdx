@@ -43,6 +43,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 | 你想做到 | 设置 | 须知 |
 | --- | --- | --- |
 | 让每台设备都使用你的管理服务 | 将 [`managementURL`](#managementURL) 设为你的服务器 URL | 固定的是服务器，而非账户：用户仍可以在该服务器上登出并登录另一个账户。 |
+| 无需用户登录即可注册设备 | 将 [`setupKey`](#setupKey) 设为[设置密钥](/manage/peers/register-machines-using-setup-keys)，并将 [`managementURL`](#managementURL) 设为你的服务器 | 仅限 Windows 和 macOS。除非同时设置 `managementURL`，否则忽略。只要密钥位于策略中，每当服务器不认识该设备时就会使用它。本地用户可以读取该密钥。 |
 | 让设备在开机时自动连接 | 将 [`disableAutoConnect`](#disableAutoConnect) 设为 `false` | 用户仍可以手动断开。 |
 | 让用户手动连接 | 将 [`disableAutoConnect`](#disableAutoConnect) 设为 `true` | 客户端以断开状态启动；用户点击 **连接** 或运行 `netbird up`。 |
 | 阻止 NetBird 应用登录时打开 | 将 [`disableAutostart`](#disableAutostart) 设为 `true` | 后台服务仍会运行。用户可以重新开启登录时启动，但应用下次启动时会再次关闭它。 |
@@ -107,7 +108,8 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 | 你想做到 | 设置 | 须知 |
 | --- | --- | --- |
 | 为每条连接添加预共享密钥 | [`preSharedKey`](#preSharedKey) | 每个对等节点（包括路由对等节点和服务器）都需要相同的密钥，否则无法互连。本地用户可以读取该密钥。 |
-| 添加后量子保护 | 将 [`rosenpassEnabled`](#rosenpassEnabled) 和 [`rosenpassPermissive`](#rosenpassPermissive) 设为 `true` | 宽松模式让没有 Rosenpass 的对等节点仍能连接。当所有对等节点都运行 Rosenpass 后请移除它。 |
+| 添加后量子保护 | 将 [`mlkemEnabled`](#mlkemEnabled) 设为 `true` | 不运行 ML-KEM 的对等节点仍可连接，但不使用后量子密钥。仅当设备必须访问的所有对等节点都运行 ML-KEM 后，才添加 [`mlkemStrict`](#mlkemStrict)。 |
+| 为仍在使用 Rosenpass 的设备保留 Rosenpass（已弃用） | 将 [`rosenpassEnabled`](#rosenpassEnabled) 和 [`rosenpassPermissive`](#rosenpassPermissive) 设为 `true` | 宽松模式让没有 Rosenpass 的对等节点仍可连接。请规划迁移到 ML-KEM。 |
 
 ### 支持与监控
 
@@ -133,7 +135,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 
 ## 推荐策略
 
-从与设备组匹配的那一列开始，然后根据你的安全态势增删键。**绝不<strong> 表示该键会损坏这类设备；</strong>不需要** 表示该组没有理由设置它。将每条策略发送给一个设备组，并让路由对等节点远离任何接收 `blockInbound` 或 `disableServerRoutes` 的组。
+从与设备组匹配的那一列开始，然后根据你的安全态势增删键。**绝不** 表示该键会损坏这类设备；**不需要** 表示该组没有理由设置它。将每条策略发送给一个设备组，并让路由对等节点远离任何接收 `blockInbound` 或 `disableServerRoutes` 的组。
 
 | 键 | 用户设备 | 共享或信息亭设备 | 路由对等节点和服务器 |
 | --- | --- | --- | --- |
@@ -158,6 +160,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 除非有特定理由，否则请省略这些键：
 
 - `preSharedKey`、`rosenpassEnabled`、`rosenpassPermissive`：每个都必须在所有对等节点上匹配，否则设备会失去连接。参见 [加密键](#encryption-keys)。
+- `mlkemStrict`：会将该设备与所有不运行 ML-KEM 的对等节点隔绝。
 - `disableClientRoutes`：会切断设备与所有网络资源和出口节点的连接。
 - `wireguardPort`：默认设置几乎适合所有设备群。
 - `extraIFaceBlackList`：内置列表已经涵盖 Docker、其他 VPN 和回环。
@@ -241,7 +244,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 
 ### 用户看到的内容
 
-自 NetBird v0.75.0 起，桌面应用会 **隐藏** 被固定设置的控件，而不是将其灰显。使用用户设备基线时，服务器地址字段会消失。只读模式会移除 **网络**、**安全**、**SSH** 和 **高级** 设置选项卡，`disableProfiles` 会移除 **配置文件<strong> 选项卡。</strong>常规**、**故障排查** 和 **关于<strong> 仍然存在，</strong>连接** 按钮仍然可用。
+自 NetBird v0.75.0 起，桌面应用会 **隐藏** 被固定设置的控件，而不是将其灰显。使用用户设备基线时，服务器地址字段会消失。只读模式会移除 **网络**、**安全**、**SSH** 和 **高级** 设置选项卡，`disableProfiles` 会移除 **配置文件** 选项卡。**常规**、**故障排查** 和 **关于** 仍然存在，**连接** 按钮仍然可用。
 
 在 CLI 上，更改被固定的设置会失败并返回上述错误。[`disableUpdateSettings`](#disableUpdateSettings)、[`disableProfiles`](#disableProfiles) 和 [`disableNetworks`](#disableNetworks) 键有各自的错误，列在 [故障排查](#troubleshooting) 下。
 
@@ -251,7 +254,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 
 ## 策略键参考
 
-客户端可识别 49 个键。下面按它们所做的工作分组，从几乎每次部署都需要的键开始。在某个平台上没有意义的键（例如 iOS 上的 `allowServerSSH`）在该平台会被忽略，因此同一份载荷可以安全地发送给所有平台。
+客户端可识别 53 个键。下面按它们所做的工作分组，从几乎每次部署都需要的键开始。在某个平台上没有意义的键（例如 iOS 上的 `allowServerSSH`）在该平台会被忽略，因此同一份载荷可以安全地发送给所有平台。
 
 键名在 plist 和应用配置载荷中为 camelCase。在 Windows 上，注册表值名称和组策略模板使用 PascalCase（`ManagementURL`、`BlockInbound`）；两种形式都能识别，且名称匹配不区分大小写。在组策略编辑器中，每条策略都以该键的通俗名称命名，例如 `blockInbound` 对应 **阻止入站**。
 
@@ -267,15 +270,19 @@ Windows 上每个键的注册表类型参见 [在 Windows 上强制实施设置]
 
 ### 服务器和启动键
 
-几乎每次部署都会设置 `managementURL`。另外两个键分别决定 NetBird 是否连接、其应用是否打开。
+几乎每次部署都会设置 `managementURL`。`setupKey` 无需用户即可注册设备，另外两个键分别决定 NetBird 是否连接、其应用是否打开。
 
 | 键 | 类型 | 作用 |
 | --- | --- | --- |
 | <span id="managementURL"></span>`managementURL` | string | 客户端连接的管理服务器，例如 NetBird 云版为 `https://api.netbird.io:443`，自托管服务器为 `https://netbird.example.com:443`。必须以 `http://` 或 `https://` 开头；不带端口的 URL 会补上 `:443`（或 `:80`）。无效 URL 会被记录并忽略，客户端保留其先前的服务器。 |
+| <span id="setupKey"></span>`setupKey` | string | 客户端在管理服务器不认识该设备时用于注册的[设置密钥](/manage/peers/register-machines-using-setup-keys)，因此新设备首次启动即可加入账户，无需任何人登录；除非 [`disableAutoConnect`](#disableAutoConnect) 为 `true`，此时会在用户首次连接时加入。这也包括已从账户移除或已登出的设备。服务器已认识的设备永远不会消耗该密钥的使用次数，因此重启不会用尽密钥。被服务器拒绝的密钥（例如已过期、被吊销或已用尽）只会尝试一次并记录为警告；随后客户端等待登录，并在策略变化、服务重启或用户再次连接时重试。当 `disableAutoConnect` 设为 `true` 时，服务重启不会重试。除非策略同时将 [`managementURL`](#managementURL) 设为带主机的有效 URL，否则该键会被忽略并在日志中产生警告。日志中会脱敏。仅限 Windows 和 macOS。 |
 | <span id="disableAutoConnect"></span>`disableAutoConnect` | boolean | `true`：客户端在服务启动时不连接，因此用户必须点击 **连接** 或运行 `netbird up`。`false`：固定 [启动时连接](/client/connect-on-startup) 为开启，使客户端始终在开机时连接。 |
 | <span id="disableAutostart"></span>`disableAutostart` | boolean | `true`：桌面应用不会在登录时自行打开。应用每次启动都会移除其登录项（Windows 的 `Run` 注册表键或 macOS 的登录项），全新安装时也不会创建。后台服务不受影响。仅限桌面应用。 |
 
 - **`managementURL` 固定的是服务器，而非账户。** NetBird 云版从 `https://api.netbird.io:443` 为所有账户提供服务，因此在云版上此键阻止用户将客户端指向另一台服务器，但不能阻止其登录另一个云版账户。没有任何键能固定账户：即使 `managementURL`、`disableProfiles` 和 `disableUpdateSettings` 都被固定，`netbird logout` 后接 `netbird up --setup-key <key>` 仍可将设备转移到同一服务器上的另一个账户。登录了其他账户的设备无法访问你的资源，因为你的访问策略不适用于它。
+- **`setupKey` 可被每个本地用户读取**，如果它来自域组策略，还可被每个域用户读取（域组策略将其存储在 SYSVOL 中）。任何读到它的人都可以将其他机器注册到你的账户。请使用带使用次数上限的可复用密钥，并为设备重新注册留出余量，因为每次注册都会消耗一次使用次数，包括移除后或 `netbird logout` 之后的注册。请设置较短的有效期，并配置只授予新设备所需权限的自动组。一次性密钥只会注册第一个使用它的设备。
+- **只要 `setupKey` 位于策略中，它就会让设备留在你的账户中。** 被移除对等节点的设备，或其用户运行 `netbird logout` 的设备，会再次使用密钥注册，最迟在下次服务启动或策略变更时进行（只要服务器仍接受该密钥）。当 [`disableAutoConnect`](#disableAutoConnect) 设为 `true` 时，它会等待用户连接或策略变更，而不是在服务启动时注册。要永久移除某台设备，请先从它的策略中移除该密钥或吊销密钥。
+- **`setupKey` 需要在同一策略中包含 `managementURL`。** 客户端会将密钥发送到当前活动配置文件使用的管理服务器；如果没有固定 URL，用户可能将配置文件指向自己运行的服务器，该服务器会收到密钥并可能将机器注册到你的账户。因此，除非策略同时将 `managementURL` 设为带主机的有效 URL，否则客户端会忽略 `setupKey` 并记录警告。
 - **`disableAutostart` 只在应用启动时起作用。** 应用设置中的 **登录时启动 NetBird UI** 开关仍可使用。重新开启的用户会在下次登录时看到应用，而应用一打开就会再次移除该登录项。推送 `false` 不会开启登录时启动；它只是阻止应用移除登录项。
 
 ### 客户端应用键
@@ -351,22 +358,26 @@ Windows 上每个键的注册表类型参见 [在 Windows 上强制实施设置]
 | --- | --- | --- |
 | <span id="keepConnectedOnQuit"></span>`keepConnectedOnQuit` | boolean | `true`：退出应用后 NetBird 保持连接。`false`：退出应用时断开 NetBird。会隐藏应用设置中的对应开关。 |
 | <span id="disableNotifications"></span>`disableNotifications` | boolean | `true`：应用不显示任何通知，包括新版本可用通知。客户端标记为关键级别的警报仍会显示。 |
+| <span id="disableUpdateNotifications"></span>`disableUpdateNotifications` | boolean | `true`：客户端停止宣告新版本，因此应用不显示新的更新指示器、托盘图标或通知。已经显示的通知不会被撤回。`false`：即使服务使用 `--disable-update-notifications` 安装，也会宣告新版本。由管理服务驱动的更新检测和安装不受影响。覆盖 `--disable-update-notifications`。 |
 | <span id="defaultLanguage"></span>`defaultLanguage` | string | 应用启动时使用的语言，以语言代码表示，如 `en`、`de`、`it` 或 `zh-CN`。这是一个默认值：参见 [默认键](#default-keys)。应用未提供的语言会被记录并忽略。 |
 | <span id="defaultViewMode"></span>`defaultViewMode` | string | `default` 或 `advanced`：应用启动时使用的视图。这是一个默认值。[`disableAdvancedView`](#disableAdvancedView) 优先于它。 |
 | <span id="defaultTheme"></span>`defaultTheme` | string | `system`、`light` 或 `dark`。这是一个默认值。 |
 
 ### 加密键
 
-这些键更改连接的加密方式。预共享密钥，以及非宽松模式下的 Rosenpass，必须在连接两端匹配，因此只发送给部分设备群的键可能使该部分与其他设备断开。
+这些键更改连接的加密方式。预共享密钥、非宽松模式下的 Rosenpass 以及严格模式下的 ML-KEM 必须在连接两端匹配，因此只发送给部分设备群的键可能使该部分与其他设备断开。
 
 | 键 | 类型 | 作用 |
 | --- | --- | --- |
 | <span id="preSharedKey"></span>`preSharedKey` | string | 混入该设备建立的每条连接的 WireGuard 预共享密钥。只有配置了 **相同** 密钥的对等节点才能互连。日志中会脱敏，且客户端 API 绝不返回。 |
-| <span id="rosenpassEnabled"></span>`rosenpassEnabled` | boolean | 开启 [Rosenpass](/client/post-quantum-cryptography)，这是一种后量子密钥交换，每两分钟轮换一次新的预共享密钥。实验性功能。开启 Rosenpass 的设备无法与没有 Rosenpass 的对等节点连接，除非同时开启 `rosenpassPermissive`。 |
+| <span id="mlkemEnabled"></span>`mlkemEnabled` | boolean | 开启 [ML-KEM](/client/post-quantum-key-exchange#ml-kem)，它会与每个同样运行它的对等节点派生后量子预共享密钥，并以经典方式连接其他对等节点。优先于 `NB_ENABLE_PQ_MLKEM` 和配置文件设置。无法读取的值会被忽略。 |
+| <span id="mlkemStrict"></span>`mlkemStrict` | boolean | 在 ML-KEM 开启时，在任意对等节点的后量子密钥就位之前阻止与其的流量，因此不运行 ML-KEM 的对等节点完全无法连接。无法读取的值会被视为 `true`。 |
+| <span id="rosenpassEnabled"></span>`rosenpassEnabled` | boolean | 开启 [Rosenpass](/client/post-quantum-key-exchange)，这是一种后量子密钥交换，每两分钟轮换一次新的预共享密钥。实验性功能。开启 Rosenpass 的设备无法与没有 Rosenpass 的对等节点连接，除非同时开启 `rosenpassPermissive`。 |
 | <span id="rosenpassPermissive"></span>`rosenpassPermissive` | boolean | 在 Rosenpass 开启时，允许此设备与不运行 Rosenpass 的对等节点回退到标准 WireGuard 连接，同时与运行 Rosenpass 的对等节点继续使用 Rosenpass。 |
 
 - **预共享密钥会把你的网络一分为二。** 有密钥的设备和没有密钥的设备无法互连。如果你只向笔记本推送 `preSharedKey`，它们将失去与所有没有相同密钥的路由对等节点和服务器的连接。仅在所有对等节点（包括路由对等节点和服务器）都获得相同密钥时使用它。
 - **预共享密钥对本地用户并不隐藏。** 默认情况下，标准用户可以读取 Windows 上的 NetBird 策略键，macOS 托管偏好文件也对所有用户可读。请将该密钥视为额外的保护层，绝不要将其当作只有管理员知道的凭据。
+- **要推出 ML-KEM，请先不要启用严格模式。** 仅推送 `mlkemEnabled: true`，使设备仍能访问尚未运行 ML-KEM 的对等节点；当所有对等节点都运行它后，再添加 `mlkemStrict: true`。NetBird 管理服务中的账户设置也可以作为本策略之上的最低要求，为所有对等节点开启 ML-KEM 或将其设为严格；参见[模式如何选择](/client/post-quantum-key-exchange#how-the-mode-is-chosen)。
 - **推出 Rosenpass 时，请先从宽松模式开始。** 推送 `rosenpassEnabled: true` 并同时推送 `rosenpassPermissive: true`，使尚未安装 Rosenpass 的设备仍能连接。当所有对等节点都运行 Rosenpass 后，再移除宽松模式。
 
 ### 支持与监控键

@@ -31,7 +31,7 @@ NetBird 有八种用户角色——`Owner`、`Admin`、`Network Admin`、`Billin
 
 **图例：** ✅ = 完全访问 · 📖 = 只读 · ❌ = 无访问
 
-<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>1</sup> `User` 只能看到自己拥有的对等节点以及被允许连接的对等节点。
+<sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>1</sup> 开启 **限制普通用户的控制台**（新账户的默认设置）时，`User` 看不到任何对等节点。关闭该设置后，**对等节点**列表会显示其自己的对等节点，每个自有对等节点上的 **可访问对等节点** 选项卡会显示与之共享访问策略（任一方向）的对等节点。
 
 <sup style={{fontSize: '0.9em', fontWeight: 'bold'}}>2</sup> `Billing Admin` 的设置访问权限仅限于 **Plans & Billing**（套餐与账单）和 **Invoices**（发票）。
 
@@ -74,7 +74,7 @@ NetBird 有八种用户角色——`Owner`、`Admin`、`Network Admin`、`Billin
 
 ## User
 
-`User` 的访问权限有限：他们可以查看自己拥有的对等节点以及被允许连接的其他对等节点。
+当 **Settings**（设置）→ **Permissions**（权限）中的 **限制普通用户的控制台** 关闭时，**对等节点**列表只显示用户自己的对等节点。每个自有对等节点详情页上的 **可访问对等节点** 选项卡会显示与之共享访问策略（任一方向）的对等节点。新账户默认开启该限制。开启后，`User` 无法在控制台中查看任何对等节点。
 
 ## Agent Network Admin
 
@@ -117,7 +117,7 @@ NetBird 有八种用户角色——`Owner`、`Admin`、`Network Admin`、`Billin
 <p>
   <img src="https://docs.netbird.io/docs-static/img/manage/team/user-update-role.png" alt="用户角色下拉列表" className="imagewrapper-big"/>
 </p>
-点击 `Save`（保存）按钮以应用更改。
+点击 `Save Changes`（保存更改）按钮以应用更改。
 <Note>
     只有具有 `Owner` 角色的用户才能将另一用户分配为 `Owner`；此操作会将 `Owner` 角色转移给该用户，使当前用户成为 `Admin`。
 </Note>
@@ -129,5 +129,5 @@ NetBird 有八种用户角色——`Owner`、`Admin`、`Network Admin`、`Billin
 
 - 请务必在 [GitHub 上为我们加星](https://github.com/netbirdio/netbird)
 - 在 [X 上关注我们](https://x.com/netbird)
-- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url)或 [Discord 服务器](https://docs.netbird.io/discord-url)
+- 加入我们的 [Discord 服务器](https://docs.netbird.io/discord-url)
 - 查看 NetBird 在 GitHub 上的[最新版本](https://github.com/netbirdio/netbird/releases)

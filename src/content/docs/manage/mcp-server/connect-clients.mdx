@@ -24,7 +24,7 @@ export const description =
 然后选择客户端的登录方式：
 
 - **OAuth（推荐）。** 只需添加 URL。客户端会在您的浏览器中打开 NetBird 同意页面，您可以在其中选择只读或读写访问权限，然后用平常的 NetBird 登录凭据登录。您无需接触令牌。登录有效期为 30 天。
-- **个人访问令牌。** 适用于没有浏览器登录功能的客户端、脚本和服务用户。[创建令牌](/manage/public-api#creating-an-access-token)，并在 `Authorization` 头中以 `Token nbp_...` 的形式发送。NetBird 也接受 `Bearer nbp_...`。令牌始终携带其用户的完整权限。拥有 `User`、`Agent Network Admin` 或 `Usage Viewer` 角色的用户无法创建令牌，因此他们使用 OAuth 连接。
+- **个人访问令牌。** 适用于没有浏览器登录功能的客户端、脚本和服务用户。[创建令牌](/manage/public-api#creating-an-access-token)，并在 `Authorization` 头中以 `Token nbp_...` 的形式发送。NetBird 也接受 `Bearer nbp_...`。令牌始终携带其用户的完整权限。拥有 `User`、`Agent Network Admin`、`Usage Viewer`、`Auditor` 或 `Billing Admin` 角色的交互式用户无法创建令牌，因此他们使用 OAuth 连接。
 
 <Note>
     在自托管部署中，管理员完成配置后 OAuth 登录才可用。如果您的客户端报告服务器不支持 OAuth，或登录失败，请使用个人访问令牌，并请管理员检查 [OAuth 设置](/selfhosted/maintenance/mcp-server#set-up-sign-in)。

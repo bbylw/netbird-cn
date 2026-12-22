@@ -5,7 +5,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 # 升级自托管 NetBird 安装
 
-本指南介绍 NetBird 升级以及[更新 Traefik 和 CrowdSec](#upgrading-traefik-and-crowd-sec)，包括从市场镜像创建的部署。请在包含 `docker-compose.yml` 的目录中运行命令（在 [Vultr](/selfhosted/marketplaces/vultr) 上是 `/opt/netbird`）。
+本指南介绍 NetBird 升级、[更新 Traefik 和 CrowdSec](#upgrading-traefik-and-crowd-sec) 以及[旧版 Caddy 部署](#upgrading-legacy-caddy-deployments)，包括从市场镜像创建的部署。请在包含 `docker-compose.yml` 的目录中运行命令（在 [Vultr](/selfhosted/marketplaces/vultr) 上是 `/opt/netbird`）。
 
 ## 检查更新
 
@@ -34,7 +34,7 @@ curl 'https://your-netbird-domain/api/instance/version' \
 }
 ```
 
-控制台指示器和版本 API 只涵盖 NetBird 组件。它们不会报告 Traefik、CrowdSec 或可选的 Traefik CrowdSec bouncer 插件的更新。请按下文所述单独检查这些项目的发布版本。
+控制台指示器和版本 API 只涵盖 NetBird 组件。它们不会报告 Traefik、Caddy、CrowdSec 或可选的 Traefik CrowdSec bouncer 插件的更新。请按下文所述单独检查这些项目的发布版本。
 
 ## 查看发布说明
 
@@ -95,7 +95,7 @@ Traefik 和 CrowdSec 有各自的发布周期。升级 NetBird 不会更新它�
 
 | 组件 | 版本 |
 | --- | --- |
-| 捆绑的 Traefik | `traefik:v3.7.18` |
+| 捆绑的 Traefik | `traefik:v3.7.23` |
 | CrowdSec | `crowdsecurity/crowdsec:v1.8.1` |
 | Traefik CrowdSec bouncer 插件 | `v1.7.1` |
 
@@ -105,7 +105,7 @@ Traefik 和 CrowdSec 有各自的发布周期。升级 NetBird 不会更新它�
 
 你可以在每个 GitHub 仓库中使用 **Watch → Custom → Releases** 订阅发布通知。规划更新时，除了安装程序默认值，还要检查安全公告和上游支持状态。
 
-完整的版本标签（如 `traefik:v3.7.18` 和 `crowdsecurity/crowdsec:v1.8.1`）会选择特定版本。次版本标签（如 `traefik:v3.7`）可能在不修改 Compose 的情况下拉取更新的补丁镜像。对于受控上线，请对所有镜像使用完整版本标签，或在需要不可变引用时使用镜像摘要，并在验证后有意地更新它们。
+完整的版本标签（如 `traefik:v3.7.23` 和 `crowdsecurity/crowdsec:v1.8.1`）会选择特定版本。次版本标签（如 `traefik:v3.7`）可能在不修改 Compose 的情况下拉取更新的补丁镜像。对于受控上线，请对所有镜像使用完整版本标签，或在需要不可变引用时使用镜像摘要，并在验证后有意地更新它们。
 
 ### 更改版本之前
 
@@ -136,9 +136,9 @@ Traefik 和 CrowdSec 有各自的发布周期。升级 NetBird 不会更新它�
 
 一次更改一个组件，以便识别退化。在 `docker-compose.yml` 中将该服务的 `image:` 编辑为你选定的版本或摘要，保留其现有环境、标签、网络和卷挂载。如果镜像是通过 Compose 变量提供的，请改为更新该变量。
 
-对于此次 Traefik 更新，在快速启动安装中将 `traefik` 服务设置为 `image: traefik:v3.7.18`。对于使用 `image: traefik:${NETBIRD_TRAEFIK_TAG}` 的企业安装，请在 Compose 项目的 `.env` 文件中设置 `NETBIRD_TRAEFIK_TAG=v3.7.18`。
+要在快速启动安装或从内嵌 Caddy 迁移的部署中升级 Traefik 3.7 系列，请将 `traefik` 服务设置为 `image: traefik:v3.7.23`。对于使用 `image: traefik:${NETBIRD_TRAEFIK_TAG}` 的企业安装，请在 Compose 项目的 `.env` 文件中设置 `NETBIRD_TRAEFIK_TAG=v3.7.23`。
 
-对于 Traefik，在重建容器前还要检查[请求头处理](#traefik-header-handling)和 [Docker 网络设置](#traefik-docker-network)。
+在重建 Traefik 之前，请检查[安全修复](#traefik-security-fixes)、[请求头处理](#traefik-header-handling)和 [Docker 网络设置](#traefik-docker-network)。
 
 应用配置前先验证：
 
@@ -162,6 +162,7 @@ docker compose logs --tail=100 crowdsec
 ```bash
 docker compose pull traefik
 docker compose up -d --no-deps traefik
+docker compose exec traefik traefik version
 docker compose logs --tail=100 traefik
 ```
 
@@ -192,18 +193,29 @@ docker compose logs --tail=100 traefik
 将 Traefik 回滚到早于 `v3.7.12` 的版本时，还要移除[Traefik 请求头处理](#traefik-header-handling)中添加的 `aliasHeadersStrategy` 参数。那些版本不识别该选项，会启动失败并报 `field not found, node: aliasHeadersStrategy`。
 
 <Warning>
-Traefik v3.0.0 至 v3.7.11 受请求头别名欺骗影响（[GHSA-rf44-j88r-hh8c](https://github.com/traefik/traefik/security/advisories/GHSA-rf44-j88r-hh8c)）。移除 `aliasHeadersStrategy` 使这些版本能够启动，会恢复该易受攻击的处理方式：客户端可以发送 Traefik 写入的某个请求头的别名，而将这些名称视为同一变量的后端会读取客户端的值而不是原本的值。不要让受影响的回滚版本暴露于不受信任的流量。服务恢复后，请回到 `v3.7.18` 或你已验证的更新版本，并将 `aliasHeadersStrategy` 设为 `delete`。
+Traefik v3.0.0 至 v3.7.11 受请求头别名欺骗影响（[GHSA-rf44-j88r-hh8c](https://github.com/traefik/traefik/security/advisories/GHSA-rf44-j88r-hh8c)）。移除 `aliasHeadersStrategy` 使这些版本能够启动，会恢复该易受攻击的处理方式：客户端可以发送 Traefik 写入的某个请求头的别名，而将这些名称视为同一变量的后端会读取客户端的值而不是原本的值。不要让受影响的回滚版本暴露于不受信任的流量。当你恢复已修补的版本时，请将 `aliasHeadersStrategy` 重新设为 `delete`。
 
-Traefik v3.0.0 至 v3.7.17 还受基于路径的授权绕过影响（[GHSA-cp28-5662-543f](https://github.com/traefik/traefik/security/advisories/GHSA-cp28-5662-543f)）。如果某个后端会剥离路径参数，且同时被一个未认证路由器和一个使用认证或授权中间件保护路径的路由器共享，则像 `/public/..;x/admin` 这样的请求可以绕过该中间件。使用受影响的回滚版本时请限制不受信任的流量，服务恢复后回到 `v3.7.18` 或你已验证的更新版本。
+Traefik v3.0.0 至 v3.7.17 还受基于路径的授权绕过影响（[GHSA-cp28-5662-543f](https://github.com/traefik/traefik/security/advisories/GHSA-cp28-5662-543f)）。如果某个后端会剥离路径参数，且同时被一个未认证路由器和一个使用认证或授权中间件保护路径的路由器共享，则像 `/public/..;x/admin` 这样的请求可以绕过该中间件。使用受影响的回滚版本时请限制不受信任的流量，直到你恢复到包含 [Traefik 安全修复](#traefik-security-fixes)的版本。
 </Warning>
 
 如果某个版本迁移了存储数据或配置，而旧版本无法读取，请在启动旧镜像之前停止受影响的服务并[恢复其升级前备份](/selfhosted/maintenance/backup)。更改镜像标签并不能撤销数据库迁移。
 
+### Traefik 安全修复
+
+对于 Traefik 3.7，请[更新镜像](#apply-the-update)到 `v3.7.23` 或更高的 3.7 补丁版本。对于 Traefik 3.8，请使用 `v3.8.3` 或更高的 3.8 补丁版本。这些版本修复了 2026 年 12 月 18 日发布的三项安全公告：
+
+- [Compress 中间件中的内存耗尽](https://github.com/traefik/traefik/security/advisories/GHSA-jh7r-pf92-7jp8)
+- [Kubernetes Ingress NGINX 提供程序中的外部认证绕过](https://github.com/traefik/traefik/security/advisories/GHSA-h7j7-gm2j-mq6j)
+- [终止 TLS 的 TCP 路由器上的 TLS 握手停滞](https://github.com/traefik/traefik/security/advisories/GHSA-7vpc-68c2-vjw4)
+
+捆绑配置未启用 Compress 或 Kubernetes Ingress NGINX 提供程序。可选的 NetBird Proxy TCP 路由器使用 TLS 透传。
+
+如果你添加了终止 TLS 的 TCP 路由器，请使用具有非零 [`respondingTimeouts.readTimeout`](https://doc.traefik.io/traefik/v3.7/reference/install-configuration/entrypoints/) 的入口点。修补后的版本会使用该值限制 TLS 握手。捆绑的 `websecure` 入口点为了支持长时间运行的 gRPC 流将其设为 `0`，从而禁用了该超时。
 ## 迁移说明
 
 ### Traefik 请求头处理
 
-Traefik v3.7.12 引入了 `aliasHeadersStrategy`，并在它未设置时发出警告。安装程序要求至少 `v3.7.13` 才包含该选项的请求头清理修复。升级到 `v3.7.18` 时，请在 `docker-compose.yml` 中现有的 `services.traefik.command` 列表里添加以下设置：
+Traefik v3.7.12 引入了 `aliasHeadersStrategy`，并在它未设置时发出警告。安装程序要求至少 `v3.7.13` 才包含该选项的请求头清理修复。请检查 `docker-compose.yml` 中 `services.traefik.command` 列表里是否已包含以下两项设置：
 
 ```yaml
       - '--entrypoints.web.http.aliasHeadersStrategy=delete'
@@ -260,6 +272,53 @@ docker compose restart netbird-server
 
 这样，只有你的反向代理被信任提供转发的客户端 IP 头，对等连接 IP 也会被正确记录。使用当前快速启动脚本创建的部署开箱即包含此设置。
 
+## 升级旧版 Caddy 部署
+
+使用 Zitadel 或 Dex 脚本创建的较旧部署可能会使用带浮动 `caddy` 或 `caddy:2` 镜像标签的 Caddy。该标签不会自动更新正在运行的容器。只升级 NetBird 服务可能会让 Caddy 保持不变。
+
+[Caddy 2.10.0](https://github.com/caddyserver/caddy/releases/tag/v2.10.0) 开始默认支持混合 `X25519MLKEM768` TLS 密钥交换。请将其视为具备该能力的最低版本；查看[发布说明](https://github.com/caddyserver/caddy/releases)后选择一个仍在维护的 Caddy 2 版本。协商结果还取决于客户端以及任何自定义 TLS 设置。
+
+1. 记录配置的镜像、正在运行的版本、镜像 ID 以及用于回滚的仓库摘要。以下命令假定 Compose 服务名为 `caddy`；如果不同，请替换为你的服务名：
+
+   ```bash
+   docker compose config --images
+   docker compose images caddy
+   docker compose exec caddy caddy version
+   docker image inspect <image-id> --format '{{json .RepoDigests}}'
+   ```
+
+   使用 `docker compose images caddy` 输出中的 Caddy 镜像 ID。[备份部署](/selfhosted/maintenance/backup)，包括 Compose 文件、环境文件、Caddyfile 和证书卷。
+
+   如果 `docker image inspect` 输出 `[]`，或者镜像是你在本地构建的，则没有可用于回滚的仓库摘要。从仓库拉取的镜像也可能输出 `[]`：在 Docker 的 containerd 镜像存储（Docker Engine 29 上可见）中，当标签被再次拉取并指向更新的镜像后会出现这种情况。在这些情况下，更新或重新构建之前，请为目标镜像 ID[打上本地回滚标签](https://docs.docker.com/reference/cli/docker/image/tag/#tag-an-image-referenced-by-id)：
+
+   ```bash
+   docker image tag <image-id> netbird-caddy:pre-upgrade
+   ```
+
+   在升级验证完成之前，请保留该标签及其镜像。
+
+2. 在设置 Caddy 版本的文件中选择你选定的发行版本。保留该服务现有的配置、网络和卷挂载。
+
+   - 如果 Caddy 服务没有 `build:` 条目，请将其 `image:` 设置为完整版本标签或摘要。
+   - 如果它在本地构建（包含 `build:` 条目），请保持 `image:` 不变，并在 Dockerfile 的每一行 `FROM caddy` 上设置完整版本标签。如果 Dockerfile 添加了 DNS 或其他模块，请将它们更新为与该版本兼容的版本。如果 `image:` 指定了仓库镜像（如 `caddy`），之后运行 `docker compose pull`（例如拉取整个栈）会用仓库镜像替换你的构建。任何包含 Caddy 的拉取之后，请再次运行 `docker compose build --pull caddy`，然后按照第 3 步重新创建 Caddy。
+
+3. 验证 Compose 配置、拉取镜像并重新创建 Caddy：
+
+   ```bash
+   docker compose config --quiet
+   docker compose pull caddy
+   docker compose up -d --no-deps caddy
+   docker compose exec caddy caddy version
+   docker compose logs --tail=100 caddy
+   ```
+
+   如果 Caddy 服务在本地构建（包含 `build:` 条目），请用 `docker compose build --pull caddy` 代替 `docker compose pull caddy`。不重新构建时，`docker compose up -d --no-deps caddy` 不会改变正在运行的容器。不使用 `--pull` 时，带 `caddy:2` 这类浮动标签的 `FROM` 行会基于缓存的旧基础镜像重新构建，从而保留旧版 Caddy。
+
+   重新创建 Caddy 会短暂中断经过它的流量。仅拉取不会替换正在运行的容器，`docker compose restart` 也不会应用新镜像。
+
+4. 验证控制台登录、API 访问、对等节点连通性和中继回退。检查 HTTPS 以及证书签发或续期，然后[验证 TLS 密钥交换](/selfhosted/external-reverse-proxy#check-the-negotiated-group)。如果你的 Caddy 配置设置了 `curves`，请保留默认值，或在显式列表中包含 `x25519mlkem768`。
+
+要回滚，请将 Caddy 服务的 `image:` 设置为记录的仓库摘要或完整版本标签。如果没有记录仓库摘要，请使用根据记录的镜像 ID 创建的 `netbird-caddy:pre-upgrade` 标签；不要拉取该本地标签。恢复更新期间更改的任何配置，然后重新创建 Caddy 服务并重复上述检查。请保留其证书卷。
 ## 旧版配置（独立容器）
 
 如果你的部署使用旧版独立容器配置（`management`、`signal`、`relay`、`coturn`），请改为拉取并重建这些容器：
@@ -280,7 +339,7 @@ docker compose pull proxy && docker compose up -d --force-recreate proxy
 
 ## 联系我们
 
-如有任何问题，欢迎在 [Slack](https://docs.netbird.io/slack-url) 或 [Discord](https://docs.netbird.io/discord-url) 上联系我们。
+如有任何问题，欢迎在 [Discord](https://docs.netbird.io/discord-url) 上联系我们。
 
 - NetBird 托管版：[https://app.netbird.io](https://app.netbird.io)
 - 欢迎在 [GitHub 上给我们加星](https://github.com/netbirdio/netbird)

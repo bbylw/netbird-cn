@@ -70,7 +70,7 @@ export const description =
 #### 基础设施
 
 - 一台至少有 **1 个 CPU** 和 **2 GB** 内存的 Linux 虚拟机。
-- 该虚拟机必须在 **TCP 443 端口**和 **UDP 3478 端口<strong>上可公开访问。</strong>TCP 80 端口**无需公开可达：设置中内置的 Traefik 和 NetBird Proxy 通过 443 端口获取 Let's Encrypt 证书（TLS-ALPN-01 质询），因此 80 端口仅用于将明文 HTTP 重定向到 HTTPS。但 80 端口在虚拟机上仍须空闲，因为 Traefik 会绑定它。
+- 该虚拟机必须在 **TCP 443 端口**和 **UDP 3478 端口**上可公开访问。**TCP 80 端口**无需公开可达：设置中内置的 Traefik 和 NetBird Proxy 通过 443 端口获取 Let's Encrypt 证书（TLS-ALPN-01 质询），因此 80 端口仅用于将明文 HTTP 重定向到 HTTPS。但 80 端口在虚拟机上仍须空闲，因为 Traefik 会绑定它。
 - 一个解析到虚拟机公网 IP 的**公共域名**（例如 `netbird.example.com`），以及一条**通配符记录**（例如 `*.netbird.example.com`），以便智能体网络端点能够解析。
 
 该公共域名本身并不用于智能体网络，它仅用于建立网络连接和管理平台。

@@ -1,0 +1,257 @@
+---
+title: "使用 Helm 在 Kubernetes 上运行 NetBird Enterprise"
+description: "使用 netbird Helm chart 在 Kubernetes 上以企业商业许可证运行 NetBird：许可证、流量事件日志及其接收器、丰富器、NATS 与 PostgreSQL，以及高可用所需条件。"
+---
+
+# 使用 Helm 在 Kubernetes 上运行 NetBird Enterprise
+
+[使用 Helm 在 Kubernetes 上安装 NetBird](/selfhosted/helm)安装的是开源社区版。流量事件日志、高可用以及[企业商业许可证](/selfhosted/enterprise)的其他功能需要服务器企业版。同一个 `netbird` chart 即可运行企业版：在社区版安装的基础上添加许可证密钥和第二个 values 文件即可。
+
+本页基于上述页面（下文简称社区版页面），不再重复其内容。无论你是已经安装了 chart 还是即将安装，都需要其中的 `values.yaml` 和 `netbird-external-credentials` Secret。示例也相同：主机名为 `netbird.example.com`，命名空间和 Helm release 都叫 `netbird`。
+
+本页依次介绍：企业版带来的变化、安装前需要做的一个决定、四个安装步骤、从社区版升级、之后开启流量事件日志，以及高可用所需的条件。
+
+## 企业版带来的变化
+
+一个值 `edition: enterprise` 即可启用企业版。它会带来三项变化：
+
+| 变化 | 你需要准备的内容 |
+| --- | --- |
+| 管理、信令和控制台运行企业版镜像。Relay 没有企业版镜像，保持不变。 | 你的许可证密钥。 |
+| 新增两个工作负载：流接收器（flow receiver）和流丰富器（flow enricher），用于收集流量事件。chart 将流量事件称为流（flow）。两者默认开启。 | 使用 PostgreSQL 的管理服务，以及启用了 JetStream 的 NATS 服务器。 |
+| 高可用：管理服务和信令服务运行多个副本。默认关闭。 | PostgreSQL、Redis 以及 NATS 集群。 |
+
+NATS 是一个消息服务器，JetStream 是其中负责存储消息的部分。该 chart 不会安装右列中的任何服务。PostgreSQL、NATS 和 Redis 由你自行运行，并把它们的地址提供给 chart。
+
+## 先决定是否使用流量事件日志
+
+[流量事件日志](/manage/activity/traffic-events-logging)会记录对等节点发起的连接。请在安装前决定是否使用它，因为它还需要两样仅靠许可证无法提供的内容：
+
+| 部署方式 | 所需条件 |
+| --- | --- |
+| **仅许可证** | 你的许可证密钥。管理服务的数据库保持 `values.yaml` 所设置的类型：SQLite 或 PostgreSQL。 |
+| **许可证 + 流量事件日志** | 你的许可证密钥、使用 PostgreSQL 的管理服务，以及启用 JetStream 的 NATS 服务器。流量事件日志无法在 SQLite 上工作。 |
+
+不存在第三种情况。该 chart 默认部署流接收器和流丰富器，因此只包含 `edition: enterprise` 和许可证的 values 文件无法安装：chart 会停止并要求提供接收器地址或 NATS 服务器。你要么为 chart 提供流量事件日志所需的配置，要么关闭这两个工作负载。[第 2 步](#2-add-the-enterprise-values)给出了两种部署方式的 values。
+
+<Note>
+**管理服务使用的是 SQLite 吗？** 除非你的 `values.yaml` 中包含 `storeConfig` 块，否则是的：社区版页面默认安装 SQLite。要使用流量事件日志，请先在社区版页面按照[使用 PostgreSQL 代替 SQLite](/selfhosted/helm#use-postgresql-instead-of-sqlite)操作，其中涵盖全新安装和已有安装。
+</Note>
+
+## 确认你的起点
+
+| 你当前的 release | 需要执行的操作 |
+| --- | --- |
+| 还没有。这是全新安装。 | 执行下面的第 1 到第 4 步，并使用任一版本的 `enterprise-values.yaml`。 |
+| 运行社区版。 | 先执行[将社区版 release 升级到企业版](#upgrade-a-community-release-to-enterprise)，再执行第 1 步。其中会说明该使用哪个版本的 `enterprise-values.yaml`。 |
+| 运行未启用流量事件日志的企业版，现在想启用它。 | 参阅[之后开启流量事件日志](#turn-on-traffic-events-logging-later)。 |
+
+## 前置条件
+
+你需要[社区版页面的前置条件](/selfhosted/helm#prerequisites)中的全部内容。企业版不会改变其中任何要求。
+
+每个企业版安装还需要：
+
+- 你的企业版许可证密钥。
+- 集群能够通过 HTTPS 出站访问 `license.netbird.io`。每个读取许可证的 NetBird 服务都会在那里验证它。
+
+使用流量事件日志时还需要：
+
+- **管理服务使用 PostgreSQL。** 社区版页面的[使用 PostgreSQL 代替 SQLite](/selfhosted/helm#use-postgresql-instead-of-sqlite)介绍了设置方法。
+- **一个启用了 JetStream 的 NATS 服务器**（`nats-server --jetstream`），集群能够访问它，并知道它的 URL。
+
+## 1. 保存许可证密钥
+
+将许可证密钥保存到名为 `license.key` 的文件中，文件中不要有其他内容，然后创建 Secret。请按原样使用下面的命令：它的 `$(cat license.key)` 形式会去掉编辑器在文件末尾添加的换行符。
+
+```bash
+kubectl --namespace netbird create secret generic netbird-enterprise \
+  --from-literal=license-key="$(cat license.key)"
+```
+
+如果 Secret 中带有换行符，NetBird 会拒绝该密钥，管理服务会记录 `license key invalid`。
+
+## 2. 添加企业版 values
+
+在社区版页面的 `values.yaml` 旁边创建名为 `enterprise-values.yaml` 的文件。它有两个版本，分别对应[先决定是否使用流量事件日志](#decide-on-traffic-events-logging-first)中的两种部署方式。请选择其中一个。
+
+### 仅许可证
+
+该版本启用企业版，让 chart 使用许可证，并关闭流量事件日志。
+
+```yaml
+edition: enterprise
+enterprise:
+  licenseKey:
+    secretKeyRef:
+      name: netbird-enterprise
+      key: license-key
+  flowReceiver:
+    enabled: false
+  flowEnricher:
+    enabled: false
+```
+
+继续执行[第 3 步](#3-install-or-upgrade)。
+
+### 许可证 + 流量事件日志
+
+该版本需要管理服务使用 PostgreSQL：你的 `values.yaml` 中包含[使用 PostgreSQL 代替 SQLite](/selfhosted/helm#use-postgresql-instead-of-sqlite)里的 `storeConfig` 块。没有该块时，chart 会停止并报错，提示 `storeConfig.engine: postgres`。
+
+首先创建名为 `netbird-traffic-events` 的 Secret，在键 `nats-urls` 中保存 NATS 服务器的 URL。请将示例值替换为你自己的值。PostgreSQL 连接字符串不在此 Secret 中：它仍保存在 `netbird-postgres` Secret 的 `store-dsn` 键中，由 `values.yaml` 指向。
+
+```bash
+kubectl --namespace netbird create secret generic netbird-traffic-events \
+  --from-literal=nats-urls='nats://nats.example.internal:4222'
+```
+
+如果使用 NATS 集群，请在 `nats-urls` 中用逗号分隔每个服务器地址。
+
+然后将以下内容保存为 `enterprise-values.yaml`，并把 `netbird.example.com` 替换为你的主机名。
+
+```yaml
+edition: enterprise
+enterprise:
+  licenseKey:
+    secretKeyRef:
+      name: netbird-enterprise
+      key: license-key
+  nats:
+    urlsRef:
+      name: netbird-traffic-events
+      key: nats-urls
+  flowReceiver:
+    config:
+      address: https://netbird.example.com:443
+    service:
+      annotations:
+        traefik.ingress.kubernetes.io/service.serversscheme: h2c
+    ingress:
+      enabled: true
+      className: traefik
+      annotations:
+        traefik.ingress.kubernetes.io/router.entrypoints: websecure
+        traefik.ingress.kubernetes.io/router.tls: "true"
+      hosts:
+        - host: netbird.example.com
+          paths:
+            - path: /flow.FlowService
+              pathType: Prefix
+```
+
+该文件中流量事件日志相关配置的作用：
+
+- `enterprise.nats` 告诉流接收器和流丰富器你的 NATS 服务器在哪里。
+- `flowReceiver.config.address` 是管理服务下发给对等节点的地址。对等节点通过 gRPC 路径 `/flow.FlowService` 向该地址发送事件。
+- `flowReceiver.ingress` 在已使用的主机名上将该路径路由到接收器。
+
+请保留 `serversscheme: h2c` 注解。流接收器在集群内部使用不带 TLS 的 gRPC，该注解用于告知 Traefik 这一点。缺少该注解时不会有任何事件到达，对等节点会记录诸如 `flow receiver sent no headers` 的错误。如果使用其他 Ingress 控制器，请参阅 chart 指南中的[接收器的 Ingress](https://github.com/netbirdio/helms/blob/main/charts/netbird/docs/enterprise.md#ingress-for-the-receiver)。
+
+## 3. 安装或升级
+
+使用两个 values 文件运行社区版页面的安装命令：
+
+```bash
+helm upgrade --install netbird oci://ghcr.io/netbirdio/helm-charts/netbird \
+  --namespace netbird \
+  -f values.yaml -f enterprise-values.yaml \
+  --wait --timeout 10m
+```
+
+无论是全新安装还是已经运行社区版的 release，该命令都相同。
+
+## 4. 验证
+
+**版本。** 列出正在运行的镜像：
+
+```bash
+kubectl --namespace netbird get deployments \
+  -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
+```
+
+管理、信令和控制台显示的镜像名称以 `-cloud` 结尾。Relay 仍为 `netbirdio/relay`：
+
+```
+NAME                 IMAGE
+netbird-dashboard    ghcr.io/netbirdio/dashboard-cloud:<version>
+netbird-management   ghcr.io/netbirdio/management-cloud:<version>
+netbird-relay        netbirdio/relay:<version>
+netbird-signal       ghcr.io/netbirdio/signal-cloud:<version>
+```
+
+**许可证。** 检查管理服务是否接受了许可证：
+
+```bash
+kubectl --namespace netbird logs deployment/netbird-management | grep "license validated"
+```
+
+该命令会输出一行以 `license validated` 结尾的内容。如果没有输出，说明管理服务正在未启用授权功能的情况下运行。请在同一日志中搜索 `license key invalid`：出现该行表示 `netbird-enterprise` Secret 的内容有误。如果也没有该行，请检查到 `license.netbird.io` 的出站访问。
+
+**流量事件日志**（如果已安装）。列出 Pod：
+
+```bash
+kubectl --namespace netbird get pods
+```
+
+流接收器和流丰富器的 Pod 是新增的：
+
+```
+NAME                                     READY   STATUS    RESTARTS   AGE
+netbird-dashboard-<id>                   1/1     Running   0          2m
+netbird-flow-enricher-<id>               1/1     Running   0          2m
+netbird-flow-receiver-<id>               1/1     Running   0          2m
+netbird-management-<id>                  1/1     Running   0          2m
+netbird-relay-<id>                       1/1     Running   0          2m
+netbird-signal-<id>                      1/1     Running   0          2m
+```
+
+该 chart 只部署工作负载。要记录事件，请在控制台中为账户开启流量事件日志，具体方法见[流量事件日志](/manage/activity/traffic-events-logging)。对等节点交换流量后，事件才会出现，第一批事件可能需要等待几分钟。
+
+## 将社区版 release 升级到企业版
+
+运行社区版的 release 会原地变为企业版 release，步骤与全新安装的四个步骤相同。请先完成以下三件事，再执行四个安装步骤：
+
+1. **备份。** 为 `netbird-management` PersistentVolumeClaim 的卷创建快照。如果存储不支持卷快照，请改用[已有安装](/selfhosted/helm#on-an-existing-install)的第 1、2 步将文件从卷中复制出来：这些步骤会停止管理服务，下面的第 4 步中的升级会重新启动它。如果管理服务使用 PostgreSQL，也请备份该数据库（例如使用 `pg_dump`）：此时卷上只剩活动事件和内置身份提供商的数据。该 chart 不支持在升级后回退到社区版，因此恢复该备份是唯一的回退方式。
+2. **移除镜像版本固定（如果有）。** 社区版页面的 `values.yaml` 中没有这类配置，可以跳过此步。如果你的文件为管理、信令或控制台固定了镜像版本或设置了镜像仓库，请移除相应的 `tag`、`digest` 和 `repository` 行。如果出现社区版的 `repository` 或 `tag`，chart 会停止并报错，错误信息以 `clear its repository, tag and digest` 结尾。它对 `digest` 不会报错停止：此时 Pod 会请求企业版仓库中不存在的镜像。
+3. **将社区版 release 更新到最新。** 管理服务和信令服务必须已经运行企业版镜像所基于的 NetBird 版本。请按社区版页面的[升级](/selfhosted/helm#upgrade)操作来达到该版本。
+4. **执行四个安装步骤**，从[1. 保存许可证密钥](#1-store-the-license-key)到[4. 验证](#4-verify)。如果管理服务使用 SQLite，请使用 `enterprise-values.yaml` 的仅许可证版本。如果使用 PostgreSQL，两个版本都可以。
+
+[3. 安装或升级](#3-install-or-upgrade)中的 `helm upgrade --install` 命令会原地更改现有工作负载：管理服务保留其卷，`netbird-external-credentials` Secret 保持原有的值，对等节点也无需重新登录。
+
+要在升级后添加流量事件日志，请按照[之后开启流量事件日志](#turn-on-traffic-events-logging-later)操作。
+
+## 之后开启流量事件日志
+
+运行 `enterprise-values.yaml` 仅许可证版本的 release 可以通过两步获得流量事件日志。开始之前，你需要一个启用了 JetStream 的 NATS 服务器，参见[前置条件](#prerequisites)。
+
+1. **将管理服务迁移到 PostgreSQL**（如果它使用 SQLite）。按照社区版页面的[已有安装](/selfhosted/helm#on-an-existing-install)操作：它会先迁移数据，然后修改 `values.yaml`。如果你的 `values.yaml` 已有 `storeConfig` 块，请跳过此步。
+2. **修改 values。** 创建 `netbird-traffic-events` Secret，并将 `enterprise-values.yaml` 替换为[许可证 + 流量事件日志](#license-and-traffic-events-logging)版本。然后再次运行[3. 安装或升级](#3-install-or-upgrade)中的 `helm upgrade --install` 命令，并按照[4. 验证](#4-verify)操作，最后一步是在控制台中为你的账户开启流量事件日志。
+
+## 高可用
+
+默认情况下，企业版运行一个管理服务副本和一个信令服务副本，chart 会拒绝设置更多副本。要运行多个副本，请开启 `enterprise.highAvailability`。本页概述其所需条件。具体 values 和步骤见下方表格所链接的 chart 指南。
+
+各副本通过由你运行的服务共享状态：
+
+| 服务 | 用途 | 要求 |
+| --- | --- | --- |
+| PostgreSQL | 管理服务的存储、活动事件以及内置身份提供商。 | 每个副本都连接到相同的数据库。 |
+| Redis | 管理服务的共享缓存。 | 一个独立服务器。 |
+| NATS | 管理服务副本之间的更新，以及信令服务副本之间的消息。 | 至少三台服务器。开启流量事件日志时还需要 JetStream。 |
+
+高可用还会改变 release 的两点：
+
+- **管理服务不再需要持久卷。** 启用高可用后，管理服务也会将活动事件和内置身份提供商的数据保存在 PostgreSQL 中。在已有安装上，`events.db` 和 `idp.db` 也会迁移：chart 指南涵盖这两种情况。
+- **每个 Relay 使用一个地址。** 每个 Relay Pod 获得自己的主机名和 DNS 记录，而不是通过负载均衡器共用一个地址。
+
+具体 values 以及为运行中的 release 开启高可用的步骤，请参阅 [chart 的高可用指南](https://github.com/netbirdio/helms/blob/main/charts/netbird/docs/ha.md)。其设计原理见[高可用](/selfhosted/maintenance/scaling/high-availability)。
+
+本页的其余内容不需要高可用：许可证和流量事件日志都不需要高可用或 Redis。
+
+## 简而言之
+
+- `edition: enterprise` 和 `netbird-enterprise` Secret 中的许可证密钥，再加上同一个 `helm upgrade --install` 命令，即可将社区版安装变为企业版。
+- 流量事件日志默认开启，并且需要你自行运行两个服务：作为管理服务数据库的 PostgreSQL（在社区版页面设置），以及启用 JetStream 的 NATS。chart 会添加流接收器和流丰富器，你需要将 `/flow.FlowService` 路由到接收器。如果没有这些服务，请关闭这两个工作负载。
+- 将管理服务从 SQLite 迁移到 PostgreSQL 是数据迁移，而不仅仅是修改 values。社区版页面提供了步骤。
+- 社区版 release 可原地升级。使用 SQLite 时请选择 `enterprise-values.yaml` 的仅许可证版本；使用 PostgreSQL 时两个版本都可以。
+- 高可用是可选的，需要 PostgreSQL、Redis 以及至少三台服务器的 NATS 集群。

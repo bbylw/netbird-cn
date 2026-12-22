@@ -45,7 +45,7 @@ Docker Compose 文件定义所有 NetBird 服务、它们的依赖关系、网�
 
 | 服务 | 镜像 | 内部端口 | 外部（暴露）端口 | 描述 |
 |------|------|----------|------------------|------|
-| `traefik` | `traefik:v3.7.18` | 80, 443 | 80:80, 443:443 | 通过 Let's Encrypt 处理 TLS 终止，并将传入的 HTTPS 请求路由到相应的 NetBird 服务。仅在使用内置 Traefik 选项（选项 0）时包含。 |
+| `traefik` | `traefik:v3.7.23` | 80, 443 | 80:80, 443:443 | 通过 Let's Encrypt 处理 TLS 终止，并将传入的 HTTPS 请求路由到相应的 NetBird 服务。仅在使用内置 Traefik 选项（选项 0）时包含。 |
 | `dashboard` | `netbirdio/dashboard` | 80 | 8080:80 | 基于 Web 的管理控制台，管理员在此配置网络、管理对等节点、创建访问策略和查看活动日志。内置一个用于提供 UI 的嵌入式 nginx 服务器。 |
 | `netbird-server` | `netbirdio/netbird-server` | 80, 3478/udp | 8081:80, 3478:3478/udp | 合并服务器，在单个容器中运行管理、信令、中继和嵌入式 STUN。通过 `config.yaml` 配置。 |
 
@@ -63,7 +63,7 @@ Docker Compose 文件定义所有 NetBird 服务、它们的依赖关系、网�
 
 ```yaml
 traefik:
-  image: traefik:v3.7.18
+  image: traefik:v3.7.23
   container_name: netbird-traefik
   restart: unless-stopped
   networks: [netbird]

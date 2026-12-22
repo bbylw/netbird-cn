@@ -8,7 +8,7 @@ export const description =
 
 # 运行多个代理实例
 
-运行单个 NetBird 代理实例适用于许多部署，但生产环境通常需要更高的可用性。通过在多台服务器上部署多个代理实例，你可以获得自动故障转移 —— 如果一个实例宕机，其余实例会继续不间断地处理流量。
+运行单个 NetBird 代理实例适用于许多部署，但生产环境通常需要更高的可用性。在多台服务器上部署多个代理实例可以增加冗余：如果一个实例宕机，其余实例仍可继续为新的请求提供服务。故障实例上的活动连接会被中断，而自动移除不健康的服务器需要健康检查 DNS，或在代理前面部署带健康检查的负载均衡器。
 
 本指南介绍如何部署额外的代理实例、跨实例管理令牌和 TLS 证书，以及监控代理集群。
 
@@ -29,7 +29,7 @@ Management Service
 
 共享相同 `NB_PROXY_DOMAIN` 值的代理实例会自动组成一个集群。每个实例独立地通过 gRPC 连接到管理服务，并以共享域名注册自己。管理服务跟踪所有连接的实例，并向每个实例分发流量配置。
 
-当客户端连接到某个服务域名（例如 `myapp.proxy.example.com`）时，DNS 会解析到运行代理实例的其中一台服务器。该实例处理 TLS 终止，并通过 WireGuard 网格将请求转发到目标。如果该服务器变得不可用，客户端会通过 DNS 故障转移被路由到集群中的另一台服务器。
+当客户端连接到某个服务域名（例如 `myapp.proxy.example.com`）时，DNS 会解析到你的代理服务器（或它们前面的负载均衡器）。被选中的实例处理 TLS 终止，并通过 WireGuard 网格将请求转发到目标。如果某个实例不可用，发往它的活动请求会失败；新连接会通过客户端在多个 DNS 记录之间的重试，或通过健康检查 DNS 或带健康检查的负载均衡器到达仍存活的实例。
 
 不存在 leader 选举或实例间通信 —— 每个代理实例独立运行，并从管理服务接收相同的配置。
 
@@ -166,7 +166,7 @@ NB_PROXY_TRUSTED_PROXIES=172.30.0.10
 ```yaml
 services:
   traefik:
-    image: traefik:v3.7.18
+    image: traefik:v3.7.23
     container_name: traefik
     restart: unless-stopped
     command:
@@ -260,7 +260,7 @@ docker compose logs -f proxy
 | `A` | `*.proxy.example.com` | `<server-1-ip>` |
 | `A` | `*.proxy.example.com` | `<server-2-ip>` |
 
-当同一名称存在多条记录时，大多数 DNS 提供商会执行轮询解析。如果某台服务器不可达，客户端会重试下一个解析出的 IP。
+普通的多个 `A` 记录提供轮询解析，而不是带健康检查的故障转移：NetBird 不会在实例断开连接时修改你的 DNS 记录，因此 DNS 仍会返回故障服务器的 IP。优先尝试哪个地址以及客户端是否会重试另一个 IP 取决于客户端，并且故障实例上的活动连接会被中断。
 
 另外，也可以把所有代理服务器放在一个负载均衡器后面，并将 DNS 指向负载均衡器的地址。
 
@@ -286,10 +286,13 @@ Let's Encrypt 强制实施[速率限制](https://letsencrypt.org/docs/rate-limit
 
 ```bash
 NB_PROXY_DOMAIN=proxy.example.com
+NB_PROXY_ACME_CERTIFICATES=false
 NB_PROXY_CERTIFICATE_FILE=tls.crt
 NB_PROXY_CERTIFICATE_KEY_FILE=tls.key
 NB_PROXY_CERTIFICATE_DIRECTORY=/certs
 ```
+
+请显式设置 `NB_PROXY_ACME_CERTIFICATES=false`。如果 ACME 配置遗留了 `true`，代理会忽略静态证书文件。
 
 将共享 NFS 目录以只读绑定挂载的方式挂载到容器中：
 
@@ -297,6 +300,8 @@ NB_PROXY_CERTIFICATE_DIRECTORY=/certs
 volumes:
   - /mnt/shared-certs:/certs:ro
 ```
+
+使用 `docker compose up -d proxy` 应用对 `proxy.env` 或卷挂载的更改。之后续期证书文件时会自动重新加载，无需重启。
 
 使用此设置，你只需在一个位置更新证书文件。当你在 NFS 共享上续期或轮换证书时，每个代理实例都会自动获取更改。
 
@@ -320,7 +325,7 @@ volumes:
 部署完所有实例后，验证它们已连接：
 
 1. 打开 NetBird 控制台，导航到 **Networking** > **Reverse Proxy** > **Services**
-2. 点击 **Add Service** 并查看域名选择器 —— 你的集群域名应带有一个 **Cluster** 徽章显示
+2. 点击 **添加服务** 并查看域名选择器 —— 你的集群域名应带有一个 **共享** 徽章显示
 3. 管理服务跟踪所有连接的代理实例；如果某个实例断开连接，它会从活动集群中移除
 
 ### 检查代理日志
@@ -337,12 +342,11 @@ docker compose logs -f proxy
 
 当某个代理实例宕机时：
 
-- 基于 DNS 的故障转移将客户端导向其余健康服务器（取决于你的 DNS 配置和 TTL 设置）
-- 管理服务检测到断开的实例并将其从活动集群中移除
-- 其余实例继续不间断地处理所有已配置的服务
-- 当该实例恢复并重新连接时，它会自动重新加入集群并再次开始处理流量
-
-故障转移和恢复无需人工干预。
+- 故障实例上的活动请求和流会被终止，不会迁移到另一个代理
+- 管理服务检测到断开的实例并将其从活动集群中移除（这只会更新集群成员关系，不会修改你的 DNS 记录）
+- 其余实例保持在线，并继续为所有已配置的服务处理新请求
+- 流量路由取决于你的前端：普通的多个 `A` 记录仍会返回故障 IP 并依赖客户端重试，而带健康检查的 DNS（受 TTL 影响）或带健康检查的负载均衡器会停止将新连接路由到故障服务器
+- 当实例恢复并重新连接时，它会自动重新加入管理服务中的集群；流量是否自动恢复取决于你的 DNS 或负载均衡器健康检查（或恢复你手动移除的任何记录）
 
 ### 移除实例
 

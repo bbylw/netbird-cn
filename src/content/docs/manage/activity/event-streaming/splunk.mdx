@@ -1,0 +1,79 @@
+---
+title: "将活动事件流式传输到 Splunk"
+description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+---
+
+# 将活动事件流式传输到 Splunk
+
+Splunk 的 HTTP Event Collector（HEC）有两个端点，其中只有一个默认接受 NetBird [通用 HTTP](/manage/activity/event-streaming/generic-http) 集成发送的请求体。本页介绍如何配置该端点 `/services/collector/raw`，并说明为什么另一个端点 `/services/collector/event` 需要自定义请求体模板，而且会导致事件丢失。
+
+## 前提条件
+
+- 一个已启用 HTTP Event Collector 并拥有 HEC 令牌的 Splunk 实例。请参阅 Splunk 文档中的[设置并使用 HTTP Event Collector](https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector)。
+- 该 HEC 令牌的来源类型（sourcetype）设置为 `netbird:activity`。这样 Splunk 会为每个 NetBird 事件打上该标签，第 2 步中的搜索才能匹配到它们。
+- NetBird 能够访问的 HEC 端点。在自托管部署中，事件由管理服务发送，因此管理服务必须能够访问 HEC。
+- 如果 HEC 端点使用 HTTPS，则 HEC 上的证书必须由其主机名签发，并由 NetBird 信任的证书颁发机构签发。NetBird 会拒绝 Splunk 的默认 HEC 证书。在自托管部署中，来自私有证书颁发机构的证书只有在将该机构添加到管理服务的信任存储后才会生效。
+- 账户上未启用其他事件流集成。请先禁用其他集成：NetBird 同一时间只允许启用一个集成。
+
+## 第 1 步：配置通用 HTTP 集成
+
+1. 在 NetBird 控制台中，前往 **集成 → 事件流**，找到 **通用 HTTP** 并点击 **连接通用 HTTP**。
+2. 在 **常规** 选项卡中设置以下内容，然后点击 **继续**：
+   - **输入端点 URL**：`https://YOUR-SPLUNK-HOST:8088/services/collector/raw`
+   - **身份验证**：**无身份验证**。令牌将在下一步的请求头中发送。**Bearer 令牌** 选项会发送 `Authorization: Bearer ...`，Splunk 会拒绝它。
+3. 在 **请求头** 选项卡中点击 **添加请求头** 并填写以下内容，然后点击 **继续**：
+   - 名称：`Authorization`
+   - 值：`Splunk YOUR-HEC-TOKEN`
+4. 在 **请求体模板** 选项卡中，保持 **自定义请求体模板（可选）** 关闭，然后点击 **连接**。
+
+点击 **连接** 后，NetBird 会向 Splunk 发送一个测试事件。如果测试失败，NetBird 不会创建集成。控制台会显示一条以 `Code 412` 开头、以原因结尾的错误。当 Splunk 作出响应时，原因是 Splunk 回答的小写形式，例如 `body: {"text":"invalid token","code":4}`：
+
+| 错误结尾 | 原因 |
+|---|---|
+| `token is required`（代码 2） | 缺少 `Authorization` 请求头。 |
+| `invalid authorization`（代码 3） | 请求头的值不以 `Splunk` 开头。 |
+| `invalid token`（代码 4） | 请求头的值以 `Splunk` 开头，但其后的令牌不是有效的 HEC 令牌。 |
+| `data channel is missing`（代码 10） | HEC 令牌上启用了索引器确认。在 **请求头** 选项卡中，再添加一个名为 `X-Splunk-Request-Channel` 的请求头，值可以是你选择的任意 GUID。 |
+| `x509: certificate is not valid for any names` | HEC 使用了 Splunk 的默认证书。请为 HEC 配置由其主机名签发的证书。 |
+| `x509: certificate signed by unknown authority` | NetBird 不信任签发 HEC 证书的证书颁发机构。请使用 NetBird 信任的机构签发的证书。 |
+
+## 第 2 步：在 Splunk 中验证
+
+在 Splunk 中运行以下搜索：
+
+```text
+sourcetype="netbird:activity"
+```
+
+搜索结果会返回测试事件，其消息为 `integration test event for generic http endpoint`。现在在 NetBird 中做一项变更，例如创建一个组，然后再次运行搜索。新事件类似如下：
+
+```json
+{
+    "ID": 4949,
+    "Timestamp": "2026-12-07T13:49:36.091750587Z",
+    "Message": "group created",
+    "InitiatorID": "<user-id>",
+    "target_id": "<group-id>",
+    "meta": {},
+    "reference": "https://app.netbird.io/activity?id=4949"
+}
+```
+
+如果 **连接** 成功但搜索不到任何内容，请检查你的 HEC 令牌写入的是哪个索引。如果你的 Splunk 用户默认不搜索该索引，请在搜索中加入它：`index=YOUR-HEC-INDEX sourcetype="netbird:activity"`。
+
+Splunk 会自动提取事件的字段，因此你可以按这些字段搜索。`meta` 中的值会带 `meta.` 前缀，例如 DNS 区域事件中的 `meta.zone_name`。
+
+<Note>
+    测试事件使用你刚刚保存的设置。真实活动产生的事件在编辑后最多五分钟内仍可能使用之前的设置（参见[投递](/manage/activity/event-streaming#delivery)）。更改集成后，请等待五分钟再判断事件是否未到达。
+</Note>
+
+## 为什么不使用 `/services/collector/event` 端点
+
+`/services/collector/event` 端点会以 `no data`（代码 5）拒绝 NetBird 的默认请求体，因此需要一个[自定义请求体模板](/manage/activity/event-streaming/generic-http#custom-body-template-optional)将每个事件包裹在 `event` 键中。不要为 Splunk 使用自定义请求体模板。该模板不会对 JSON 值进行转义，这会导致两个问题：
+
+- **事件永远无法到达 Splunk。** 如果某个值包含制表符、换行符，或不是有效 JSON 转义开头的反斜杠，请求体就会变成无效的 JSON。例如，关于名为 `CORP\Engineering` 的 DNS 区域的事件永远不会到达。Splunk 会以 HTTP 400 返回 `invalid data format`（代码 6），NetBird 不会重试，该事件也就无法到达 Splunk。它仍会留在 NetBird 的审计事件日志中（参见[投递](/manage/activity/event-streaming#delivery)）。测试事件发现不了这个问题，因为它的值不包含这些字符。
+- **值会发生变化。** 以有效 JSON 转义开头的反斜杠会被转换成对应字符：`C:\new` 到达时，`\n` 会变成换行符。字符 `&`、`<`、`>`、`"` 和 `+` 到达时会变成 HTML 转义形式，例如 `R&D+ops` 会变成 `R&amp;D&#43;ops`。
+
+默认请求体不存在这两个问题：NetBird 会自行将其编码为 JSON，相同的值到达 `/services/collector/raw` 时保持不变。
+
+如果你要将现有集成从自定义请求体模板迁移到默认请求体，请更新已保存的搜索和告警：字段名称将不再是模板赋予的名称。使用默认请求体时，字段就是第 2 步示例中的字段：`ID`、`Timestamp`、`Message`、`InitiatorID`、`target_id`、`reference` 和 `meta`。插入整个 `{{.Meta}}` 映射的模板会把它当作一个文本值；而使用默认请求体时，Splunk 会将其中的值提取为 `meta.` 字段。

@@ -16,9 +16,9 @@ NetBird 反向代理让你可以将运行在对等节点上或网络资源后面
 <Note>
     **自托管要求：** 自托管部署**必须**使用 [Traefik](/selfhosted/external-reverse-proxy) 作为其外部反向代理。Traefik 是唯一受支持且提供 TLS 透传的反向代理，而这是反向代理功能正常工作的必要条件。
 </Note>
-<Warning>
-    反向代理功能目前不支持 Rosenpass。如果你的网络依赖此功能，反向代理服务将无法按预期工作。
-</Warning>
+<Note>
+    **Rosenpass：** 反向代理可与启用了 [Rosenpass](/client/post-quantum-key-exchange) 的对等节点配合工作。代理以宽松模式运行 Rosenpass，与启用了 Rosenpass 的对等节点建立后量子安全的隧道，并对未启用的对等节点回退到标准 WireGuard。自托管部署可以在代理上通过 `NB_PROXY_ROSENPASS=false` 关闭它，但关闭后无法通过代理访问启用了 Rosenpass 的对等节点。
+</Note>
 
 ## 工作原理
 
@@ -114,10 +114,10 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 **云版部署** 提供格式如下的免费域名：
 
 ```
-{subdomain}.{nonce}.{cluster}.proxy.netbird.io
+{subdomain}.{cluster-address}
 ```
 
-例如：`myapp.abc123.eu.proxy.netbird.io`，其中 `myapp` 是你选择的子域名，`abc123` 是你账户唯一的随机串，`eu` 是代理集群区域。这些域名在域名选择器中带有 **免费** 徽章，无需额外配置即可立即使用。
+例如：`myapp.eu1.netbird.services`，其中 `myapp` 是你选择的子域名，`eu1.netbird.services` 是代理集群的地址。这些域名在域名选择器中带有 **免费** 徽章，无需额外配置即可立即使用。免费域名上的子域名只能属于一个 NetBird 云版账户：如果另一个账户已使用相同地址，创建服务会失败并提示 `domain already taken`。
 
 **自托管部署** 提供格式如下的集群域名：
 
@@ -129,7 +129,7 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 **自托管证书所需的 DNS 记录：** 要让证书正常工作，请确保在你的域名注册商处设置了正确的记录：为 NetBird 主机配置一条 **A** 记录（例如 `netbird` → 你的服务器 IP），并为 `proxy` 和 `*.proxy` 配置指向该主机的 **CNAME** 记录。完整表格和设置请参阅[自托管快速入门](/selfhosted/selfhosted-quickstart#cname-record-for-proxy-domain)。
 </Note>
 
-例如：`myapp.proxy.mycompany.com`，其中 `myapp` 是你选择的子域名，`proxy.mycompany.com` 是通过 `NB_PROXY_DOMAIN` 环境变量在你的代理实例上配置的域名。这些域名在域名选择器中带有 **集群** 徽章。
+例如：`myapp.proxy.mycompany.com`，其中 `myapp` 是你选择的子域名，`proxy.mycompany.com` 是通过 `NB_PROXY_DOMAIN` 环境变量在你的代理实例上配置的域名。这些域名在域名选择器中带有 **共享** 徽章。来自[自带代理](/manage/reverse-proxy/bring-your-own-proxy)集群（无论是云版还是自托管）的域名带有 **账户** 徽章，而不是 **免费** 或 **共享**。
 
 在两种部署类型中，可用域名都是根据当前连接到管理服务器的代理实例动态派生的。它们不是预先配置的——反映的是当前活跃注册代理服务器。
 
@@ -259,7 +259,7 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 
 1. 选择**服务模式**。Web 应用选择 **HTTP**，L4 服务选择 **TCP**、**UDP** 或 **TLS**。各模式的详情请参阅[服务模式](#service-modes)。
 2. 为你的服务输入一个**子域名**（例如 `myapp`）。
-3. 选择**基础域名**。云版用户看到带 **免费** 徽章的域名（例如 `abc123.eu.proxy.netbird.io`）。自托管用户看到带 **集群** 徽章的域名（例如 `proxy.mycompany.com`，基于其部署的代理实例）。你也可以选择已配置的自定义域名。
+3. 选择**基础域名**。云版用户看到带 **免费** 徽章的域名（例如 `eu1.netbird.services`）。自托管用户看到带 **共享** 徽章的域名（例如 `proxy.mycompany.com`，基于其部署的代理实例）。来自[自带代理](/manage/reverse-proxy/bring-your-own-proxy)集群（无论是云版还是自托管）的域名带有 **账户** 徽章，而不是 **免费** 或 **共享**。你也可以选择已配置的自定义域名。
 4. 对于 L4 服务，设置代理接受连接的**监听端口**。有些集群会自动分配端口；另一些允许你手动指定。
 5. 点击 **添加目标** 以定义流量应发送到哪里。
 
@@ -420,7 +420,7 @@ TLS 服务是例外：它们始终需要一个你选择的监听端口，即使�
 | `/public/` | 对等节点 B（端口 8080） | 绕过认证 | `/public/logo.svg` 无需服务认证即可到达对等节点 B |
 | `/admin/` | 资源 C（端口 80） | 阻止访问 | `/admin/users` 返回 `403`；不会联系资源 C |
 
-传入请求会与配置的路径前缀进行匹配。当某个启用的目标使用 **绕过认证** 或 **阻止访问<strong> 时，服务中所有启用的目标路径必须唯一。如果有多个前缀匹配，</strong>最长匹配前缀** 胜出。在上面的示例中，`/public/logo.svg` 同时匹配 `/` 和 `/public/`，因此选择 `/public/` 目标及其访问操作。
+传入请求会与配置的路径前缀进行匹配。当某个启用的目标使用 **绕过认证** 或 **阻止访问** 时，服务中所有启用的目标路径必须唯一。如果有多个前缀匹配，**最长匹配前缀** 胜出。在上面的示例中，`/public/logo.svg` 同时匹配 `/` 和 `/public/`，因此选择 `/public/` 目标及其访问操作。
 
 这适用于将多个内部服务整合到单个公共域名下，减少你需要管理的域名和 TLS 证书数量。
 
@@ -484,5 +484,5 @@ netbird expose 8080
 
 - 记得[在 GitHub 上给我们加星](https://github.com/netbirdio/netbird)
 - 在 [X](https://x.com/netbird) 上关注我们
-- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url)或 [Discord 服务器](https://docs.netbird.io/discord-url)
+- 加入我们的 [Discord 服务器](https://docs.netbird.io/discord-url)
 - 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

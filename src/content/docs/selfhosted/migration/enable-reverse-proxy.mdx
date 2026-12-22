@@ -18,7 +18,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 NetBird 代理容器自行管理其 TLS 证书（通过 Let's Encrypt 或静态文件）。这意味着位于其前面的反向代理**不得终止 TLS** —— 它需要将原始 TLS 连接原封不动地透传到代理容器。
 
-此功能称为 **TLS 透传<strong>，在常见的反向代理中，</strong>只有 Traefik 通过其 TCP 路由器支持该功能**。其他反向代理（Nginx、Caddy、Nginx Proxy Manager）会自行终止 TLS，无法转发原始加密连接，从而破坏代理的证书管理。
+此功能称为 **TLS 透传**，在常见的反向代理中，**只有 Traefik 通过其 TCP 路由器支持该功能**。其他反向代理（Nginx、Caddy、Nginx Proxy Manager）会自行终止 TLS，无法转发原始加密连接，从而破坏代理的证书管理。
 
 如果你当前的部署使用了 Traefik 以外的反向代理，则需要在启用此功能前进行切换。相关说明请参阅[切换到 Traefik](/selfhosted/external-reverse-proxy#traefik)。
 
@@ -391,7 +391,7 @@ docker compose logs -f proxy
 1. 打开你的 NetBird 控制面板
 2. 导航到**网络** > **反向代理** > **服务**
 3. 点击**添加服务**
-4. 在域名选择器中，你应该看到带有**集群**徽标的代理域名（例如 `proxy.example.com`）
+4. 在域名选择器中，你应该看到带有**共享**徽标的代理域名（例如 `proxy.example.com`）
 
 如果该域名出现，说明代理已连接并就绪。现在你可以[创建第一个服务](/manage/reverse-proxy#quick-start)。
 

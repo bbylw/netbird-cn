@@ -87,7 +87,7 @@ JumpCloud 通过 MDM 下发描述文件。在 JumpCloud 中移除策略会在下
 该脚本会写入 `/Library/Managed Preferences/io.netbird.client.plist`，所有者为 `root:wheel`，权限为 `600`，并重启 NetBird 守护进程使策略立即生效。在未注册 MDM 的 Mac 上，macOS 会在下次启动时删除该文件，因此每次重启后都要重新运行命令，或者将 Mac 注册到 MDM 并使用配置描述文件。
 
 <Note>
-**从配置描述文件来看，Mac 上的每个用户都可以读取策略文件。** macOS 将其写为 `root:wheel` 所有、权限 `644` 的二进制 plist，因此其中的 `preSharedKey` 或 `debugBundleUploadURL` 对任何能登录的人可见。上面的 shell 脚本以 `600` 权限写入，仅 root 可读。无论哪种方式，只有 root 可以更改它。客户端拒绝读取任何用户可写的策略文件，那样就完全不实施策略，因此切勿放宽该文件的权限。
+**从配置描述文件来看，Mac 上的每个用户都可以读取策略文件。** macOS 将其写为 `root:wheel` 所有、权限 `644` 的二进制 plist，因此其中的 `setupKey`、`preSharedKey` 或 `debugBundleUploadURL` 对任何能登录的人可见。上面的 shell 脚本以 `600` 权限写入，仅 root 可读。无论哪种方式，只有 root 可以更改它。客户端拒绝读取任何用户可写的策略文件，那样就完全不实施策略，因此切勿放宽该文件的权限。
 </Note>
 
 ## 验证
@@ -119,6 +119,9 @@ netbird debug config
 
 **布尔键的行为与设置不符。**
 检查其值。客户端无法读取的布尔值，例如字符串 `maybe`，永远不会按预期应用。关闭某扇门的键，如 `blockInbound`，会被固定为其限制性值，并在客户端日志中出现类似 `MDM blockInbound has an unreadable value; enforcing the restrictive value true` 的警告。任何其他布尔值会被忽略，就像未设置该键一样，用户仍可更改该设置。请参阅[客户端无法使用的值](/client/mdm-integration#a-value-the-client-cannot-use)。在较旧的客户端上，还要检查布尔值是否为 `<true/>` 或 `<false/>`：那些客户端会锁定 `<integer>` 布尔值而不应用它。
+
+**已设置 `mlkemEnabled`，但应用中没有 ML-KEM 设置项。**
+桌面应用没有 ML-KEM 开关。**设置 → 安全**下的 **启用 Rosenpass** 开关（v0.85 及以前名为 **启用抗量子能力**）只控制 Rosenpass。只要策略设置了 `rosenpassEnabled`，应用就会隐藏该开关，无论 ML-KEM 是否运行。请检查客户端：`netbird status` 会显示 `Quantum resistance mechanism: ML-KEM permissive`，或在设置 `mlkemStrict` 时显示 `ML-KEM strict`。参见[后量子密钥交换](/client/post-quantum-key-exchange)。
 
 对于在各平台上表现相同的问题，请参阅 MDM 集成页面上的[故障排除](/client/mdm-integration#troubleshooting)。
 

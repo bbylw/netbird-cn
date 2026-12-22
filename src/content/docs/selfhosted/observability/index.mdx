@@ -36,8 +36,8 @@ NetBird 服务通过 [OpenTelemetry](https://opentelemetry.io/) 发出运行时�
 在旧版多容器设置中，每个服务运行自己的指标服务器。为避免多个服务位于同一主机时发生端口冲突，请为每个容器覆盖 `--metrics-port`，例如：
 
 ```bash
-netbird-mgmt --metrics-port 9090
-netbird-signal --metrics-port 9091
+netbird-mgmt management --metrics-port 9090
+netbird-signal run --metrics-port 9091
 netbird-relay --metrics-port 9092
 ```
 

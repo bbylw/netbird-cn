@@ -86,7 +86,7 @@ NetBird 的以下部分没有 MCP 工具。请使用控制台或 [REST API](/ipa
 | 适用于服务用户 | 否 | 是 |
 | 撤销 | 在会撤销令牌的客户端中退出登录，或封禁/移除用户 | 删除令牌 |
 
-服务用户只通过个人访问令牌操作，访问权限与 REST API 上相同。拥有 `User`、`Agent Network Admin` 或 `Usage Viewer` 角色的用户无法创建个人访问令牌，因此他们使用 OAuth 连接。
+服务用户只通过个人访问令牌操作，访问权限与 REST API 上相同。拥有 `User`、`Agent Network Admin`、`Usage Viewer`、`Auditor` 或 `Billing Admin` 角色的交互式用户无法创建个人访问令牌，因此他们使用 OAuth 连接。
 
 <Warning>
     `update_` 工具会替换整个对象。智能体遗漏的字段会被重置，例如 `update_group` 不带 `peers` 会移除组中的所有对等节点，`update_account` 不带 `ipv6_enabled_groups` 会关闭所有对等节点的 IPv6。工具描述会告知智能体先获取对象并回传所有字段，服务器也会拒绝未知或类型错误的字段，但在您批准之前仍请检查智能体发送的内容。

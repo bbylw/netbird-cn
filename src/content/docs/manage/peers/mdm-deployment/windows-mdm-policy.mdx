@@ -100,16 +100,16 @@ netbird debug config
 
 | 注册表类型 | 值名称 |
 | --- | --- |
-| `REG_SZ`（字符串） | `ManagementURL`、`PreSharedKey`、`DebugBundleUploadURL`、`LocalMetricsAddress`、`SplitTunnelMode`、`SplitTunnelApps`、`InterfaceName`、`DefaultLanguage`、`DefaultViewMode`、`DefaultTheme` |
+| `REG_SZ`（字符串） | `ManagementURL`、`SetupKey`、`PreSharedKey`、`DebugBundleUploadURL`、`LocalMetricsAddress`、`SplitTunnelMode`、`SplitTunnelApps`、`InterfaceName`、`DefaultLanguage`、`DefaultViewMode`、`DefaultTheme` |
 | `REG_SZ`（duration） | `DNSRouteInterval`，例如 `1m30s` |
-| `REG_DWORD`，`0` 或 `1`（布尔） | `AllowRemoteJobs`、`AllowServerSSH`、`BlockInbound`、`BlockLANAccess`、`DisableAdvancedView`、`DisableAutoConnect`、`DisableAutostart`、`DisableClientRoutes`、`DisableDNS`、`DisableFirewall`、`DisableIPv6`、`DisableIPv6Discovery`、`DisableMetricsCollection`、`DisableNetworks`、`DisableNotifications`、`DisableProfiles`、`DisableServerRoutes`、`DisableSSHAuth`、`DisableUpdateSettings`、`EnableLocalMetrics`、`EnableSSHLocalPortForwarding`、`EnableSSHRemotePortForwarding`、`EnableSSHRoot`、`EnableSSHSFTP`、`ForceRelay`、`KeepConnectedOnQuit`、`LazyConnection`、`NetworkMonitor`、`RosenpassEnabled`、`RosenpassPermissive` |
+| `REG_DWORD`，`0` 或 `1`（布尔） | `AllowRemoteJobs`、`AllowServerSSH`、`BlockInbound`、`BlockLANAccess`、`DisableAdvancedView`、`DisableAutoConnect`、`DisableAutostart`、`DisableClientRoutes`、`DisableDNS`、`DisableFirewall`、`DisableIPv6`、`DisableIPv6Discovery`、`DisableMetricsCollection`、`DisableNetworks`、`DisableNotifications`、`DisableProfiles`、`DisableServerRoutes`、`DisableSSHAuth`、`DisableUpdateNotifications`、`DisableUpdateSettings`、`EnableLocalMetrics`、`EnableSSHLocalPortForwarding`、`EnableSSHRemotePortForwarding`、`EnableSSHRoot`、`EnableSSHSFTP`、`ForceRelay`、`KeepConnectedOnQuit`、`LazyConnection`、`MLKEMEnabled`、`MLKEMStrict`、`NetworkMonitor`、`RosenpassEnabled`、`RosenpassPermissive` |
 | `REG_DWORD`（整数） | `WireguardPort`，例如 `0x0000ca6c` 表示 `51820`；`MTU`；`SSHJWTCacheTTL` |
 | 带逗号分隔条目的 `REG_SZ`，或 `REG_MULTI_SZ`（列表） | `ExtraIFaceBlackList`，例如 `vEthernet (WSL),vEthernet (Default Switch)`；`NATExternalIPs` |
 
 布尔值也可以是包含 `true`/`false`、`1`/`0`、`yes`/`no` 或 `on`/`off` 的 `REG_SZ`。以 `REG_SZ` 或 `REG_EXPAND_SZ` 之外的任何类型存储的字符串设置会被忽略：例如，存储为 `REG_DWORD` 的 `ManagementURL` 不起作用。客户端读取 `REG_SZ`、`REG_EXPAND_SZ`、`REG_DWORD`、`REG_QWORD` 和 `REG_MULTI_SZ` 值。任何其他类型（如 `REG_BINARY`）会被跳过并在其日志中记录警告，且不会列在 `mDMManagedFields` 中。
 
 <Note>
-**标准用户可以读取这些值。** 默认情况下，NetBird 策略键继承 Authenticated Users 的读取权限，因此存储在其中的 `PreSharedKey` 或 `DebugBundleUploadURL` 对他们可见。只有管理员可以更改这些值。设备上的管理员始终可以编辑或删除该键，因此请为用户分配标准账户。
+**标准用户可以读取这些值。** 默认情况下，NetBird 策略键继承 Authenticated Users 的读取权限，因此存储在其中的 `SetupKey`、`PreSharedKey` 或 `DebugBundleUploadURL` 对他们可见。只有管理员可以更改这些值。设备上的管理员始终可以编辑或删除该键，因此请为用户分配标准账户。
 </Note>
 
 用户设备基线的原始注册表值：

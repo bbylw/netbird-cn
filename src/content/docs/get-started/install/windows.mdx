@@ -93,6 +93,9 @@ msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet /norestart /L*v 
 - **使用与部署时相同的安装程序类型。** 两种安装程序都无法检测对方完成的安装，因此从 EXE 切换到 MSI（或反之）会产生第二个重叠的安装，而不是升级。
 - **使用即使 NetBird 已安装也会运行安装程序的作业。** 某些安装作业会故意跳过已安装应用程序的机器，这样的作业永远不会进行升级。例如，[组策略部署指南](/manage/peers/mdm-deployment/windows-gpo-deployment)中的脚本会在 NetBird 已安装时提前退出，因此更新时请使用支持升级的作业。
 
+<Warning>
+    **同时更新客户端和守护进程。** 从 v0.85.0 起，Windows 守护进程会限制其控制管道，早于 v0.85.0 的桌面应用或 CLI 无法连接到 v0.85.0 或更高版本的守护进程。安装程序会一起升级捆绑的桌面应用和服务，因此就地升级能保持一致。对于大规模部署，请将客户端和守护进程放在同一个包中并在同一个作业中更新，不要将较旧的独立 `netbird.exe` 与升级后的服务搭配使用。如果升级后客户端无法连接到守护进程，请参见[升级后无法连接到守护进程](/help/troubleshooting-client/windows#cannot-reach-the-daemon-after-an-upgrade)。
+</Warning>
 <Note>
     升级会停止并重启 NetBird 服务，因此对等节点在安装过程中会短暂断开连接。通过 NetBird 隧道本身推送升级时也是如此：会话会在安装中途断开，并在服务重启后恢复。
 </Note>

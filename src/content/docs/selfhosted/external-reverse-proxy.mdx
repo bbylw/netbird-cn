@@ -81,6 +81,94 @@ Which reverse proxy will you use?
 
 ---
 
+## 后量子 TLS
+
+今天记录 TLS 流量的攻击者将来可能用量子计算机将其解密。TLS 1.3 通过 `X25519MLKEM768` 应对这一点：这是一种将 X25519 与后量子 ML-KEM-768 结合的密钥交换。TLS 将密钥交换方法称为组（group）。本节将 `X25519MLKEM768` 称为混合组，将 X25519 等较旧的方法称为经典组。
+
+是否为你的 NetBird 域名使用混合组，取决于终止 TLS 的组件，也就是你的反向代理，或者位于其前面的 CDN 或负载均衡器，而不是 NetBird。本页的反向代理模板将密钥交换组保留为各代理的默认值，因此大多数部署无需更改配置：当代理版本支持混合组且连接客户端（浏览器或 NetBird 客户端）提供它时，就会协商混合组。未提供它的客户端仍会使用经典组连接。
+
+需要做的事：
+
+1. [检查协商出的组](#check-the-negotiated-group)。
+2. 如果协商出的是经典组，请[将反向代理升级](#proxy-versions-that-negotiate-the-hybrid-group)到支持混合组的版本。
+3. 只有当你自行设置了 `curvePreferences`（Traefik）、`curves`（Caddy）或 `ssl_ecdh_curve`（Nginx）时，才需要在修改该列表之前阅读[自定义 TLS 设置](#custom-tls-settings)。
+
+本节涵盖的是到反向代理的 TLS 连接。对等节点之间的 WireGuard 隧道使用独立的密钥交换；请参阅[后量子密钥交换](/client/post-quantum-key-exchange)。
+
+### 检查协商出的组
+
+在能够访问你部署环境的机器上使用 [OpenSSL 3.5 或更高版本](https://docs.openssl.org/3.5/man1/openssl_s_client/)。将 `netbird.example.com` 替换为你的主机名：
+
+```bash
+openssl version
+openssl s_client -connect netbird.example.com:443 \
+  -servername netbird.example.com \
+  -verify_hostname netbird.example.com -verify_return_error \
+  -tls1_3 -brief </dev/null
+```
+
+如果没有 `Verification: OK`，说明证书检查失败；请先解决该问题。然后查看以下行之一：
+
+| 输出行 | 含义 |
+|---|---|
+| `Negotiated TLS1.3 group: X25519MLKEM768` | 已协商混合组 |
+| `Peer Temp Key: X25519, 253 bits`（或其他经典组） | 已协商经典组 |
+
+该命令会提供 `openssl` 的默认组，其中包含混合组。要直接测试支持情况，请添加 `-groups X25519MLKEM768`：此时只提供混合组，如果端点不支持，握手就会失败。
+
+该结果仅适用于以 `openssl` 作为客户端、访问该端点以及基于 TCP 的 TLS 的情况。它不能说明每个浏览器或 NetBird 客户端协商的结果，也不涵盖基于 QUIC 的 HTTP/3。如果 CDN 或负载均衡器先终止 TLS，该命令检查的是那个组件，它与反向代理之间的连接需要单独检查。在 TLS 透传模式下，由代理后面的服务器终止 TLS 并决定组。
+
+### 会协商混合组的代理版本
+
+使用默认 TLS 设置时：
+
+| 反向代理 | 可协商混合组 | 仅经典组 |
+|---|---|---|
+| Traefik | `v3.5.0`、`v3.6.0` 和 `v3.7.18` | `v3.4.0` |
+| Caddy | [2.10.0](https://github.com/caddyserver/caddy/releases/tag/v2.10.0) 或更高版本 | 2.10.0 之前 |
+| Nginx | 使用 OpenSSL 3.5 构建：`nginx:1.28` 和 `nginx:1.29` 镜像、Debian 13 软件包 | 使用 OpenSSL 3.0 或 1.1.1 构建：`nginx:1.26` 和 `nginx:1.24` 镜像、Ubuntu 22.04、Ubuntu 24.04 和 Debian 12 软件包 |
+| Nginx Proxy Manager | 2.17.0 | 2.11.3（中间的版本未经测试） |
+
+- **Traefik：** 升级请遵循[依赖升级指南](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)。
+- **Caddy：** 即使 Compose 文件使用浮动的 `caddy` 或 `caddy:2` 标签，较旧的安装仍可能运行 2.10 之前的镜像。请遵循[升级旧版 Caddy 部署](/selfhosted/maintenance/upgrade#upgrading-legacy-caddy-deployments)。
+- **Nginx：** 结果取决于 Nginx 所使用的 OpenSSL 版本，而不是 Nginx 版本：Debian 13 软件包是 Nginx 1.26 并且会协商混合组，而 `nginx:1.26` 镜像不会。运行 `nginx -V` 查看（如果 Nginx 在 Docker 中运行，请在容器内执行）。要获得混合组，请改用使用 OpenSSL 3.5 构建的版本，例如 `nginx:1.28` 镜像或 Debian 13 软件包。
+- **其他反向代理：** 支持情况取决于终止 TLS 的组件的 TLS 库、构建方式和配置。请运行上面的检查；NetBird 版本不会影响结果。
+
+### 自定义 TLS 设置
+
+除非你自行设置了密钥交换组，否则可以跳过本节。本页的模板不会设置它们，代理默认值就是推荐的设置。
+
+如果你确实保留了列表，请遵循两条规则：
+
+- **仅包含经典组的列表会关闭混合组**，即使代理版本支持混合组也是如此。请在列表中加入混合组。
+- **只在认识其名称的代理版本上添加混合组。** 旧版本会拒绝该名称；表格最后一列说明了具体表现。
+
+| 反向代理 | 设置项 | 要包含的名称 | 仅可在以下版本添加 | 在旧版本上 |
+|---|---|---|---|---|
+| Traefik | 动态 TLS 选项中的 [`curvePreferences`](https://doc.traefik.io/traefik/reference/routing-configuration/http/tls/tls-options/#curve-preferences) | `X25519MLKEM768` | [v3.5.0](https://github.com/traefik/traefik/blob/v3.5.0/pkg/tls/certificate.go#L36-L47) 或更高版本 | [v3.4.0](https://github.com/traefik/traefik/blob/v3.4.0/pkg/tls/certificate.go#L31-L43) 会记录 `invalid CurveID in curvePreferences`，并且使用该 TLS 选项的所有路由器都无法完成 TLS 握手 |
+| Caddy | [`curves`](https://caddyserver.com/docs/caddyfile/directives/tls#syntax) | `x25519mlkem768` | 2.10.0 或更高版本 | Caddy 2.9.1 无法启动 |
+| Nginx | [`ssl_ecdh_curve`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve) | `X25519MLKEM768` | 使用 OpenSSL 3.5 构建的版本 | 使用 OpenSSL 3.0 或 1.1.1 时，Nginx 无法启动。如果使用 OpenSSL 3.0 的 Nginx 已在运行，`nginx -t` 和重载会失败，旧配置继续提供服务；下次重启时 Nginx 将无法启动 |
+| Nginx Proxy Manager | 代理主机的自定义 Nginx 配置中的 `ssl_ecdh_curve` | `X25519MLKEM768` | 在 2.17.1 中没有效果：在那里设置的列表不会改变协商出的组 | 在 2.11.3 中，保存该名称会使该代理主机离线 |
+
+**Traefik。** 更新适用于你的主机名的 TLS 选项，它可能是命名选项而不是 `default`：
+
+```yaml
+tls:
+  options:
+    default:
+      curvePreferences:
+        - X25519MLKEM768
+        - X25519
+        - CurveP256
+```
+
+Traefik 使用 Go 构建，而 [Go 1.24 及更高版本](https://go.dev/doc/go1.24#crypto/tls)会忽略该列表的顺序，因此混合组不必放在首位。
+
+**Caddy。** 请保持启用 TLS 1.3：关闭 TLS 1.3 后无法协商混合组。
+
+**Nginx。** 要为所有站点应用列表，请在 `http` 块中设置 `ssl_ecdh_curve`。在 `server` 块中，它仅对该端口的默认服务器（标记为 `default_server` 的服务器）生效：其他 `server` 块中仅包含经典组的列表不会改变协商出的组。
+
+---
 ## 组合容器设置（v0.65.0+）
 
 从 v0.65.0 开始，新的 NetBird 部署使用 `netbirdio/netbird-server` 镜像，它将管理、信令和中继合并到一个容器中。所有后端流量都路由到单一端口上的一个服务，这大大简化了反向代理配置。
@@ -274,6 +362,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -289,6 +381,10 @@ server {
     location ~ ^/(api|oauth2)/ {
         proxy_pass http://netbird_server;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
     }
 
     # Dashboard (catch-all)
@@ -347,6 +443,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -362,6 +462,10 @@ server {
     location ~ ^/(api|oauth2)/ {
         proxy_pass http://netbird_server;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
     }
 
     # Dashboard (catch-all)
@@ -586,7 +690,7 @@ server:
 
 ## 多容器设置（旧版）
 
-以下各节适用于 v0.65.0 之前、使用独立容器运行管理、信令和中继的 NetBird 安装。如果你运行的是新安装，请使用上面的[组合容器模板](#combined-container-setup-v0650)。
+以下各节适用于 v0.65.0 之前、使用独立容器运行管理、信令和中继的 NetBird 安装。如果你运行的是新安装，请使用上面的[组合容器模板](#combined-container-setup-v0-65-0)。
 
 <Warning>
 UDP 端口 **3478**（通过 coturn 的 STUN/TURN）必须可公开访问，且**不能**通过反向代理进行代理。HTTP 反向代理只处理 TCP 流量；STUN/TURN 需要直接 UDP 访问。请确保防火墙允许端口 3478 的入站 UDP，并且 coturn 容器直接发布该端口，完全绕过反向代理。
@@ -816,7 +920,7 @@ entryPoints:
 ```yaml
 services:
   traefik:
-    image: traefik:v3.7.18
+    image: traefik:v3.7.23
     command:
       - "--api.insecure=true"
       - "--providers.docker=true"
@@ -912,6 +1016,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -922,6 +1030,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -937,6 +1049,10 @@ server {
     location /api/ {
         proxy_pass http://netbird_management;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
     }
 
     # Management WebSocket
@@ -946,6 +1062,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -969,6 +1089,10 @@ server {
     location /oauth2/ {
         proxy_pass http://netbird_management;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
     }
 
     # Dashboard (catch-all)
@@ -1040,6 +1164,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -1050,6 +1178,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -1065,6 +1197,10 @@ server {
     location /api/ {
         proxy_pass http://netbird_management;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
     }
 
     # Management WebSocket
@@ -1074,6 +1210,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_read_timeout 1d;
     }
 
@@ -1097,6 +1237,10 @@ server {
     location /oauth2/ {
         proxy_pass http://netbird_management;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
     }
 
     # Dashboard (catch-all)
@@ -1555,4 +1699,4 @@ location /management.ProxyService/ {
 - 检查 WebSocket 路由是否有正确的升级处理
 - 确保 coturn (STUN/TURN) 可在 UDP 端口 3478 上访问
 
-如需更多帮助，请参阅[故障排查指南](/selfhosted/troubleshooting)，或在 [Slack](https://docs.netbird.io/slack-url) 或 [Discord](https://docs.netbird.io/discord-url) 上寻求帮助。
+如需更多帮助，请参阅[故障排查指南](/selfhosted/troubleshooting)，或在 [Discord](https://docs.netbird.io/discord-url) 上寻求帮助。

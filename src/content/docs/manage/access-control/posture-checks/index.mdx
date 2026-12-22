@@ -10,7 +10,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 <YouTube videoId="nk7XM8oi-4Y" title="理解态势检查" />
 
-该功能还允许网络级别的限制，使你能**允许或阻止特定的对等节点网络范围<strong>。此外，你可以基于连接设备的操作系统设置约束，</strong>确保只有获批的操作系统版本才能获得访问<strong>。为了实现更细粒度的控制，态势检查可以检查对等节点设备上运行的进程，</strong>根据特定应用程序或服务的存在允许或拒绝访问**。最后，可以要求设备**持有由你自己的证书颁发机构颁发的证书**并证明它仍持有私钥，这将访问权限绑定到你颁发的凭据，而不是设备仅仅报告的任何内容。
+该功能还允许网络级别的限制，使你能**允许或阻止特定的对等节点网络范围**。此外，你可以基于连接设备的操作系统设置约束，**确保只有获批的操作系统版本才能获得访问**。为了实现更细粒度的控制，态势检查可以检查对等节点设备上运行的进程，**根据特定应用程序或服务的存在允许或拒绝访问**。最后，可以要求设备**持有由你自己的证书颁发机构颁发的证书**并证明它仍持有私钥，这将访问权限绑定到你颁发的凭据，而不是设备仅仅报告的任何内容。
 
 通过利用这些多样化的检查能力，NetBird 使你能够为网络创建强大且精细调整的安全态势，显著降低未经授权访问和潜在安全漏洞的风险。
 
@@ -20,7 +20,6 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 登录到 NetBird 控制台，在左侧菜单中导航到 `Networking`（网络）> `Access Control`（访问控制）> `Posture Checks`（态势检查）。点击 `Create Posture Check`（创建态势检查）或编辑现有检查。
 
-![NetBird 态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-01.png)
 
 将打开一个弹出窗口，包含两个选项卡：`Checks`（检查）和 `Name & Description`（名称和描述）。
 
@@ -88,6 +87,10 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 此外，这种基于进程的态势检查使你能够根据不同的用户组或网络段的独特安全需求为其创建特定策略。与 NetBird 中的其他态势检查配合使用时，此设置提供了一种全面且用户友好的网络安全方法。
 
+<Note>
+    进程检查仅在 Windows、macOS 和 Linux 上评估。iOS 和 Android 对等节点始终无法通过它，即使该检查只设置了桌面路径也是如此，因此它们会失去所有携带该检查的策略所授予的访问权限。参见[移动设备上的进程检查](#process-check-on-mobile)。
+</Note>
+
 ![进程态势检查](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-07.png)
 
 ### 证书
@@ -104,7 +107,6 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 ## 名称和描述
 启用所需的态势检查后，进入 `Name & Description`（名称和描述）选项卡。在此为新建的态势检查输入一个描述性名称并保存。
 
-![为态势检查命名](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-08.png)
 
 你会注意到态势检查名称左侧有一个灰点，表示它处于非活动状态。要激活态势检查，需要将其链接到访问控制策略。
 
@@ -124,11 +126,9 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 添加态势检查后，它将出现在 `POSTURE CHECKS`（态势检查）列中。为便于管理，你可以点击它来编辑访问控制策略，从而根据需要添加或移除态势检查。
 
-![访问控制策略控制台](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-11.png)
 
 如果重新访问 `Posture Checks`（态势检查）控制台，你会注意到最近配置的态势检查旁边有一个绿点。这种颜色变化表示该态势检查现已激活并集成到你的网络安全框架中，正在积极为系统保护做贡献。
 
-![态势检查控制台](https://docs.netbird.io/docs-static/img/manage/access-control/posture-checks/posture-checks-12.png)
 
 按照这些步骤，你可以有效地实施和管理 NetBird 的态势检查，显著增强网络的安全态势。
 
@@ -136,10 +136,10 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 NetBird 在对等节点连接或登录时评估态势检查。在活动会话期间，当对等节点报告系统元数据发生变化时，也会重新评估检查。管理服务器会针对对等节点的先前和当前元数据重新执行每项检查，当某项检查的判定发生翻转时，它会重新计算网络映射并将更新分发给受影响的对等节点。
 
-当你在策略中添加或更改态势检查时，更新的配置会立即分发给已连接的对等节点。已经连接的对等节点会在其下次连接时根据新检查进行评估。没有周期性的重新分发间隔；分发由配置更改和对等节点元数据更改驱动，而不是计时器。唯一的例外是证书检查，管理服务器每四小时更新一次其挑战，使已连接的对等节点持续重新证明其持有密钥；参见[检查如何保持最新](/manage/access-control/posture-checks/device-certificates#how-the-check-keeps-itself-current)。有关更改如何到达对等节点的更多信息，参见[策略变更如何分发](/manage/access-control#how-policy-changes-are-distributed)。
+当你在策略中添加或更改态势检查时，更新的配置会立即分发给已连接的对等节点，已连接的对等节点也会立即根据它进行评估：未通过新检查的对等节点会在几秒钟内失去该策略授予的访问权限，无需重新连接。允许相同流量的其他策略仍然有效。当你附加或更改进程检查时，通过该检查的对等节点仍可能先失去访问约两秒钟，因为客户端只有在收到列出进程路径的检查后才会报告其正在运行的进程。没有周期性的重新分发间隔；分发由配置更改和对等节点元数据更改驱动，而不是计时器。唯一的例外是证书检查，管理服务器每四小时更新一次其挑战，使已连接的对等节点持续重新证明其持有密钥；参见[检查如何保持最新](/manage/access-control/posture-checks/device-certificates#how-the-check-keeps-itself-current)。有关更改如何到达对等节点的更多信息，参见[策略变更如何分发](/manage/access-control#how-policy-changes-are-distributed)。
 
 <Note>
-会话中重新评估需要运行 [0.74.0](https://github.com/netbirdio/netbird/releases) 或更高版本的 NetBird 管理服务器，并且由对等节点报告元数据更改驱动，而不是持续轮询。通过态势检查的对等节点在长时间会话期间稍后更改状态（例如操作系统降级或所需进程停止）时，会在其下一次元数据同步时重新评估。在低于 0.74.0 的管理服务器上，该状态更改要等到对等节点重新连接时才会被识别。
+会话中重新评估需要运行 [0.74.0](https://github.com/netbirdio/netbird/releases) 或更高版本的 NetBird 管理服务器，并且由对等节点报告元数据更改驱动，而不是持续轮询。通过态势检查的对等节点在长时间会话期间稍后更改状态（例如操作系统降级）时，会在其下一次元数据同步时重新评估。在低于 0.74.0 的管理服务器上，该状态更改要等到对等节点重新连接时才会被识别。客户端不会按计时器重新扫描正在运行的进程。所需进程在会话中途停止时，会在对等节点重新连接时、其态势检查中的进程路径发生变化时，或者如果该对等节点还有证书检查，则在该检查的挑战更新时被识别。
 </Note>
 
 ## 已知限制
@@ -176,6 +176,13 @@ NetBird 在对等节点连接或登录时评估态势检查。在活动会话期
 
 NetBird iOS 和 Android 应用不收集证书证明，因此移动对等节点始终无法通过证书检查，并被拒绝所有携带该检查的策略的访问权限。目前尚无任何移动应用版本改变这一点。请仅在源组只包含桌面和服务器对等节点的策略上保留证书检查，并使用移动设备支持的检查来管控它们。
 
+### 移动设备上的进程检查
+
+iOS 和 Android 不允许应用查看其他正在运行的进程，因此移动对等节点始终无法通过进程检查。要为移动对等节点授予对同一目标的访问权限，请使用两条策略：
+
+- 一条面向桌面和服务器对等节点、携带进程检查的策略。
+- 一条面向移动对等节点、不带进程检查的策略。为它添加一个仅启用 iOS 和 Android 的操作系统检查，这样桌面对等节点就无法利用它来跳过进程检查。
+
 ## 开始使用 NetBird
 <div>
     <Button name="button" className="button-5" onClick={() => window.open("https://netbird.io/pricing")}>使用 NetBird</Button>
@@ -183,5 +190,5 @@ NetBird iOS 和 Android 应用不收集证书证明，因此移动对等节点�
 
 - 请务必[在 GitHub 上为我们加星](https://github.com/netbirdio/netbird)
 - 在 [X](https://x.com/netbird) 上关注我们
-- 加入我们的 [Slack 频道](https://docs.netbird.io/slack-url)或 [Discord 服务器](https://docs.netbird.io/discord-url)
+- 加入我们的 [Discord 服务器](https://docs.netbird.io/discord-url)
 - 在 GitHub 上查看 NetBird [最新版本](https://github.com/netbirdio/netbird/releases)

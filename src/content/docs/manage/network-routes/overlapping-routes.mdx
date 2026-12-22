@@ -26,7 +26,7 @@ netbird routes list
 示例输出：
 
 ```
-Available Routes:
+Available Networks:
 
   - ID: aws-vpc-ireland
     Network: 172.17.0.0/16
@@ -70,8 +70,8 @@ netbird routes select -a route3
 
 ### 启用所有路由
 
-在 CLI 中使用 `netbird routes select all` 或 GUI 中的相应按钮可选择所有可用路由，包括将来添加的任何路由。这将恢复默认行为。
+在 CLI 中使用 `netbird routes select all` 可恢复默认选择所有可用路由，包括将来的路由。在 GUI 中，**全部启用** 只会选择当前显示的资源。列表不包含出口节点。之后添加的路由默认会被选中。CLI 和 GUI 都最多允许选择一个出口节点，因此当已选择另一个出口节点时，新的出口节点会保持未选中状态。
 
 ### 禁用所有路由
 
-在 CLI 中使用 `netbird routes deselect all` 或 GUI 中的相应按钮可取消选择所有路由，包括将来添加的任何路由。
+在 CLI 中使用 `netbird routes deselect all` 可取消选择所有路由，包括将来添加的任何路由。GUI 中的 **全部禁用** 按钮只会取消选择当前列出的路由。

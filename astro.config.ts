@@ -39,6 +39,7 @@ const nimbusConfig = defineNimbusConfig({
       "introduction",
       { label: "快速开始", autogenerate: { directory: "get-started" }, icon: "ph:rocket-launch" },
       { label: "认识 NetBird", autogenerate: { directory: "about-netbird" }, icon: "ph:compass" },
+      { label: "核心概念", autogenerate: { directory: "concepts" }, icon: "ph:lightbulb" },
       { label: "客户端指南", autogenerate: { directory: "client" }, icon: "ph:laptop" },
       { label: "管理与配置", autogenerate: { directory: "manage" }, icon: "ph:sliders-horizontal" },
       { label: "自托管部署", autogenerate: { directory: "selfhosted" }, icon: "ph:hard-drives" },

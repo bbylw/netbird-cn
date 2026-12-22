@@ -1,0 +1,216 @@
+---
+title: "客户端配置文件参考"
+description: "NetBird 客户端 default.json 配置文件的每个字段：类型、默认值、作用，以及用于设置相同选项的 netbird up 标志、环境变量和 MDM 策略键。"
+---
+
+# 客户端配置文件参考
+
+<Note>
+`default.json` 中的字段名并不是稳定的接口：它们可能随客户端版本变化。本页对应客户端 v0.85.1。NetBird 跨版本支持的接口是 `netbird up` 标志、`NB_` 环境变量和 MDM 策略键，因此请尽量使用这些方式。如果你部署该文件，请在升级客户端时对照本页重新检查其中的字段。
+</Note>
+
+NetBird 客户端将每个[配置文件](/client/profiles)的设置保存在一个 JSON 文件中。默认配置文件对应的文件是 `default.json`。你可以在客户端首次启动之前写入该文件，以[引导对等节点](/manage/peers/bootstrap-via-config-file)；在 Linux 上，由于 NetBird 没有 [MDM 策略](/client/mdm-integration)通道，这也是在客户端首次启动前设置取值唯一的方式。
+
+相同的设置在别处有不同名称：文件中的 `WgIface` 对应命令行中的 `--interface-name` 以及 MDM 策略中的 `interfaceName`。
+
+## 何时使用哪种方式
+
+- **文件**：用于在首次启动前预设客户端，适用于所有平台；在 Linux 上可替代 MDM 策略。
+- **标志或环境变量**：用于更改正在运行的客户端上的单个设置。
+- **MDM 策略**：用于在一批 Windows 和 macOS 设备上锁定设置，防止用户更改。参见 [MDM 集成](/client/mdm-integration)。
+
+## 文件位置
+
+| 平台 | 默认配置文件 |
+| --- | --- |
+| Linux 和 macOS | `/var/lib/netbird/default.json` |
+| Windows | `%ProgramData%\Netbird\default.json` |
+
+其他配置文件在各自的文件中使用相同的字段。有关它们的存储位置，请参阅[配置文件](/client/profiles)。
+
+## 客户端如何读取文件
+
+客户端守护进程在启动时读取该文件。不包含身份密钥（`PrivateKey`、`SSHKey`、`AuthKey`）的文件（例如你分发到新机器的文件）会在该次启动时被写回，补上生成的密钥并填满所有字段。之后的启动中，如果文件已经包含这三个密钥，客户端只有在必须为文件中省略的字段填入默认值时才重写它。
+
+- **JSON 类型错误的值会导致守护进程停止。** `"WgPort": "51820"`（数字带引号）会报错 `json: cannot unmarshal string into Go struct field Config.WgPort of type int`。守护进程不会回退到默认值，并且会保持文件原样。
+- **客户端不认识的字段会被忽略且不会给出警告。** 拼写错误的字段不会产生任何效果。在你分发的文件首次启动时，客户端会写回文件并去掉该字段，因此之后请再次读取文件，确认你的字段仍然存在。
+- **字段名匹配不区分大小写。** 但仍建议使用本页中的名称。
+- **省略的字段会使用其默认值**，但有两个字段需要特别注意：务必包含 `WgPort`，并且务必显式设置 `ServerSSHAllowed`。
+
+该文件位于[配置优先级](/get-started/cli#configuration-precedence)的最底层：`netbird up` 标志、`NB_` 环境变量和 MDM 策略都会覆盖它。标志和环境变量也会保存到文件中。MDM 策略不会：守护进程每次读取文件时都会在文件内容之上应用策略，而文件保留设备自身的值。
+
+## 同一设置的三个名称
+
+字段表中给出了标志和 MDM 键；环境变量可由标志推导得出。
+
+- **`netbird up` 标志。** 设置该字段的 `netbird up` 或 `netbird login` 标志。标记为隐藏的标志仍然可用，但不会列在 `netbird up --help` 中。
+- **环境变量。** 每个标志都有对应的环境变量：将标志名转为大写，加上 `NB_` 前缀，并将连字符替换为下划线。`--wireguard-port` 对应 `NB_WIREGUARD_PORT`。参见[客户端环境变量](/get-started/cli#client-environment-variables)。
+- **MDM 键。** macOS 配置描述文件中的键名。在 Windows 上，`HKLM\Software\Policies\NetBird` 下的注册表值使用相同名称，匹配时不区分大小写。每个键都会链接到[策略键参考](/client/mdm-integration#policy-keys-reference)中的对应条目，其中说明了策略锁定该键时的行为。
+
+有七个设置的名称差异不只是大小写：
+
+| 文件中的字段 | MDM 键 |
+| --- | --- |
+| `WgIface` | `interfaceName` |
+| `WgPort` | `wireguardPort` |
+| `ServerSSHAllowed` | `allowServerSSH` |
+| `ServerVNCAllowed` | `allowServerVNC` |
+| `RemoteJobsAllowed` | `allowRemoteJobs` |
+| `LocalMetricsEnabled` | `enableLocalMetrics` |
+| `IFaceBlackList` | `extraIFaceBlackList` |
+
+### 值类型
+
+在 MDM 策略中有效的值不一定在文件中有效。有两个字段使用不同类型，还有一个列表的行为不同：
+
+| 设置 | 文件中的形式 | MDM 策略中的形式 |
+| --- | --- | --- |
+| `ManagementURL` | 一个对象：`{ "Scheme": "https", "Host": "netbird.example.com:443" }` | 一个字符串：`https://netbird.example.com:443` |
+| `DNSRouteInterval` | 纳秒数：五分钟对应 `300000000000` | 持续时间字符串：`5m` |
+| `IFaceBlackList` | 完整列表。你写入的列表会替换内置列表，因此请包含你想保留的内置条目。空列表视为未设置：客户端会使用内置列表。 | `extraIFaceBlackList` 会将其条目追加到客户端已使用的列表（内置列表或文件中的列表）中。 |
+
+布尔值在文件中写作 `true` 或 `false`，不能使用 `1`、`0` 或字符串。整数使用纯数字。
+
+## 字段
+
+### 服务器与连接
+
+| 字段 | 类型 | 默认值 | 作用 | `netbird up` 标志 | MDM 键 |
+| --- | --- | --- | --- | --- | --- |
+| `ManagementURL` | object | `https://api.netbird.io:443` | 客户端连接的管理服务器。参见[值类型](#value-types)。 | `--management-url` | [`managementURL`](/client/mdm-integration#managementURL) |
+| `DisableAutoConnect` | boolean | `false` | `true`：守护进程启动时客户端不会自动连接。 | `--disable-auto-connect` | [`disableAutoConnect`](/client/mdm-integration#disableAutoConnect) |
+| `PreSharedKey` | string | `""` | WireGuard 预共享密钥。只有拥有相同密钥的对等节点才能相互连接。 | `--preshared-key` | [`preSharedKey`](/client/mdm-integration#preSharedKey) |
+| `ForceRelay` | boolean | `false` | `true`：客户端从不尝试直接连接，始终通过中继访问每个对等节点。 | `--force-relay` | [`forceRelay`](/client/mdm-integration#forceRelay) |
+| `NetworkMonitor` | boolean | Linux 上为 `false`，Windows 和 macOS 上为 `true` | `true`：设备网络发生变化时，客户端会重新启动连接。 | `--network-monitor` | [`networkMonitor`](/client/mdm-integration#networkMonitor) |
+| `NATExternalIPs` | list of strings | 无 | 当设备位于一对一 NAT 后面时，客户端向对等节点提供的公网地址。每项是一个公网 IP，后面可以跟 `/` 以及它映射到的本地 IP 或接口。 | `--external-ip-map` | [`natExternalIPs`](/client/mdm-integration#natExternalIPs) |
+| `IFaceBlackList` | list of strings | 内置列表 | 接口名称前缀：客户端永远不会把这些接口的地址作为连接方式提供给对等节点。参见[值类型](#value-types)。 | `--extra-iface-blacklist` | [`extraIFaceBlackList`](/client/mdm-integration#extraIFaceBlackList) |
+| `DisableIPv6Discovery` | boolean | `false` | `true`：客户端只向对等节点提供 IPv4 地址作为连接方式。 | 无 | [`disableIPv6Discovery`](/client/mdm-integration#disableIPv6Discovery) |
+
+内置的 `IFaceBlackList` 包含：NetBird 接口的名称、`wt`、`utun`、`tun0`、`zt`、`ZeroTier`、`wg`、`ts`、`Tailscale`、`tailscale`、`docker`、`veth`、`br-` 和 `lo`。
+
+### 接口、DNS 和防火墙
+
+| 字段 | 类型 | 默认值 | 作用 | `netbird up` 标志 | MDM 键 |
+| --- | --- | --- | --- | --- | --- |
+| `WgIface` | string | `"wt0"`，macOS 上为 `"utun100"` | NetBird 接口的名称。在 macOS 上必须为 `utun` 后跟数字。 | `--interface-name` | [`interfaceName`](/client/mdm-integration#interfaceName) |
+| `WgPort` | integer | `51820` | WireGuard 接口监听的 UDP 端口。写入每个文件时都应包含它。 | `--wireguard-port` | [`wireguardPort`](/client/mdm-integration#wireguardPort) |
+| `MTU` | integer | `1280` | NetBird 接口的 MTU，范围为 `576` 到 `8192`。 | `--mtu` | [`mtu`](/client/mdm-integration#mtu) |
+| `DisableIPv6` | boolean | `false` | `true`：客户端不请求也不使用 IPv6 NetBird 地址。 | `--disable-ipv6` | [`disableIPv6`](/client/mdm-integration#disableIPv6) |
+| `DisableDNS` | boolean | `false` | `true`：客户端不配置设备的 DNS 设置。 | `--disable-dns` | [`disableDNS`](/client/mdm-integration#disableDNS) |
+| `CustomDNSAddress` | string | `""` | NetBird 本地 DNS 解析器监听的固定 `ip:port`。留空则由客户端选择。 | `--dns-resolver-address` | 无 |
+| `DNSRouteInterval` | integer（纳秒） | `60000000000` | 客户端重新解析基于域名的路由所对应域名的频率。参见[值类型](#value-types)。 | `--dns-router-interval` | [`dnsRouteInterval`](/client/mdm-integration#dnsRouteInterval) |
+| `DNSLabels` | list of strings | 无 | 对等节点的[额外 DNS 标签](/manage/dns/extra-dns-labels)。 | `--extra-dns-labels` | 无 |
+| `DisableFirewall` | boolean | `false` | `true`：客户端不管理设备的防火墙。参见[禁用防火墙配置](/client/disable-firewall)。 | `--disable-firewall` | [`disableFirewall`](/client/mdm-integration#disableFirewall) |
+
+### 设备对外暴露的内容
+
+| 字段 | 类型 | 默认值 | 作用 | `netbird up` 标志 | MDM 键 |
+| --- | --- | --- | --- | --- | --- |
+| `BlockInbound` | boolean | `false` | `true`：无论访问策略如何允许，客户端都不允许任何入站连接访问该设备或其路由的网络。参见[阻止入站连接](/client/block-inbound-connections)。 | `--block-inbound` | [`blockInbound`](/client/mdm-integration#blockInbound) |
+| `BlockLANAccess` | boolean | `false` | `true`：将该设备用作路由对等节点或出口节点的对等节点无法访问其本地网络。 | `--block-lan-access` | [`blockLANAccess`](/client/mdm-integration#blockLANAccess) |
+| `DisableClientRoutes` | boolean | `false` | `true`：客户端忽略从管理服务器接收的路由。 | `--disable-client-routes` | [`disableClientRoutes`](/client/mdm-integration#disableClientRoutes) |
+| `DisableServerRoutes` | boolean | `false` | `true`：该设备从不充当路由对等节点。 | `--disable-server-routes` | [`disableServerRoutes`](/client/mdm-integration#disableServerRoutes) |
+| `RemoteJobsAllowed` | boolean | `false` | `true`：管理服务器可以在该对等节点上运行[远程任务](/manage/peers/remote-jobs)，例如收集调试包。 | `--allow-remote-jobs` | [`allowRemoteJobs`](/client/mdm-integration#allowRemoteJobs) |
+| `ServerVNCAllowed` | boolean | `false` | `true`：该设备上运行 [NetBird VNC 服务器](/manage/peers/vnc)。 | `--allow-server-vnc` | [`allowServerVNC`](/client/mdm-integration#allowServerVNC) |
+| `DisableVNCApproval` | boolean | `false` | `true`：接受 VNC 连接时无需请求已登录用户逐一批准。 | `--disable-vnc-approval` | [`disableVNCApproval`](/client/mdm-integration#disableVNCApproval) |
+
+### SSH 服务器
+
+这些字段用于配置 [NetBird SSH 服务器](/manage/peers/ssh)，仅在 `ServerSSHAllowed` 为 `true` 时生效。
+
+| 字段 | 类型 | 默认值 | 作用 | `netbird up` 标志 | MDM 键 |
+| --- | --- | --- | --- | --- | --- |
+| `ServerSSHAllowed` | boolean | `false` | `true`：[NetBird SSH 服务器](/manage/peers/ssh)可以在该设备上运行。还必须在控制台中为该对等节点启用 SSH。如果你从已经启动过一次的客户端文件（文件包含非空 `PrivateKey`）中删除这一行，客户端会将其设为 `true`。要关闭 SSH 服务器，请显式设置为 `false`。 | `--allow-server-ssh` | [`allowServerSSH`](/client/mdm-integration#allowServerSSH) |
+| `EnableSSHRoot` | boolean | `false` | `true`：用户可以作为 root 登录。 | `--enable-ssh-root` | [`enableSSHRoot`](/client/mdm-integration#enableSSHRoot) |
+| `EnableSSHSFTP` | boolean | `false` | `true`：SSH 服务器接受 SFTP。 | `--enable-ssh-sftp` | [`enableSSHSFTP`](/client/mdm-integration#enableSSHSFTP) |
+| `EnableSSHLocalPortForwarding` | boolean | `false` | `true`：SSH 服务器允许本地端口转发。 | `--enable-ssh-local-port-forwarding` | [`enableSSHLocalPortForwarding`](/client/mdm-integration#enableSSHLocalPortForwarding) |
+| `EnableSSHRemotePortForwarding` | boolean | `false` | `true`：SSH 服务器允许远程端口转发。 | `--enable-ssh-remote-port-forwarding` | [`enableSSHRemotePortForwarding`](/client/mdm-integration#enableSSHRemotePortForwarding) |
+| `DisableSSHAuth` | boolean | `false` | `true`：SSH 服务器不要求用户登录。请保持为 `false`。 | `--disable-ssh-auth` | [`disableSSHAuth`](/client/mdm-integration#disableSSHAuth) |
+| `SSHJWTCacheTTL` | integer | `0` | 客户端为 `netbird ssh` 记住用户登录状态的时长（秒）。`0` 表示关闭缓存。 | `--ssh-jwt-cache-ttl` | [`sshJWTCacheTTL`](/client/mdm-integration#sshJWTCacheTTL) |
+
+### 加密
+
+| 字段 | 类型 | 默认值 | 作用 | `netbird up` 标志 | MDM 键 |
+| --- | --- | --- | --- | --- | --- |
+| `MLKEMEnabled` | boolean | `false` | `true`：启用 [ML-KEM](/client/post-quantum-key-exchange#ml-kem)，即后量子密钥交换。 | `--enable-pq-mlkem` | [`mlkemEnabled`](/client/mdm-integration#mlkemEnabled) |
+| `MLKEMStrict` | boolean | `false` | `true`：在开启 ML-KEM 时，在对等节点建立后量子密钥之前阻止与它的流量。 | `--pq-mlkem-strict` | [`mlkemStrict`](/client/mdm-integration#mlkemStrict) |
+| `RosenpassEnabled` | boolean | `false` | `true`：启用 [Rosenpass](/client/post-quantum-key-exchange)。已弃用。 | `--enable-rosenpass`（隐藏） | [`rosenpassEnabled`](/client/mdm-integration#rosenpassEnabled) |
+| `RosenpassPermissive` | boolean | `false` | `true`：在开启 Rosenpass 时，客户端仍会连接到未运行它的对等节点。已弃用。 | `--rosenpass-permissive`（隐藏） | [`rosenpassPermissive`](/client/mdm-integration#rosenpassPermissive) |
+
+### 指标与桌面应用
+
+| 字段 | 类型 | 默认值 | 作用 | `netbird up` 标志 | MDM 键 |
+| --- | --- | --- | --- | --- | --- |
+| `LocalMetricsEnabled` | boolean | `false` | `true`：启用[本地 Prometheus `/metrics` 端点](/client/local-metrics)。 | `--enable-local-metrics` | [`enableLocalMetrics`](/client/mdm-integration#enableLocalMetrics) |
+| `LocalMetricsAddress` | string | `""` | `/metrics` 端点监听的地址。留空表示 `127.0.0.1:9191`。 | `--local-metrics-address` | [`localMetricsAddress`](/client/mdm-integration#localMetricsAddress) |
+| `DisableNotifications` | boolean | `true` | `true`：桌面应用不显示任何通知。 | 无 | [`disableNotifications`](/client/mdm-integration#disableNotifications) |
+
+### 身份与配置文件
+
+这些字段由客户端管理，例外是 `ClientCertPath` 和 `ClientCertKeyPath`，它们由你在文件中设置。
+
+| 字段 | 类型 | 默认值 | 作用 | `netbird up` 标志 | MDM 键 |
+| --- | --- | --- | --- | --- | --- |
+| `Name` | string | `""` | 配置文件的显示名称。请使用 `netbird profile rename` 修改，不要手动编辑。 | 无 | 无 |
+| `PrivateKey` | string | 自动生成 | 对等节点的 WireGuard 私钥。在你编写的文件中省略或留空：客户端会自动生成。 | 无 | 无 |
+| `SSHKey` | string | 自动生成 | 对等节点的 SSH 私钥。请省略：客户端会自动生成。 | 无 | 无 |
+| `AuthKey` | string | 自动生成 | 对等节点用于签署信令和中继请求的密钥。请省略：客户端会自动生成。 | 无 | 无 |
+| `Owners` | list of strings | 无 | 拥有该配置文件的本地用户。使用 `netbird profile claim` 设置。参见[配置文件所有权](/client/profile-ownership)。 | 无 | 无 |
+| `ClientCertPath` | string | `""` | 用于 mTLS 认证的客户端证书路径。 | 无 | 无 |
+| `ClientCertKeyPath` | string | `""` | `ClientCertPath` 对应私钥的路径。 | 无 | 无 |
+| `SyncMessageVersion` | integer | 无 | 没有对应的标志或应用设置。请省略。 | 无 | 无 |
+
+<Warning>
+`PrivateKey`、`SSHKey` 和 `AuthKey` 是对等节点的身份凭证。切勿将它们从一台机器复制到另一台机器，也不要把它们打包进基础镜像：拥有相同密钥的两台机器无法同时连接。参见[备份 `default.json`](/manage/peers/bootstrap-via-config-file#backing-up-default-json)。
+</Warning>
+
+## 无法在文件中设置的 MDM 设置
+
+MDM 策略共有 51 个键，其中 15 个在文件中没有对应设置。把它们的名称写进 `default.json` 不会产生任何效果。
+
+有 5 个可以在没有 MDM 的设备（例如 Linux 服务器）上通过其他方式设置。例如，`netbird service install --disable-profiles` 会禁止用户在该设备上创建、重命名、删除或切换配置文件。
+
+| MDM 键 | 无 MDM 时的设置方式 |
+| --- | --- |
+| [`disableUpdateSettings`](/client/mdm-integration#disableUpdateSettings) | `netbird service install --disable-update-settings` |
+| [`disableProfiles`](/client/mdm-integration#disableProfiles) | `netbird service install --disable-profiles` |
+| [`disableNetworks`](/client/mdm-integration#disableNetworks) | `netbird service install --disable-networks` |
+| `allowGroups` | `netbird service install --allow-group` |
+| [`lazyConnection`](/client/mdm-integration#lazyConnection) | 守护进程服务环境中的 `NB_LAZY_CONN` |
+
+其余 10 个没有其他设置方式：`disableAdvancedView`、`disableMetricsCollection`、`disableAutostart`、`splitTunnelMode`、`splitTunnelApps`、`debugBundleUploadURL`、`keepConnectedOnQuit`、`defaultLanguage`、`defaultViewMode`、`defaultTheme`。其中 `splitTunnelMode` 和 `splitTunnelApps` 仅适用于 Android，`debugBundleUploadURL` 设置远程任务上传调试包的位置，`disableMetricsCollection` 目前没有效果，其余六个只影响桌面应用。
+
+## 完整示例
+
+以下文件适用于自托管部署中的 Linux 服务器。它将客户端指向你的管理服务器，设置接口名称、端口和 MTU，阻止入站连接，禁止服务器充当路由对等节点，关闭 NetBird SSH 服务器，并且不改动服务器的 DNS 配置：
+
+```json
+{
+  "ManagementURL": { "Scheme": "https", "Host": "netbird.example.com:443" },
+  "WgIface": "wt0",
+  "WgPort": 51820,
+  "MTU": 1280,
+  "BlockInbound": true,
+  "DisableServerRoutes": true,
+  "ServerSSHAllowed": false,
+  "DisableDNS": true,
+  "PrivateKey": ""
+}
+```
+
+相同的设置应用在 Windows 或 macOS 设备上时，作为 MDM 策略如下：
+
+| 文件中的形式 | MDM 策略中的形式 |
+| --- | --- |
+| `"ManagementURL": { "Scheme": "https", "Host": "netbird.example.com:443" }` | `managementURL` = `https://netbird.example.com:443` |
+| `"WgIface": "wt0"` | Windows 上 `interfaceName` = `wt0`；macOS 上为 `utun` 加数字，例如 `utun100` |
+| `"WgPort": 51820` | `wireguardPort` = `51820` |
+| `"MTU": 1280` | `mtu` = `1280` |
+| `"BlockInbound": true` | `blockInbound` = `true` |
+| `"DisableServerRoutes": true` | `disableServerRoutes` = `true` |
+| `"ServerSSHAllowed": false` | `allowServerSSH` = `false` |
+| `"DisableDNS": true` | `disableDNS` = `true` |
+
+策略还会锁定这些设置。文件不会锁定任何内容：`netbird up` 标志仍然可以更改仅由文件设置的选项。只有 MDM 策略才能阻止这种更改。
+
+要将这样的文件部署到新机器，请按照[通过配置文件引导对等节点](/manage/peers/bootstrap-via-config-file)操作。

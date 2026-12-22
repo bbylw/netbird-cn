@@ -19,7 +19,7 @@ export const description = 'NetBird 管理服务记录的指标。'
 | 标志 | `--metrics-port` |
 
 ```bash
-netbird-mgmt --metrics-port 9090
+netbird-mgmt management --metrics-port 9090
 ```
 
 在组合式容器中，指标端口通过 `config.yaml` 中的 `server.metricsPort` 设置，并与信令服务和中继服务共享。请参阅[组合式部署](/selfhosted/observability/combined)。

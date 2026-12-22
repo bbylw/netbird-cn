@@ -25,7 +25,11 @@ HTTP/JSON 网关是可选的。只要 NetBird 守护进程在运行，gRPC 套�
 | Linux 和 macOS | `unix:///var/run/netbird.sock` |
 | Windows         | `npipe://netbird`              |
 
-在 Windows 上，守护进程提供一个命名管道。具体路径取决于守护进程可以创建什么：以服务或提权方式运行时，它提供 `\\.\pipe\ProtectedPrefix\Administrators\netbird`，这是只有管理员才能创建的命名空间；否则回退到 `\\.\pipe\netbird`。客户端会尝试两者，并在使用普通名称前检查管道的所有者，因此传入 `npipe://netbird` 就足够了。早于命名管道时代的 Windows 安装会自动从 `tcp://127.0.0.1:41731` 迁移过来。
+在 Windows 上，守护进程提供一个命名管道。具体使用哪个路径取决于守护进程可以创建什么。以服务或提权方式运行时，它提供 `\\.\pipe\ProtectedPrefix\Administrators\netbird`，这是只有管理员和 `SYSTEM` 才能创建的命名空间。能够创建该名称的守护进程只会提供该名称，不会回退到 `\\.\pipe\netbird`。重启后，它会等待最多 3 秒让受保护的名称释放。如果超过该时间名称仍被占用，守护进程会返回错误，而不是提供普通名称。无法创建受保护名称的守护进程（例如用户在 netstack 模式下运行的守护进程）会提供普通的 `\\.\pipe\netbird`。客户端会尝试两个路径，并在使用普通管道前检查其所有者，因此传入 `npipe://netbird` 就足够了。早于命名管道时代的 Windows 安装会自动从 `tcp://127.0.0.1:41731` 迁移过来。
+
+<Note>
+  从 v0.85.0 起，Windows 守护进程不会在其管道上授予客户端 create-instance 权限（`FILE_APPEND_DATA`）。打开管道进行数据读写时，请使用例如 `GENERIC_READ` 加 `FILE_WRITE_DATA`，而不要使用 `GENERIC_WRITE`，因为后者也会请求该权限并会被拒绝。NetBird CLI 和桌面应用已经这样做了。早于 v0.85.0 的客户端无法连接到 v0.85.0 或更高版本的守护进程，因此请同时更新客户端和守护进程。参见 [Windows 安装](/get-started/install/windows#updating-an-existing-installation)。
+</Note>
 
 <Warning>
   **安全警告：** 默认的 Unix 套接字允许本地用户读写。每个本地用户都可以读取基本状态并使用自己拥有的配置文件。决定谁可以在机器上获得 shell 的操作会被拒绝，除非调用者是 root 或 Windows 上的管理员：参见 [特权操作](#privileged-operations)。要只允许某一个组连接，参见 [将守护进程访问限制到某个组](/client/profile-ownership#restrict-daemon-access-to-a-group)。

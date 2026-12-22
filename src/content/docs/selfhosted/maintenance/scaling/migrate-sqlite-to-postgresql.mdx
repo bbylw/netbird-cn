@@ -17,17 +17,28 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 
 ## 设置 PostgreSQL
 
-如果你还没有 PostgreSQL 实例，可以在 Docker 中运行一个：
+如果你还没有 PostgreSQL 实例，可以在同一台主机的 Docker 中运行一个。请将它接入 `netbird-server` 已使用的 Docker 网络，以便 `netbird-server` 能够解析 `postgres-server` 主机名（Compose 通常会在网络名前加上项目目录名）。首先列出 `netbird-server` 所连接的网络：
 
 ```bash
+docker inspect netbird-server --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}'
+```
+
+从输出中获取 NetBird 栈的网络名称，设置 `NETBIRD_NETWORK`（如果列出了多个网络，请选择该栈的内部网络），然后在该网络上启动 PostgreSQL，并将端口 `5432` 绑定到 `127.0.0.1`，使主机上的 `pgloader` 可以通过 `localhost` 连接，而 `netbird-server` 通过共享的 Docker 网络私密连接：
+
+```bash
+NETBIRD_NETWORK="<netbird-network-name>"
+
 docker run -d \
   --name postgres-server \
+  --network "$NETBIRD_NETWORK" \
   -e POSTGRES_USER=postgres \
   -e POSTGRES_PASSWORD=password \
-  -p 5432:5432 \
+  -p 127.0.0.1:5432:5432 \
   -v postgres_data:/var/lib/postgresql/data \
   postgres:16
 ```
+
+如果你改用已有或远程的 PostgreSQL 服务器，请将下面 `pgloader` 连接字符串和 `config.yaml` DSN 中的地址和端口替换为实际可达的值。
 
 <Warning>
 对于生产部署，请将默认的 `password` 替换为强且唯一的密码。
@@ -35,9 +46,10 @@ docker run -d \
 
 ## 备份 SQLite 存储
 
-迁移前，请创建 SQLite 数据库的备份：
+迁移前，请停止 `netbird-server` 并复制其 SQLite 文件。在迁移和 `config.yaml` 更新完成之前，请保持 `netbird-server` 处于停止状态。这可以防止复制后发生写入丢失，并确保最后的 `docker compose up -d` 会使用更新后的绑定挂载 `config.yaml` 启动容器（`docker compose up -d` 不会重新加载已在运行容器上的绑定挂载文件）：
 
 ```bash
+docker compose stop netbird-server
 mkdir backup
 docker compose cp -a netbird-server:/var/lib/netbird/. backup/
 ```
@@ -88,7 +100,7 @@ CAST
 ```
 
 <Note>
-请更新 SQLite 路径和 PostgreSQL 连接字符串，使其与你的环境匹配。
+请更新 SQLite 路径和 PostgreSQL 连接字符串，使其与你的环境匹配。请保留 `CAST` 列表中的 `column targets.id to bigserial`：如果迁移时 SQLite 的 `targets` 表为空，`pgloader` 会遗漏 `targets.id` 的自增序列默认值，导致之后创建反向代理服务失败。
 </Note>
 
 ## 运行迁移
@@ -118,7 +130,7 @@ server:
       - NETBIRD_STORE_ENGINE_POSTGRES_DSN=host=postgres-server user=postgres password=password dbname=postgres port=5432 sslmode=disable
 ```
 
-## 重启并验证
+启动已停止的 `netbird-server` 容器，使其加载更新后的配置（如果只修改了 `config.yaml` 后 `netbird-server` 仍在运行，请改为执行 `docker compose restart netbird-server`）：
 
 ```bash
 docker compose up -d
@@ -174,9 +186,11 @@ CAST
 请更新 SQLite 路径和 PostgreSQL 连接字符串，使其与你的环境匹配。
 </Note>
 
-### 运行认证迁移
+如果 `netbird-server` 正在运行，请先停止它并刷新 `backup/idp.db`，然后再运行 `pgloader`，以包含初次备份后的写入，并保持其停止直到 `config.yaml` 更新完成：
 
 ```bash
+docker compose stop netbird-server
+docker compose cp -a netbird-server:/var/lib/netbird/idp.db backup/idp.db
 pgloader auth-sqlite.load
 ```
 
@@ -193,7 +207,7 @@ server:
     dsn: "host=postgres-server port=5432 user=postgres password=password dbname=netbird_auth sslmode=disable"
 ```
 
-### 重启并验证
+使用更新后的 `authStore` 配置启动已停止的容器：
 
 ```bash
 docker compose up -d
@@ -228,9 +242,11 @@ WITH include drop, create tables, create indexes, reset sequences
 请更新 SQLite 路径和 PostgreSQL 连接字符串，使其与你的环境匹配。
 </Note>
 
-### 运行活动迁移
+如果 `netbird-server` 正在运行，请先停止它并刷新 `backup/events.db`，然后再运行 `pgloader`，以包含初次备份后记录的事件，并保持其停止直到 `config.yaml` 更新完成：
 
 ```bash
+docker compose stop netbird-server
+docker compose cp -a netbird-server:/var/lib/netbird/events.db backup/events.db
 pgloader activity-sqlite.load
 ```
 
@@ -247,7 +263,7 @@ server:
     dsn: "host=postgres-server port=5432 user=postgres password=password dbname=netbird_events sslmode=disable"
 ```
 
-### 重启并验证
+使用更新后的 `activityStore` 配置启动已停止的容器：
 
 ```bash
 docker compose up -d

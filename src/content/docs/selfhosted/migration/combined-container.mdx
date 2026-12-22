@@ -81,7 +81,7 @@ chmod +x migrate.sh
 ### 步骤 2：运行迁移
 
 <Warning>
-对于基于 Caddy 的配置，迁移脚本当前生成 `image: traefik:v3.7.14`。迁移期间请限制不受信任的流量，然后在允许这些流量之前将 [Traefik 升级](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)到 `v3.7.18` 或你已验证的更新版本。迁移脚本不会执行此升级。
+对于嵌入式 Caddy 配置，脚本会自动启动 Traefik。请在迁移期间限制不受信任的流量，直到你[验证正在运行的 Traefik 版本](#step-3-verify-the-migration-caddy-setups)。旧版本的 `migrate.sh` 可能安装受 [Traefik 安全公告](/selfhosted/maintenance/upgrade#traefik-security-fixes)影响的版本。
 </Warning>
 
 如果你的 NetBird 安装位于当前目录：
@@ -111,11 +111,19 @@ chmod +x migrate.sh
 2. OIDC 端点（`https://your-domain/oauth2/.well-known/openid-configuration`）返回 HTTP 200
 3. 管理 API（`https://your-domain/api/accounts`）有响应
 
-脚本完成后，确认一切正常：
+脚本完成后，从安装目录检查正在运行的 Traefik 版本。
+
+```bash
+cd /opt/netbird  # or your install directory
+docker compose exec traefik traefik version
+```
+
+在恢复公开访问之前，确认 Traefik 正在运行 `v3.7.23` 或之后修复的版本（3.8 系列为 `v3.8.3` 或更高）。如果版本较旧，请[在现有 Compose 部署中升级 Traefik](/selfhosted/maintenance/upgrade#upgrading-traefik-and-crowd-sec)。你不需要重新运行 `migrate.sh`。
+
+检查容器和日志，然后打开控制台。
 
 ```bash
 # Check running containers
-cd /opt/netbird  # or your install directory
 docker compose ps
 
 # Check logs

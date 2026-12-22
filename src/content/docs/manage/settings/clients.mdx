@@ -4,7 +4,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 ---
 
 export const description =
-    '配置账户级客户端行为：自动更新、惰性连接、从命令行暴露服务，以及唯一对等节点主机名。'
+    '配置账户级客户端行为：自动更新、后量子密钥交换、惰性连接、从命令行暴露服务，以及唯一对等节点主机名。'
 
 # 客户端设置
 
@@ -20,6 +20,15 @@ export const description =
 
 完整行为、平台支持和版本要求请参阅[客户端自动更新](/manage/peers/auto-update)。
 
+## 后量子密钥交换
+
+设置对等节点连接的最低 [ML-KEM](/client/post-quantum-key-exchange) 模式：`Off`、`Permissive` 或 `Strict`。每个客户端会运行此模式与其自身设置中更严格的一个，因此 `Off` 让每个客户端的自身设置决定。`Permissive` 会在双方对等节点都支持时使用 ML-KEM。`Strict` 要求每条连接都使用它，因此不支持 ML-KEM 的对等节点无法连接；选择它时控制台会显示警告。这需要 NetBird v0.85.0 或更高版本，较旧版本的客户端会忽略该设置。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/client/post-quantum-key-exchange/dashboard-account-setting.png" alt="客户端设置标签页中的后量子密钥交换部分，已设为严格并显示警告" className="imagewrapper-big"/>
+</p>
+
+有关 ML-KEM 的工作原理、各模式，以及此设置如何与每个客户端自身设置结合，请参见[启用抗量子能力](/client/post-quantum-key-exchange)。
 ## 从命令行暴露服务
 
 `启用对等节点暴露` 开关允许对等节点使用 `netbird expose` 命令通过 NetBird 反向代理暴露本地 HTTP 服务。这需要 NetBird v0.66.0 或更高版本。

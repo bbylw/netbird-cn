@@ -3,7 +3,7 @@ title: "反向代理故障排除"
 description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
 ---
 
-export const description = '排查 NetBird 反向代理问题，包括仅 NetBird 访问下的 403 错误、浏览器 DNS 冲突和无法到达的后端。'
+export const description = '排查 NetBird 反向代理问题，包括仅 NetBird 访问下被拒绝的请求（404、403、401）、浏览器 DNS 冲突和无法到达的后端。'
 
 # 反向代理故障排除
 
@@ -11,7 +11,7 @@ export const description = '排查 NetBird 反向代理问题，包括仅 NetBir
 
 如果路由对等节点后面的服务普遍无法访问（并非特定于反向代理），请参阅[资源连接故障排除](/help/troubleshooting-resource-connectivity)以确定是哪一层丢弃了流量。
 
-如果仅 NetBird 服务返回 `403 Forbidden`，尤其是 `curl` 正常而浏览器失败时，请从[使用仅 NetBird 访问时出现 403 Forbidden](#issue-5-403-forbidden-with-net-bird-only-access)开始。
+如果仅 NetBird 服务返回 `404`、`403` 或 `401`，尤其是 `curl` 正常而浏览器失败时，请从[仅 NetBird 服务拒绝请求](#issue-5-net-bird-only-service-refuses-requests)开始。这里的 `404` 可能表示调用方没有权限，而不仅仅是服务不存在。
 
 ## 快速诊断清单
 
@@ -330,12 +330,29 @@ docker logs netbird-server --tail 20
 
 检查后端而非服务状态：在目标主机上，确认应用正在监听目标端口，并绑定到代理可达的接口（[快速诊断清单](#quick-diagnostics-checklist)的第 6 步，以及问题 2）。
 
-### 问题 5：使用仅 NetBird 访问时出现 403 Forbidden
+### 问题 5：仅 NetBird 服务拒绝请求
 
 **症状**：
 
-- 启用了 **仅 NetBird 访问** 的服务返回 `403 Forbidden`，即使客户端已连接且属于允许的对等节点组。
+- 启用了 **仅 NetBird 访问** 的服务返回 `404`、`403`、`401` 或 `503`，即使客户端已连接。
 - 同一 URL 可能用 `curl` 或另一个浏览器可以正常访问，而受影响的浏览器即使在隐私窗口中仍然失败。
+
+从 NetBird v0.84.0 起，代理会根据调用方的身份选择拒绝状态码，使无法访问任何私有服务的调用方无法判断服务是否存在。早于 v0.84.0 的代理对所有拒绝都返回 `403`。
+
+| 状态码 | 调用方 | 需要检查的内容 |
+|--------|--------|---------------|
+| `404` | 不是服务所属账户的对等节点：没有 NetBird 连接、请求到达了代理的公共地址，或来自另一个账户的对等节点 | 请求是否通过 NetBird 隧道到达代理。参见下面的连接检查。 |
+| `404` | 属于该账户但无法访问任何私有服务的对等节点，或其用户所有者被阻止或等待批准 | 对照服务的[访问组](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)检查对等节点所在组，并在 **用户** 下检查所有者的状态。 |
+| `403` | 属于该账户、不在本服务访问组中，但可以访问另一个私有服务的对等节点 | 对照本服务的访问组检查对等节点所在组。 |
+| `403` 或 `404` | 被 IP 限制或目标路径阻止拒绝：账户内的对等节点得到 `403`，其他调用方得到 `404` | 服务的 CIDR 允许列表和阻止列表（它们同样适用于隧道流量）以及目标的 **访问** 设置。 |
+| `401` | 位于所有已启用 Agent Network 策略的源组之外的对等节点（仅 Agent Network 端点） | [Agent Network 策略](/agent-network/policies)的源组。响应中没有 `WWW-Authenticate` 标头，因此 LLM SDK 和智能体 CLI 可能会报告 API 密钥无效或要求你重新登录。因没有为调用方授权任何提供商而被拒绝的请求仍返回 `403`。 |
+| `503` | 任何调用方，当代理无法连接管理服务来验证对等节点时 | 代理与管理服务的连接以及代理日志。 |
+
+如果管理服务早于 v0.84.0，代理无法判断对等节点是否可以访问另一个私有服务，因此属于该账户但不在本服务访问组中的对等节点会得到 `404` 而不是 `403`。由 IP 限制或目标路径阻止做出的拒绝完全由代理决定，仍使用表中的状态码。
+
+<Note>
+    仅 NetBird 服务返回的 `404` 并不总是表示服务或其 DNS 记录不存在。代理会向被拒绝的调用方显示与未知主机名相同的 **服务未找到** 页面。在排查 DNS 之前，请在服务的[访问日志](/manage/reverse-proxy/access-logs)中找到该请求：被拒绝的请求会以原因 `Authentication failed` 记录。
+</Note>
 
 NetBird 会向已授权的对等节点提供私有 DNS 记录，将服务主机名指向代理的 NetBird 地址。请求必须通过 NetBird 隧道到达代理，以便它识别调用方对等节点。浏览器的 DNS-over-HTTPS（DoH）可以绕过系统的 NetBird DNS 配置。如果浏览器收到的是公共地址，它会到达公共端点并通过不了隧道检查。隐私浏览窗口不一定会改变浏览器的 DNS 设置。
 
@@ -348,7 +365,7 @@ curl -v --noproxy '*' https://service.example.com/
 
 将 `service.example.com` 替换为服务主机名。`--noproxy` 选项使其成为直接测试，忽略为 curl 配置的任何 HTTP 代理。检查 `Trying` 和 `Connected to` 行：目标应为代理集群的 NetBird 地址之一，而不是你代理主机的公共地址或通配符 DNS 记录。
 
-即使直接 curl 成功，浏览器仍可能使用其自身或系统代理设置中配置的 HTTP 代理。该代理可能通过其公共端点到达服务，导致 403，因为请求缺少调用方对等节点的隧道身份。请检查这些代理设置，如果你的组织策略允许，请针对服务主机名绕过代理。仅更改浏览器 DNS 设置可能无法修复通过 HTTP 代理路由的请求。
+即使直接 curl 成功，浏览器仍可能使用其自身或系统代理设置中配置的 HTTP 代理。该代理可能通过其公共端点到达服务，导致 `404`，因为请求缺少调用方对等节点的隧道身份。请检查这些代理设置，如果你的组织策略允许，请针对服务主机名绕过代理。仅更改浏览器 DNS 设置可能无法修复通过 HTTP 代理路由的请求。
 
 如果 curl 通过 NetBird 地址成功但某个浏览器失败，请检查该浏览器的 DNS 设置。Curl 的结果并不能确定浏览器使用哪个解析器或目标。如果 curl 也解析到公共地址或无法解析主机名，请检查客户端是否使用 [NetBird 管理的 DNS](/manage/dns/troubleshooting#first-confirm-the-peer-is-in-managed-mode)。
 
@@ -362,12 +379,12 @@ curl -v --noproxy '*' https://service.example.com/
 
 更改任一浏览器的设置后，请清除其 DNS 缓存或完全重启，然后在连接到 NetBird 时重试。
 
-**如果任何客户端仍收到 403**：
+**如果任何客户端仍被拒绝**：
 
 - 确认发起请求的**对等节点**（而不仅是其用户）属于服务访问组。请参阅[仅 NetBird 访问组](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)。
 - 根据调用方的 NetBird 地址检查服务的 CIDR 允许列表和阻止列表。这些限制仍然适用于隧道流量。
 - 如果你使用自定义账户 IP 网段，请检查已部署代理版本的地址要求。当前的[隧道认证检查](https://github.com/netbirdio/netbird/blob/main/proxy/internal/auth/middleware.go)接受 RFC1918 私有 IPv4、IPv6 ULA 和默认 CGNAT 网段（`100.64.0.0/10`）；这些范围之外的地址无法通过该检查。
-- 使用[访问日志](/manage/reverse-proxy/access-logs#deny-reasons)和后端日志确定是哪个组件返回了 403。后端可能在代理认证成功后返回 403；仅凭状态码无法确定原因。
+- 使用[访问日志](/manage/reverse-proxy/access-logs#deny-reasons)和后端日志确定是哪个组件拒绝了请求。后端可能在代理认证成功后返回 `401`、`403` 或 `404`；仅凭状态码无法确定原因。
 
 ## 使用数据包捕获进行高级调试
 

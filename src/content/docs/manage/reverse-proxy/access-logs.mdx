@@ -12,10 +12,10 @@ NetBird 会记录通过你反向代理服务的每一个请求和连接，包括
 
 ## 查看访问日志
 
-访问日志位于 NetBird 控制台的 **网络** > **反向代理** > **访问日志** 下。该视图以表格显示所有通过你反向代理服务的 HTTP 请求和 L4 连接，并可按时间范围、状态或其他字段筛选结果。
+访问日志位于 NetBird 控制台的 **网络** > **反向代理** > **访问日志** 下。该视图以表格显示所有通过你反向代理服务的 HTTP 请求和 L4 连接，并可按时间范围、状态或其他字段筛选结果。点击某条记录可将其展开，在 **其他元数据** 下查看其元数据，例如 CrowdSec 判定。
 
 <p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/access-logs/proxy-events-table.png" alt="显示反向代理访问日志条目的 Proxy Events 表格" className="imagewrapper"/>
+    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/access-logs/access-logs-table.png" alt="按某个客户端 IP 筛选的访问日志表格，显示允许的请求以及用户列中带盾牌图标的两个 CrowdSec 拒绝" className="imagewrapper"/>
 </p>
 
 你也可以通过 API 以编程方式获取访问日志：
@@ -42,7 +42,7 @@ GET /api/events/proxy
 | **位置** | 基于源 IP 地理定位的国家、城市和行政区 | 是 | 是 |
 | **认证方法** | 原始 `auth_method_used` 值：`oidc`（在控制台中显示为 SSO）、`password`、`pin`、`header`，或目标访问操作（如 `path_bypass` 或 `path_block`）。当访问限制拒绝请求时，则携带限制代码（例如 `ip_restricted`、`crowdsec_ban`）。为空时从 API 响应中省略 | 是 | 拒绝时的限制代码 |
 | **用户** | 认证用户的 ID，在使用 `oidc` 认证时设置。为空时从 API 响应中省略 | 是 | 不适用 |
-| **原因** | 由 HTTP 响应状态派生：`401`/`403` 为 `Authentication failed`，其他 `4xx`/`5xx` 响应为 `Request failed`。这包括来自后端的响应。为空时省略。有关特定限制代码，请参阅[拒绝原因](#deny-reasons) | 是 | 省略 |
+| **原因** | 由 HTTP 响应状态派生：`401`/`403` 为 `Authentication failed`；代理用 `404` 或 `503` 拒绝[仅 NetBird](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)请求时也为 `Authentication failed`；其他 `4xx`/`5xx` 响应为 `Request failed`。这包括来自后端的响应。为空时省略。有关特定限制代码，请参阅[拒绝原因](#deny-reasons) | 是 | 省略 |
 | **元数据** | 额外的决策详情。目标访问将 `access_action` 记录为 `bypass`、`block` 或 `invalid_path`（因请求路径含糊而被 `400` 拒绝）；CrowdSec 在此记录其模式和判定结果 | 是 | 是 |
 
 ## 理解日志条目
@@ -53,8 +53,8 @@ GET /api/events/proxy
 
 - **允许的请求**：成功的请求显示 `2xx` 状态码以及用于访问服务的认证方法。绕过认证的目标会记录 `path_bypass`。控制台会在 **用户** 列的行末用一个小开锁图标标记这些条目，悬停时显示 **已绕过认证**。
 - **重定向**：`3xx` 响应可能来自后端或代理的认证流程。`reason` 字段被省略。
-- **未授权或禁止的响应**：`401` 和 `403` 响应的 `reason` 为 `Authentication failed`。这些可能来自代理认证、访问限制、被阻止的目标路径或后端。被阻止的目标路径会在 `auth_method_used` 中记录 `path_block`；控制台显示一个盾牌图标，悬停时显示 **路径已被阻止**。访问限制会记录[拒绝原因](#deny-reasons)下列出的代码。
-- **其他错误**：其他 `4xx` 响应和 `5xx` 响应的 `reason` 为 `Request failed`。它们可能来自后端或代理，并不表示请求已通过认证。
+- **未授权或禁止的响应**：`401` 和 `403` 响应的 `reason` 为 `Authentication failed`。这些可能来自代理认证、访问限制、被阻止的目标路径或后端。被阻止的目标路径会在 `auth_method_used` 中记录 `path_block`；控制台显示一个盾牌图标，悬停时显示 **路径已被阻止**。访问限制会记录[拒绝原因](#deny-reasons)下列出的代码。控制台会在 **用户** 列用盾牌图标标记 CrowdSec 拒绝，悬停时显示 **CrowdSec 封禁**、**CrowdSec 验证码**、**CrowdSec 限流** 或 **CrowdSec 不可用**；该标签使其区别于被阻止的目标路径。
+- **其他错误**：其他 `4xx` 响应和 `5xx` 响应的 `reason` 为 `Request failed`。例外情况是代理用 `404` 或 `503` 拒绝[仅 NetBird](/manage/reverse-proxy/authentication#net-bird-only-access-private-services)请求，此时 `reason` 为 `Authentication failed`。它们可能来自后端或代理，并不表示请求已通过认证。
 
 <Note>
     后端可能在代理认证成功后返回 `401` 或 `403`。日志仍会显示 `Authentication failed`，因此仅凭该标签并不能确定是代理拒绝了访问。请检查 `auth_method_used`、元数据和后端日志以确定来源。
@@ -104,7 +104,7 @@ L4 条目在连接关闭时记录，记录每个方向传输的总字节数和�
 观察模式下的条目携带正常状态码，并在 `metadata` 中同时记录 `crowdsec_mode` 和 `crowdsec_verdict`。由于连接被允许，CrowdSec 本身不提供 `reason`，但该字段仍可能被请求后续阶段（如认证或后端失败）填充。应将 `metadata.crowdsec_mode` 视为某条目属于观察模式判定的信号，而不是看 `reason` 是否缺失。
 </Note>
 
-当 CrowdSec 处于 **观察** 模式时，判定结果出现在日志元数据中，CrowdSec 自身不添加拒绝原因（连接被允许）。在控制台中，这些条目的原因单元格会显示一个观察模式徽章，悬停时显示底层判定类型（封禁、验证码、限流、不可用）。这让你可以在不影响流量的情况下审计 CrowdSec 会阻止什么。有关自测流程，请参阅[测试集成](/selfhosted/maintenance/crowdsec#testing-the-integration)。
+当 CrowdSec 处于 **观察** 模式时，判定结果出现在日志元数据中，CrowdSec 自身不添加拒绝原因（连接被允许）。在控制台中，点击某条记录可在 **其他元数据** 下查看 `crowdsec_mode` 和 `crowdsec_verdict`。这让你可以在不影响流量的情况下审计 CrowdSec 会阻止什么。有关自测流程，请参阅[测试集成](/selfhosted/maintenance/crowdsec#testing-the-integration)。
 
 ## 使用场景
 

@@ -19,7 +19,7 @@ export const description = '逐步将中继服务和 STUN 从 NetBird 企业服�
 - 一个公共 IP 地址
 - 一个指向它的域名，例如 `relay-us.example.com`
 - 已安装 Docker 和 Compose 插件
-- 开放以下入站端口：**443/tcp** 和 **443/udp<strong>（中继）、</strong>3478/udp**（STUN）
+- 开放以下入站端口：**443/tcp** 和 **443/udp**（中继）、**3478/udp**（STUN）
 
 <Note>
 **不需要入站端口 80。** 中继服务通过 443 自身使用 TLS-ALPN-01 验证向 Let's Encrypt 证明其域名。你的主 NetBird 服务器不同，它仍然需要 80，中继服务前面的代理也可能需要。

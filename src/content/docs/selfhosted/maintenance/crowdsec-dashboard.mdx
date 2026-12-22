@@ -133,12 +133,12 @@ EOF
   - 手动设置完成后，在 `.env` 中设置 `NETBIRD_CROWDSEC_APPSEC_ENABLED=yes`，然后再使用 `--enable-proxy` 或 `--enable-traffic-events` 重新运行企业脚本。
 </Note>
 
-对于快速启动安装，将 Traefik 镜像设置为 `v3.7.18`。在现有的 `services.traefik.command` 列表中添加请求头处理和 bouncer 插件参数：
+对于快速启动安装，将 Traefik 镜像设置为 `v3.7.23`。在现有的 `services.traefik.command` 列表中添加请求头处理和 bouncer 插件参数：
 
 ```yaml
 services:
   traefik:
-    image: traefik:v3.7.18
+    image: traefik:v3.7.23
     command:
       - '--entrypoints.web.http.aliasHeadersStrategy=delete'
       - '--entrypoints.websecure.http.aliasHeadersStrategy=delete'

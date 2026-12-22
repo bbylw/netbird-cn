@@ -32,7 +32,7 @@ NetBird 提供两类认证，适用于不同的访问模式：
 仅 NetBird 访问将服务限制为在你自己的 NetBird 网络内运行的对等节点。与 SSO 或密码不同，没有登录页面——代理在提供任何流量之前会通过其 WireGuard 隧道验证客户端。不在你账户中 NetBird 对等节点上的客户端根本无法访问该服务。
 
 <Note>
-    NetBird 会向已授权的对等节点提供私有 DNS 记录，将服务主机名指向代理的 NetBird 地址。使用独立 DNS-over-HTTPS 解析器的浏览器可能会收到公共地址并显示 `403 Forbidden`，即使设备已连接。有关 DNS 检查和浏览器设置，请参阅[使用仅 NetBird 访问时出现 403 Forbidden](/manage/reverse-proxy/troubleshooting#issue-5-403-forbidden-with-net-bird-only-access)。
+    NetBird 会向已授权的对等节点提供私有 DNS 记录，将服务主机名指向代理的 NetBird 地址。使用独立 DNS-over-HTTPS 解析器的浏览器可能会收到公共地址并显示 **服务未找到**（`404`），即使设备已连接。有关 DNS 检查、浏览器设置以及每种拒绝状态码的含义，请参阅[仅 NetBird 服务拒绝请求](/manage/reverse-proxy/troubleshooting#issue-5-net-bird-only-service-refuses-requests)。
 </Note>
 
 <p>
@@ -42,7 +42,7 @@ NetBird 提供两类认证，适用于不同的访问模式：
 **工作原理：**
 
 1. 代理收到入站 HTTP 请求，并使用其内置的 `netbird proxy` 客户端将源地址解析回某个 NetBird 对等节点。没有来源对等节点的请求会被拒绝。
-2. 调用方对等节点的组会与服务的**访问组**进行比对。如果没有匹配项，请求将以 `403` 被拒绝。如果该对等节点有用户所有者，该用户还必须属于服务的账户，且不能被阻止或处于待审批状态。
+2. 调用方对等节点的组会与服务的**访问组**进行比对。如果该对等节点有用户所有者，该用户还必须属于服务的账户，且不能被阻止或处于待审批状态。被拒绝的请求会根据调用方返回 `404`、`403` 或 `401`，当代理无法连接管理服务验证对等节点时返回 `503`；参见[拒绝状态码](/manage/reverse-proxy/troubleshooting#issue-5-net-bird-only-service-refuses-requests)。早于 v0.84.0 的代理对所有拒绝都返回 `403`。
 3. 请求连同可用的身份请求头一起转发到后端——请参阅[上游请求上附加的身份请求头](#identity-headers-stamped-on-upstream-requests)。
 
 默认情况下，代理通过某个 NetBird 对等节点经加密的 WireGuard 隧道到达后端——服务只能从你的 NetBird 网络内部访问，访问由组成员身份把关：
@@ -51,7 +51,8 @@ NetBird 提供两类认证，适用于不同的访问模式：
 flowchart LR
     Client["Client peer"] -->|WireGuard| Proxy["Proxy cluster"]
     Proxy -.->|Validate peer and group membership| Management["Management service"]
-    Proxy -->|Denied| Denied["403"]
+    Proxy -->|Denied| Denied["404 / 403 / 401"]
+    Proxy -->|Management unreachable| Unavailable["503"]
     Proxy -->|Allowed over WireGuard| Peer["Backend NetBird peer"]
     Peer --> Backend["Backend service"]
 ```
@@ -189,7 +190,7 @@ HTTP 目标可以针对其匹配路径覆盖服务的认证行为。打开或添
 |--------|----------|
 | **使用服务认证** | 应用服务上配置的认证。这是默认值。 |
 | **绕过认证** | 对路由到该目标的请求跳过 SSO、密码、PIN 和请求头认证。服务级访问限制仍然适用。 |
-| **阻止访问** | 对路由到该目标的请求返回 `403`，且不联系其后端。 |
+| **阻止访问** | 对路由到该目标的请求返回 `403`，且不联系其后端。在仅 NetBird 服务上，不属于该账户对等节点的调用方会得到 `404`（自 v0.84.0 起；旧版代理对所有调用方返回 `403`）。 |
 
 <p>
     <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/authentication/target-access-setting.png" alt="编辑目标弹窗，展开可选设置，显示访问下拉框及其三个选项：使用服务认证、绕过认证和阻止访问" className="imagewrapper"/>
@@ -305,7 +306,7 @@ HTTP 目标可以针对其匹配路径覆盖服务的认证行为。打开或添
 
 **在单个列表内部**，条目按 OR 组合。如果连接的 IP 落在*任意一个*允许的 CIDR 中，就匹配允许 CIDR；如果其国家是*任意一个*允许的国家，就匹配允许国家。向列表中添加更多条目会扩大该列表接受的范围。
 
-**跨列表<strong>（允许的 CIDR 与允许的国家），当两者都配置时，</strong>允许匹配** 设置控制它们的组合方式：
+**跨列表**（允许的 CIDR 与允许的国家），当两者都配置时，**允许匹配** 设置控制它们的组合方式：
 
 - **全部**：连接必须匹配每一个配置的列表。如果同时配置了允许的 CIDR 和允许的国家，客户端必须既在 CIDR 中*又*在国家中。这是设置未配置时的行为，因此现有服务和通过 API 创建的服务继续匹配所有列表。
 - **任一**：连接只要匹配至少一个配置的列表即被允许，例如允许的国家*或*允许的 CIDR。在控制台中新建的服务默认使用 **任一**。
@@ -336,7 +337,7 @@ CrowdSec 在每个服务上以三种模式之一运行：
 |------|----------|
 | **关闭** | 对此服务禁用 CrowdSec 检查（默认）。 |
 | **强制** | 来自被标记 IP 的连接立即被拒绝。如果 CrowdSec bouncer 尚未完成初始同步，所有连接都会被拒绝（默认拒绝）。 |
-| **观察** | 来自被标记 IP 的连接会记录在[访问日志](/manage/reverse-proxy/access-logs)中并带有观察模式徽章，但不会被阻止。可用此在切换到强制模式前评估影响。有关如何审计这些判定，请参阅[审查观察模式判定](/selfhosted/maintenance/crowdsec#reviewing-observe-mode-verdicts)。 |
+| **观察** | 来自被标记 IP 的连接不会被阻止，CrowdSec 判定会记录在其[访问日志](/manage/reverse-proxy/access-logs)条目的元数据中。可用此在切换到强制模式前评估影响。有关如何审计这些判定，请参阅[审查观察模式判定](/selfhosted/maintenance/crowdsec#reviewing-observe-mode-verdicts)。 |
 
 CrowdSec 判定包含不同的处置类型（封禁、验证码、限流）。在强制模式下，代理将所有类型都视为连接拒绝：没有验证码挑战或速率限制。具体的判定类型会记录在[访问日志](/manage/reverse-proxy/access-logs)中，以便你在审查流量时区分它们。
 
@@ -372,7 +373,7 @@ CrowdSec 仅在代理集群配置了 CrowdSec 时可用。如果集群不支持 
 2. 确认所选基础域位于报告 **私有** 能力的集群上——否则下一步中的 **仅 NetBird 访问** 行会呈灰色。有关如何在集群上启用该能力，请参阅上文的[集群能力要求](#net-bird-only-access-private-services)。
 3. 切换到 **认证** 标签页。
 4. 点击 **仅 NetBird 访问**。
-5. 在弹窗中，选择一个或多个包含应能访问服务的客户端对等节点的**访问组<strong>。在至少选择一个组之前，</strong>启用** 按钮保持禁用。
+5. 在弹窗中，选择一个或多个包含应能访问服务的客户端对等节点的**访问组**。在至少选择一个组之前，**启用** 按钮保持禁用。
 6. 点击 **启用**，然后在服务上点击 **保存更改**。
 
 要移除仅 NetBird 访问，重新打开其弹窗并点击 **移除**。按需配置 SSO、密码、PIN 或请求头认证，然后保存服务。更改在你保存服务时生效，之前启用的操作者认证方法不会自动恢复。现有访问限制保持不变。

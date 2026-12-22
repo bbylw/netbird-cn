@@ -174,7 +174,7 @@ WireGuard 握手上次完成的时间，在活动连接上通常每 2 分钟刷�
 
 ### 抗量子性
 
-`true` 或 `false`，表示连接上是否启用了后量子密钥交换（[Rosenpass](/client/post-quantum-cryptography)）。启用了抗量子性的对等节点只会连接到同样启用了该功能的对等节点，因此如果对方关闭了该功能、运行较旧的客户端或在移动设备上（不支持），这种不匹配可能导致某个对等节点无法连接或根本不显示。如果某个对等节点缺失或卡住，请在双方统一设置，启用[宽松模式](/client/post-quantum-cryptography#enable-permissive-mode)以便非 Rosenpass 对等节点仍能连接，或将其关闭。
+`true` 或 `false`，表示连接上是否启用了后量子密钥交换（[Rosenpass](/client/post-quantum-key-exchange)）。启用了抗量子性的对等节点只会连接到同样启用了该功能的对等节点，因此如果对方关闭了该功能、运行较旧的客户端或在移动设备上（不支持），这种不匹配可能导致某个对等节点无法连接或根本不显示。如果某个对等节点缺失或卡住，请在双方统一设置，启用[宽松模式](/client/post-quantum-key-exchange#enable-permissive-mode)以便非 Rosenpass 对等节点仍能连接，或将其关闭。
 
 ### 传输状态（接收/发送）
 
@@ -186,7 +186,7 @@ WireGuard 握手上次完成的时间，在活动连接上通常每 2 分钟刷�
 
 默认情况下，客户端日志位于 macOS 和 Linux 上的 `/var/log/netbird/client.log` 文件，以及 Windows 上的 `C:\ProgramData\netbird\client.log` 文件。
 
-你可以分析日志以找出问题的根本原因。如果需要帮助，请打开一个 [GitHub issue](https://github.com/netbirdio/netbird/issues/new/choose) 并附上日志。
+你可以分析日志以找出问题的根本原因。如果需要帮助，请在 [GitHub 讨论](https://github.com/netbirdio/netbird/discussions)中发起一个话题并附上日志。
 
 ### 日志轮转
 
@@ -300,7 +300,7 @@ netbird debug for 1m --system-info --upload-bundle
 netbird debug bundle --system-info --upload-bundle
 ```
 
-这将输出一个 `Upload file key`，它实际上是我们内部存储系统中的一个随机文件名，可以安全地通过 GitHub Issues、Slack 或 Discord 等公开渠道与我们分享。
+这将输出一个 `Upload file key`，它实际上是我们内部存储系统中的一个随机文件名，可以安全地通过 GitHub 讨论或 Discord 等公开渠道与我们分享。
 上传调试包不会从临时目录中删除本地 ZIP。
 
 ```shell
@@ -402,7 +402,7 @@ Upload file key:
 - **创建/更新**：作业生命周期的时间戳
 - **输出**：完成后，显示你可以复制并与 NetBird 支持团队分享的上传密钥
 
-点击上传密钥即可自动复制。通过 GitHub Issues、Slack、Discord 或支持渠道分享此密钥。
+点击上传密钥即可自动复制。通过 GitHub 讨论、Discord 或支持渠道分享此密钥。
 
 #### 限制
 

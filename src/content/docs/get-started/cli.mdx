@@ -227,7 +227,7 @@ netbird up --setup-key AAAA-BBB-CCC-DDDDDD --extra-dns-labels vpc1,mgmt1
 ```shell
 sudo netbird down; sudo netbird up --allow-server-vnc
 ```
-这两个标志仅在您传入时才会生效。要再次关闭服务器或重新开启批准提示，请运行 `netbird down`，然后在 `netbird up` 中传入 `--allow-server-vnc=false` 或 `--disable-vnc-approval=false`。如果环境中设置了 `NB_ALLOW_SERVER_VNC` 或 `NB_DISABLE_VNC_APPROVAL`（或两者的旧版 `WT_` 形式），该变量会覆盖标志。请先取消设置或将其设为 `false`。在已连接的客户端上，`netbird up` 会打印"Already connected"（已连接）并忽略这些标志。在由 [MDM](/client/mdm-integration) 管理的设备上，`allowServerVNC` 和 `disableVNCApproval` 策略键优先，更改会被拒绝：请改为修改策略。
+这两个标志仅在您传入时才会生效。要再次关闭服务器或重新开启批准提示，请运行 `netbird down`，然后在 `netbird up` 中传入 `--allow-server-vnc=false` 或 `--disable-vnc-approval=false`。如果环境中设置了 `NB_ALLOW_SERVER_VNC` 或 `NB_DISABLE_VNC_APPROVAL`（或两者的旧版 `WT_` 形式），该变量会覆盖标志。请先取消设置或将其设为 `false`。在已连接的客户端上，`netbird up` 会打印"Already connected"（已连接）并忽略这些标志。如果你的 [MDM](/client/mdm-integration) 策略设置了 `allowServerVNC` 或 `disableVNCApproval`，策略优先，更改会被拒绝：请改为修改策略。策略未设置的键则留给设备决定。
 
 ### login
 用于向管理服务认证 NetBird 客户端的命令。如果对等节点未登录，默认情况下会尝试发起 SSO 登录流程。
@@ -1138,7 +1138,7 @@ netbird debug trace in 100.64.1.2 self -p icmp --icmp-type 8 --icmp-code 0
 | 标志 | 命令 | 状态 | 替代方案 |
 | --- | --- | --- | --- |
 | `--enable-lazy-connection` | `up` | 已弃用，无效果 | 控制台中的懒连接设置，或守护进程上的 `NB_LAZY_CONN`。参见[客户端环境变量](/client/environment-variables)。 |
-| `--enable-rosenpass`、`--rosenpass-permissive` | `up` | 已弃用。Rosenpass 支持可能会在未来版本中移除。 | 无替代方案。参见[后量子密码学](/client/post-quantum-cryptography)。 |
+| `--enable-rosenpass`、`--rosenpass-permissive` | `up` | 已弃用。Rosenpass 支持可能会在未来版本中移除。 | [ML-KEM](/client/post-quantum-key-exchange#ml-kem)，实验性功能。 |
 | `--login` | `ssh` | 已弃用 | `--user` |
 | `-i`、`--identity` | `ssh` | 已弃用。它仍会将密钥文件作为额外的 SSH 认证方式加载。 | 无替代方案。如果您依赖密钥认证，请继续使用它。 |
 | `--admin-url` | 所有命令 | 已移除 | 无替代方案。该标志原本就不起作用。 |

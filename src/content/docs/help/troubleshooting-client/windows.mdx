@@ -10,6 +10,22 @@ export const description =
 
 NetBird 客户端在 Windows 上的特有步骤。对于所有跨平台内容（客户端状态、调试包、GRPC 和 ICE 调试、登录失败以及访问资源），请从[排查客户端问题](/help/troubleshooting-client)开始。
 
+## 升级后无法连接到守护进程
+
+**症状。** 升级 NetBird 后，桌面应用显示已断开连接或报错，或者 `netbird status` 返回连接错误，即使 NetBird 服务正在运行。
+
+**原因。** NetBird v0.85.0 收紧了守护进程 Windows 命名管道的权限。较旧的桌面应用或 CLI 会请求新版本守护进程不再授予的管道访问权限，因此守护进程拒绝连接。当服务已升级到 v0.85.0 或更高版本，但仍在使 用较旧的客户端时会发生这种情况，例如未更新的桌面应用，或 `PATH` 中靠前位置残留的另一个 `netbird.exe`。
+
+**修复。** 将机器上的所有 NetBird 组件更新到相同版本（v0.85.0 或更高），然后重启服务。请从一个安装包安装，以便服务和桌面应用一起更新。
+
+```powershell
+netbird version
+Restart-Service netbird
+netbird status
+```
+
+**确认。** `netbird status` 报告连接状态，桌面应用也能连接。如果 `netbird version` 与已安装服务的版本不同，说明 `PATH` 中靠前位置有一个较旧的 `netbird.exe`。请移除它，或打开新的终端以便先找到升级后的可执行文件。
+
 ## 永久设置日志级别
 
 [临时日志级别](/help/troubleshooting-client#enabling-debug-logs-on-the-client)会在服务重启后重置。要使其永久生效，请运行一个提权的 PowerShell 或 `cmd.exe` 窗口：

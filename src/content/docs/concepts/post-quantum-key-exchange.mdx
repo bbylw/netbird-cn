@@ -1,0 +1,224 @@
+---
+title: "NetBird 后量子密钥交换的工作原理"
+description: "NetBird 如何让 WireGuard 隧道具备抗量子能力：经典密钥交换与后量子密钥交换的区别、用于填充 WireGuard 预共享密钥的 X25519 + ML-KEM-1024 混合交换、密钥轮换、NetBird 服务的后量子 TLS，以及宽松模式和严格模式。"
+---
+
+# NetBird 后量子密钥交换的工作原理
+
+<Note>
+    **简要说明：** 从 NetBird 客户端 v0.85.0 开始，如果两个对等节点都开启了 ML-KEM，它们之间的 WireGuard 隧道具备后量子安全性。从 v0.60.3 起，客户端到管理、信令和中继服务的连接也通过混合 TLS 具备后量子安全性，前提是服务器端支持。参见[哪些内容受到保护，哪些没有](#what-is-protected-and-what-is-not)。ML-KEM 目前是实验性功能且默认关闭，请参阅[启用抗量子能力](/client/post-quantum-key-exchange)了解如何开启。
+</Note>
+
+两台设备之间的加密通信通常从密钥交换开始，也就是双方协商一个秘密密钥的方式。X25519 等经典密钥交换算法对普通计算机是安全的，但理论上可能被足够强大的量子计算机攻破。AI 辅助研究的兴起也可能暴露底层数学中的漏洞。ML-KEM 等后量子算法依赖的是目前尚不存在快速量子攻击方法的数学难题。
+
+由于后量子方法出现较晚，它们通常与经典密钥交换结合使用，形成混合密钥交换，以获得当前可用的最高安全性。
+
+本页将说明 NetBird 如何为 WireGuard 隧道实现混合的后量子安全密钥交换。
+
+NetBird 隧道底层使用 WireGuard。然而，WireGuard 内置的加密本身目前并不具备后量子安全性。NetBird 利用 WireGuard 中可选的预共享密钥来加入后量子安全的密钥交换。
+
+从 NetBird 客户端 v0.85.0 开始，这种后量子密钥交换将 X25519 与 ML-KEM-1024 结合。要使用该功能，请参阅[启用抗量子能力](/client/post-quantum-key-exchange)页面。
+
+```mermaid
+flowchart LR
+    subgraph nb["NetBird key exchange"]
+        x["X25519<br/>shared secret"] --> hkdf["Combine<br/>HKDF-SHA256"]
+        ml["ML-KEM-1024<br/>shared secret"] --> hkdf
+        hkdf --> psk["Pre-shared key<br/>32 bytes"]
+    end
+    subgraph wgs["WireGuard handshake"]
+        wg["WireGuard's own<br/>X25519 exchange"] --> kdf["Combine<br/>WireGuard key derivation"]
+        kdf --> keys["Session keys<br/>one per direction"]
+    end
+    psk --> kdf
+```
+
+## WireGuard 密钥交换
+
+两个对等节点之间的 WireGuard 隧道从握手开始。握手期间，双方互相发送消息以确认身份，并通过网络协商一个秘密密钥。这一过程称为**密钥交换**。产生的密钥称为会话密钥，用于加密隧道上发送的每个数据包。
+
+会话密钥是对称密钥，即双方持有相同的密钥，用于加密和解密。它们也是短期的：隧道处于活动状态时，WireGuard 大约每两分钟执行一次新的握手，并用新密钥替换会话密钥。
+
+WireGuard 隧道的安全性取决于双方在握手中协商会话密钥的方式。
+
+每次握手时，WireGuard 都会使用 X25519 进行交换以派生会话密钥，再用这些密钥加密流量。X25519 基于椭圆曲线，目前还没有人能用普通计算机对它进行实际攻击，但如果将来建成足够强大的量子计算机，这种攻击可能变为现实。
+
+## 经典密钥交换与后量子密钥交换
+
+所有密钥交换算法都建立在单向容易计算、反向难以求解的数学难题之上。所有经典算法基于两类问题：大数分解和离散对数。例如，经典的 RSA 算法依赖大数分解问题，而 X25519 等椭圆曲线算法依赖离散对数问题。
+
+量子计算机可以解决这些问题，而普通计算机不能。这两类问题中都存在某种数字规律，如果能找到这种规律，也就能找到答案。
+
+在普通计算机上，即使是最知名的经典算法，在这些密钥规模下也仍然过于缓慢，寻找规律所需的时间远超实际可行范围。
+
+在量子计算机上，可以同时尝试大量解来寻找答案。通过操纵与正确答案匹配的规律，可以让正确的规律凸显出来，而其余解则相互抵消。
+
+这被称为 [Shor 算法](https://en.wikipedia.org/wiki/Shor%27s_algorithm)，由于它同时适用于大数分解和离散对数，因此能够攻破 RSA 和椭圆曲线。
+
+目前还不存在如此强大的量子计算机，所以现在没有人能攻破这些密钥交换。但有人可以今天记录加密流量并保存起来。一旦将来某天能够攻破密钥交换（称为 Q-day），所有被记录的流量都可以被解密。这被称为**先收集，后解密**。
+
+此外，量子计算机已不再是唯一的威胁。AI 辅助研究正在加速这一进程。2026 年 12 月 2 日，美国三个机构发布了一份[联合声明](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities)，表示 AI 公司披露了一些会影响当前部分密码学安全性的发现。他们并未看到迫在眉睫的广泛威胁，但呼吁尽快升级数字基础设施，并指出了向后量子密码学迁移的趋势。
+
+**后量子密钥交换**使用另一种数学难题的算法，目前已知没有量子计算机能够快速求解，因为不存在可利用的数字规律。
+
+NetBird 使用的 [ML-KEM](https://csrc.nist.gov/pubs/fips/203/final) 基于一种称为模块学习带误差（Module Learning With Errors）的问题。粗略地说，带有秘密数字的线性方程组很容易求解，但当每个结果都加入一个小随机误差并且有数百个未知数时，就不存在量子计算机能够利用的快速解法或规律。
+
+ML-KEM 还使用密钥封装机制。一个对等节点生成密钥对并发送其中的公钥部分（称为封装密钥）。另一个对等节点用它把一个随机秘密封入密文并发回，第一个对等节点可以用自己的私钥解开，于是双方得到相同的秘密。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/concepts/ml-kem-key-exchange.png" alt="两个对等节点之间的 ML-KEM 密钥交换：对等节点 A 发送封装密钥，对等节点 B 将随机秘密封入密文并发回，对等节点 A 用私钥解开，因此双方持有相同的共享秘密" className="imagewrapper-big"/>
+</p>
+
+## 预共享密钥槽位
+
+除了自身的 X25519 交换之外，WireGuard 还可以从配置中读取可选的**预共享密钥**。它长 32 字节，是一种对称密钥，即双方持有相同副本的随机秘密。
+
+配置该预共享密钥后，WireGuard 在每次握手时都会将其与 X25519 交换一起混入会话密钥。攻击者要想得知会话密钥，必须同时攻破 X25519 交换并知道预共享密钥。因此，即使有人记录了隧道流量并在多年后攻破了 X25519，只要预共享密钥始终是未被其获取的秘密，仍然无法解密这些流量。
+
+目前 `netbird up --preshared-key` 已经支持静态密钥，但需要在每个对等节点上手动设置，而且永远不会变化。WireGuard 本身也不会生成或更改它，只会读取为对等节点配置的值。
+
+NetBird 的后量子实现会自动填充预共享密钥。在内核 WireGuard 中通过 netlink 设置，在用户态中则直接调用 wireguard-go。由于我们的实现使用了 WireGuard 已有的功能，因此与 WireGuard 完全兼容，包括内核模块。密钥交换本身是一个可复用的[独立库](https://github.com/netbirdio/netbird/blob/main/client/internal/pqkem/README.md)。
+
+## 协商第一个密钥
+
+为了抵御量子攻击，NetBird 使用一种称为 **ML-KEM** 的密钥交换算法。它于 2024 年被 NIST 标准化为 [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)。
+
+NetBird 在**混合交换**中将它与 X25519 一起使用。
+
+当两个 NetBird 对等节点连接时，它们已经通过信令服务交换了 offer 和 answer。这些消息使用对等节点的 WireGuard 密钥进行端到端加密，因此只有两个对等节点知道内容，信令服务无法读取。
+
+offer 消息包含用于 ML-KEM-1024 交换的封装密钥以及 X25519 公钥。在 answer 中，另一个对等节点返回 ML-KEM 密文和自己的 X25519 公钥。
+
+每次交换后，双方都会得到一个共享秘密。这两个共享秘密经过 HKDF-SHA256，输出相同的 32 字节密钥。由于该密钥与交换消息以及双方的 WireGuard 公钥绑定，因此不能复用于另一对对等节点。
+
+始终由同一个对等节点发起交换。这可以避免双方同时发送 offer 导致交换始终无法确定同一个密钥的竞争条件。
+
+```mermaid
+sequenceDiagram
+    participant A as Peer A
+    participant S as Signal
+    participant B as Peer B
+    A->>S: Offer with ML-KEM-1024 encapsulation key and X25519 public key
+    S->>B: Forwarded, end-to-end encrypted
+    B->>S: Answer with ML-KEM ciphertext and X25519 public key
+    S->>A: Forwarded, end-to-end encrypted
+    Note over A,B: Both peers derive the same 32-byte key with HKDF-SHA256
+    Note over A,B: NetBird writes it as the WireGuard pre-shared key
+    A->>B: First WireGuard handshake, already using the key
+```
+
+NetBird 会在首次握手之前将该密钥写入 WireGuard，使隧道从一开始就使用它。这意味着只要交换成功，隧道从建立之初就是后量子加密的。
+
+## 轮换密钥
+
+永远不变的密钥是一种弱点。一旦它泄露，使用该密钥记录的所有流量都会失去后量子保护。
+
+生成第一个密钥后，双方会通过隧道互相发送**轮换**消息来重复交换，不再使用信令服务。
+
+大约每两分钟，在每次 WireGuard 重新生成密钥时，其中一个对等节点会通过 NetBird 接口的 UDP 端口 `51833` 向另一个对等节点发送**轮换消息**。每条轮换消息都包含使用当前密钥计算的 HMAC，以证明发送者确实持有该密钥。
+
+新密钥包含旧密钥，因此所有密钥构成一条**链**。
+
+```mermaid
+flowchart LR
+    k1["Key 1<br/>agreed over Signal"] -->|"rotation in the tunnel<br/>about every 2 minutes"| k2["Key 2<br/>mixes in key 1"]
+    k2 -->|"rotation in the tunnel"| k3["Key 3<br/>mixes in key 2"]
+    k3 -.-> more["..."]
+```
+
+在用户态模式下，只有当双方最近在隧道中交换过真实数据时才会轮换密钥，因此隧道空闲时轮换会停止。在 Linux 的内核模式下，客户端无法区分用户数据和保活消息，所以只要隧道处于开启状态，交换就会持续进行。
+
+## WireGuard 已经运行 X25519，为什么密钥还要采用混合方式
+
+WireGuard 每次握手都会使用 X25519，那为什么不单独使用 ML-KEM-1024 来生成预共享密钥？即使密钥只包含 ML-KEM-1024，流量仍然受两种算法保护，因为 WireGuard 总会加入自己的 X25519。
+
+预共享密钥不只是 WireGuard 的输入。它是 NetBird 生成、存储在 WireGuard 配置中并用于生成下一个密钥的秘密。因此它本身也必须安全。
+
+这两种算法存在不同类型的弱点。X25519 已被研究了大约二十年，尚未发现实际可行的攻破方法，但它在量子计算机面前会失效，也可能因 AI 辅助的新数学进展而受到威胁。ML-KEM 能抵御量子计算机，但它到 2024 年才被标准化，仍有可能在算法或其实现中发现错误。
+
+只有两种算法都被攻破，混合密钥才会失效。
+
+因此，我们采用混合密钥主要有三个原因：轮换链、时机以及与 WireGuard 分离。
+
+**轮换链**：每次轮换都使用当前密钥进行认证。如果密钥仅基于 ML-KEM，未来 ML-KEM 一旦被攻破，攻击者就可能得知密钥并接管后续轮换。
+
+**时机**：第一个密钥通过信令协商，并在首次 WireGuard 握手之前写入。这意味着在 WireGuard 开始工作之前，它就必须是一个秘密。
+
+**分离**：生成密钥的代码并不了解 WireGuard。它是客户端中一个自包含的库，输出的秘密无论被谁使用都是安全的：[`client/internal/pqkem`](https://github.com/netbirdio/netbird/tree/main/client/internal/pqkem)。
+
+## 为什么使用 ML-KEM-1024 而不是 ML-KEM-768
+
+ML-KEM 有三种规格：ML-KEM-512、ML-KEM-768 和 ML-KEM-1024。规格越大，安全性越高，消息也越大。该标准将它们划分为不同的安全等级：ML-KEM-768 属于第 3 级，ML-KEM-1024 属于最高的第 5 级。
+
+TLS 在[其混合方案](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/)中使用 ML-KEM-768，这也是浏览器默认协商的规格。
+
+NetBird 遵循相同的构造方式，但使用 ML-KEM-1024，以获得第 5 级更大的安全余量。更大的余量可以在未来针对底层格问题的攻击取得进展时留下更多空间。此外，ML-KEM-1024 也是美国国家安全系统算法套件 CNSA 2.0 中列出的密钥交换规格。
+
+更大的规格不会拖慢隧道。由于 ML-KEM 只在交换期间运行，数据包本身仍像以前一样由 WireGuard 加密，因此数据速率和延迟保持不变。
+
+变大的是交换本身：封装密钥和密文各为 1,568 字节，而 ML-KEM-768 分别为 1,184 和 1,088 字节。每条消息再加上 32 字节的 X25519，整个交换从 2,336 字节增加到 3,200 字节，相差 864 字节。
+
+当两个对等节点建立隧道时会执行一次交换；之后，在隧道传输数据时大约每两分钟执行一次。折算到两分钟，额外的 864 字节约等于每个对等节点每秒 7 字节。
+
+## NetBird 服务的后量子 TLS
+
+WireGuard 隧道并不是 NetBird 建立的唯一连接。客户端还会连接到管理、信令和中继服务，这些连接使用 TLS。
+
+TLS 握手和密钥交换与 WireGuard 相互独立。TLS 1.3 也有名为 [X25519MLKEM768](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/) 的混合密钥交换，它执行与 NetBird 隧道相同的 X25519 + ML-KEM 组合。
+
+对于 TLS 来说，这意味着建立连接的密钥交换同样是混合的，今天记录的连接无法在未来被解密。它不会更改证书，因此也不会更改服务器用于证明身份的经典证书。
+
+从 NetBird 客户端 v0.60.3 开始，客户端与管理、信令和中继服务之间的 TLS 连接会自动使用这种混合密钥交换，无需在客户端开启或配置任何内容。服务器端也必须支持它。如果服务或位于其前面终止 TLS 的反向代理不提供混合密钥交换，连接会回退到经典密钥交换。混合 TLS 也只保护到 TLS 终止的位置为止。如果反向代理终止 TLS 并将流量转发到另一台主机上的服务，那么第二段链路需要自己的保护措施。
+
+## 哪些内容受到保护，哪些没有
+
+因此，在两个都运行 ML-KEM 的对等节点之间，一旦后量子密钥就位，现在被记录下来的任何内容都无法在未来被解密。
+
+对等节点之间的流量由 WireGuard 隧道保护，隧道使用混合交换产生的预共享密钥。客户端到 NetBird 服务（管理、信令和中继）的连接也由混合密钥交换保护，但位于 TLS 中，前提是服务器端支持。
+
+```mermaid
+flowchart LR
+    a["Peer A"] <-->|"WireGuard tunnel<br/>pre-shared key from X25519 + ML-KEM-1024"| b["Peer B"]
+    a <-->|"TLS 1.3<br/>X25519 + ML-KEM-768"| s["Management, Signal, Relay"]
+    b <-->|"TLS 1.3<br/>X25519 + ML-KEM-768"| s
+```
+
+唯一仍然使用经典密码学的是身份，也就是双方需要向对方证明自己确实是所声称的身份。这通过双方的 WireGuard 密钥（X25519 密钥）以及服务器的 TLS 证书完成。记录流量对此没有帮助，因为身份只在连接时证明；攻击者若要利用这一点，必须在交换进行时拥有量子计算机才能冒充对等节点。交换结束后再攻破 X25519 并不会泄露密钥。
+
+## 宽松模式与严格模式
+
+ML-KEM 可以以两种模式之一开启。该模式决定当隧道建立而双方尚未拥有后量子密钥时会发生什么。
+
+**宽松模式**是默认模式，专为逐步推出该功能而设计。在该模式下，开启 ML-KEM 的对等节点会与所有同样开启它的对等节点使用后量子密钥，而与未开启它的对等节点（例如旧版客户端）使用经典算法连接。
+
+通常情况下，隧道会使用后量子密钥建立。如果交换失败或超时，隧道会先在没有该密钥的情况下建立，并在之后的某次交换完成后切换。有一个例外：如果 NetBird 管理服务报告另一个对等节点运行 ML-KEM，则在密钥就位之前不会传输任何流量，与严格模式相同。
+
+**严格模式**适用于所有对等节点都已开启 ML-KEM 的情况。在该模式下，开启 ML-KEM 的对等节点在建立后量子密钥之前不会向另一个对等节点发送任何数据。这保证了不会有任何流量仅依赖经典密钥离开对等节点。
+
+已连接的客户端会忽略这些标志，因此请先断开连接。宽松模式：
+
+```shell
+netbird down
+netbird up --enable-pq-mlkem --pq-mlkem-strict=false
+```
+
+严格模式：
+
+```shell
+netbird down
+netbird up --enable-pq-mlkem --pq-mlkem-strict
+```
+
+同样的设置也可以通过 [MDM 策略](/client/mdm-integration)下发，或在控制台的 **设置 → 客户端** 中为整个账户设置。MDM 策略或守护进程上的环境变量优先于命令行标志。如果模式没有变化，`netbird status` 会显示客户端实际运行的模式，[模式如何选择](/client/post-quantum-key-exchange#how-the-mode-is-chosen)列出了优先级顺序。
+
+合理的推出流程是：在每个对等节点上开启宽松模式，使用 `netbird status -d` 检查各节点，然后在所有对等节点都显示后量子密钥后切换到严格模式。
+
+<Note>
+    双方都需要 NetBird v0.85.0 或更高版本，该功能目前标记为实验性并默认禁用。
+</Note>
+
+## 后续步骤
+
+如果你想启用它并选择模式，请参阅[启用抗量子能力](/client/post-quantum-key-exchange)。
+
+如果你想将其推广到大量设备，请参阅 [MDM 集成](/client/mdm-integration)。

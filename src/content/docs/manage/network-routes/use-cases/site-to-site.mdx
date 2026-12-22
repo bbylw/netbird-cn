@@ -117,7 +117,7 @@ sudo ip route add 10.1.0.0/24 via 10.0.0.50
 ls /etc/netplan/
 ```
 
-**只**按照下面两种方法中的**一种**操作——与 `ls` 显示结果相符的那种。它们是备选方案，而非连续步骤：如果看到 `.yaml` 文件，使用 Netplan（大多数 Ubuntu 主机）；如果目录为空或不存在，使用 systemd-networkd（Debian、最小化安装）。不要混用——在 Netplan 主机上，您手动添加的 systemd-networkd 配置会被静默忽略。
+**只**按照下面两种方法中的**一种**操作，即与 `ls` 显示结果相符的那种。它们是备选方案，而非连续步骤：如果看到 `.yaml` 文件，使用 Netplan（大多数 Ubuntu 主机）；如果目录为空或不存在，使用 systemd-networkd（Debian、最小化安装）。不要混用。在 Netplan 主机上，如果你为 Netplan 管理的接口手动添加 systemd-networkd 的 `.network` 文件，当 Netplan 生成的 `10-netplan-<IFACE>.network` 排序更靠前时，该文件会被静默忽略。
 
 两种方法都需要您的 LAN 接口名称——用 `ip -br addr` 查找（查找承载设备本地 IP 的连接，例如 `eth0` 或 `ens18`）。在下面步骤显示 `<IFACE>` 的地方替换它。
 
@@ -150,11 +150,11 @@ sudo netplan apply
 较新的 Netplan 要求 `/etc/netplan/` 下的文件具有 `0600` 权限。如果 `netplan apply` 发出警告，请运行 `sudo chmod 0600 /etc/netplan/*.yaml`。
 </Note>
 
-**选项 B — systemd-networkd**（`/etc/netplan/` 目录为空）——为您的接口创建一个 drop-in 文件。将下面两个 `<IFACE>` 都替换为您的接口名称，然后粘贴该代码块——它会一次性创建文件并重新加载：
+**选项 B（systemd-networkd）**（`/etc/netplan/` 目录为空）。为你的接口的 `.network` 文件创建一个 drop-in 文件（查看 `networkctl status <IFACE>` 输出中的 `Network File:` 行，例如 `10-lan0.network`）。将下面两个 `<NETWORK_FILE>` 都替换为该文件名，然后粘贴该代码块。它会一次性创建文件并重新加载：
 
 ```bash
-sudo mkdir -p /etc/systemd/network/<IFACE>.network.d
-sudo tee /etc/systemd/network/<IFACE>.network.d/100-netbird.conf > /dev/null <<'EOF'
+sudo mkdir -p /etc/systemd/network/<NETWORK_FILE>.d
+sudo tee /etc/systemd/network/<NETWORK_FILE>.d/100-netbird.conf > /dev/null <<'EOF'
 [Route]
 Destination=10.1.0.0/24
 Gateway=10.0.0.50

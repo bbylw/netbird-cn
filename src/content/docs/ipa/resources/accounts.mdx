@@ -208,6 +208,7 @@ echo $response;
       "auto_update_always": false,
       "metrics_push_enabled": false,
       "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
       "agent_network_only": false,
       "dashboard_features": {
         "agent_network": true
@@ -269,6 +270,7 @@ echo $response;
       "auto_update_always": "boolean",
       "metrics_push_enabled": "boolean",
       "peer_hostname_collision_rejected": "boolean",
+      "pq_mlkem_mode": "string",
       "agent_network_only": "boolean",
       "dashboard_features": {
         "agent_network": "boolean"
@@ -629,6 +631,9 @@ echo $response;
             启用后，如果将对等节点注册或重命名为账户中另一对等节点已使用的主机名，操作将失败，而不是自动添加基于 IP 的后缀。同样适用于临时对等节点。
         
         </Property>
+    <Property name="pq_mlkem_mode" type="string" required={false} enumList={["off","permissive","strict"]}>
+            对支持的对等节点应用的 ML-KEM 后量子最低模式。对等节点会运行此模式与其本地设置中更严格的一个，因此 "off" 让本地设置决定，且绝不会在对等节点上关闭 ML-KEM。"strict" 会在 ML-KEM 密钥建立之前阻止与该对等节点的流量；嵌入式代理对等节点最多以 "permissive" 运行。更新时省略该字段则保留当前模式。
+        </Property>
     <Property name="agent_network_only" type="boolean" required={false}>
         
             将此账户的控制台限制为 Agent Network 界面。该设置适用于通过 netbird.ai 注册创建的账户，之后可以禁用。启用此选项要求同一请求中 dashboard_features.agent_network 为 true。
@@ -751,6 +756,7 @@ curl -X PUT https://api.netbird.io/api/accounts/{accountId} \
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -811,6 +817,7 @@ let data = JSON.stringify({
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -893,6 +900,7 @@ payload = json.dumps({
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -975,6 +983,7 @@ func main() {
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1076,6 +1085,7 @@ request.body = JSON.dump({
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1140,6 +1150,7 @@ RequestBody body = RequestBody.create(mediaType, '{
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1220,6 +1231,7 @@ curl_setopt_array($curl, array(
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1295,6 +1307,7 @@ echo $response;
     "auto_update_always": false,
     "metrics_push_enabled": false,
     "peer_hostname_collision_rejected": false,
+      "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1354,6 +1367,7 @@ echo $response;
     "auto_update_always": "boolean",
     "metrics_push_enabled": "boolean",
     "peer_hostname_collision_rejected": "boolean",
+      "pq_mlkem_mode": "string",
     "agent_network_only": "boolean",
     "dashboard_features": {
       "agent_network": "boolean"

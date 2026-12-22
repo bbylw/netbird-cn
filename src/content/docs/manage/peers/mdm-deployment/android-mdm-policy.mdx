@@ -37,13 +37,13 @@ Android 应用接受以下键，MDM 控制台也只提供这些键：
 
 - **服务器和应用：** `managementURL`、`disableUpdateSettings`、`disableProfiles`、`disableNetworks`、`disableAdvancedView`。
 - **设备暴露：** `blockInbound`、`allowServerSSH`、`disableServerRoutes`、`disableClientRoutes`。
-- **加密：** `preSharedKey`、`rosenpassEnabled`、`rosenpassPermissive`。
+- **加密：** `preSharedKey`、`mlkemEnabled`、`mlkemStrict`、`rosenpassEnabled`、`rosenpassPermissive`。
 - **网络：** `disableDNS`、`disableFirewall`、`disableIPv6`、`blockLANAccess`、`mtu`。
 - **连接调优：** `wireguardPort`、`lazyConnection`、`extraIFaceBlackList`、`forceRelay`、`disableIPv6Discovery`、`dnsRouteInterval`。
 - **支持：** `allowRemoteJobs`、`debugBundleUploadURL`。
 - **分流隧道：** `splitTunnelMode` 和 `splitTunnelApps`，仅 Android 适用。见下文。
 
-仅限桌面的键，如 `disableAutostart`、桌面应用键、SSH 服务器选项和 `interfaceName`，不会提供。
+仅限桌面的键，如 `setupKey`、`disableAutostart`、桌面应用键、SSH 服务器选项和 `interfaceName`，不会提供。
 
 ### 分流隧道
 

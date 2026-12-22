@@ -127,6 +127,32 @@ sudo ip -6 rule del not from all fwmark 0x1bd00 lookup netbird priority 110
 | `NB_DISABLE_SSH_CONFIG` | 全部 | 阻止客户端将 NetBird 对等节点条目写入系统 SSH 配置目录（Unix 上为 `/etc/ssh/ssh_config.d/99-netbird.conf`，Windows 上为 `%PROGRAMDATA%\ssh\ssh_config.d\99-netbird.conf`）。默认情况下，客户端会添加 `Host` 块，使你可以直接 `ssh peer-name` 而无需指定 IP。 |
 | `NB_FORCE_SSH_CONFIG` | 全部 | 即使对等节点数量超过默认上限 200，也写入 SSH 配置条目。没有此设置时，客户端会跳过大型网络的 SSH 配置生成，以避免缓慢的文件写入。 |
 
+## HTTP 代理
+
+客户端可以通过支持 `CONNECT` 方法的 HTTP 代理访问管理、信令、流量事件和 Relay 服务。请在守护进程上设置这些变量，参见[设置环境变量](#setting-environment-variables)。
+
+| 变量 | 平台 | 描述 |
+|---|---|---|
+| `NB_PROXY_URL` | 全部 | 代理的 URL，例如 `http://proxy.example.com:3128` 或 `https://user:password@proxy.example.com:3128`。优先于 `HTTPS_PROXY` 和 `HTTP_PROXY`。不带协议的取值会被视为 HTTP 代理的 `host:port`。 |
+| `HTTPS_PROXY`、`https_proxy` | 全部 | 未设置 `NB_PROXY_URL` 时使用。先读取小写名称。 |
+| `HTTP_PROXY`、`http_proxy` | 全部 | 未设置 `NB_PROXY_URL` 和 `HTTPS_PROXY` 时使用。 |
+| `NO_PROXY`、`no_proxy` | 全部 | 逗号分隔的主机、域名或 CIDR 范围，这些目标会直接连接。回环地址永远不会经过代理。CIDR 范围只匹配配置为 IP 地址的目标，不匹配解析到该范围内的主机名，因此请同时列出主机名或域名。 |
+
+如果没有设置这些变量，客户端会像以前一样直接连接。已经设置了 `HTTPS_PROXY` 或 `HTTP_PROXY` 的守护进程在升级后会开始对这些服务使用该代理。要保持直接连接，请在 `NO_PROXY` 中列出它们的主机。
+
+- 客户端会向目标打开 `CONNECT` 隧道，并在其中运行到服务的连接。代理能看到目标主机和端口。当服务连接使用 TLS 时（`https://` 和 `rels://` 地址即如此），代理无法读取流量。普通的 `http://` 或 `rel://` 地址可被代理读取。
+- 仅支持 `http` 和 `https` 代理 URL。使用 `https` 代理时，客户端对照系统根证书验证代理证书。URL 中的凭据会作为 HTTP Basic 认证发送。
+- 不是有效 URL 的代理设置会使连接停止并报错，错误会指出变量名但不会显示其值，而不会回退到直接连接。
+- 客户端会记录一次代理主机及其来源变量，不包含凭据。
+- 代理必须允许 `CONNECT` 到你的管理、信令、流量事件和 Relay 端点的端口。
+
+### 中继与点对点流量
+
+当代理适用于某个 Relay 地址时，客户端只会通过 WebSocket 连接到该中继，因为 QUIC 基于 UDP 运行，无法通过 `CONNECT` 代理。即使设置了 `NB_RELAY_TRANSPORT=quic` 也是如此。如果该地址被 `NO_PROXY` 排除，客户端会继续使用两种传输方式。
+
+代理不会开启中继模式。WireGuard、ICE 和 STUN 流量都是 UDP，不会经过代理，因此当 UDP 可用时对等节点仍会直接连接。要让所有对等节点流量都走中继，请同时设置 `NB_FORCE_RELAY=true`，参见 [ICE 与连接性](#ice-and-connectivity)。MDM 的 [`forceRelay`](/client/mdm-integration#forceRelay) 设置优先于该变量。
+
+客户端发出的其他 HTTP 请求（例如 SSO 登录流程和更新检查）不受 `NB_PROXY_URL` 覆盖。
 ## 中继服务
 
 | 变量 | 平台 | 描述 |
@@ -156,6 +182,9 @@ sudo ip -6 rule del not from all fwmark 0x1bd00 lookup netbird priority 110
 | `NB_STATE_DIR` | 全部 | 覆盖客户端存储持久状态文件（配置、state.json、WireGuard 密钥）的目录。默认为 Linux/macOS 上的 `/var/lib/netbird`、FreeBSD 上的 `/var/db/netbird`、Windows 上的 `%PROGRAMDATA%\Netbird`。 |
 | `NB_DNS_STATE_FILE` | 全部 | 覆盖客户端状态文件（`state.json`）的路径。尽管名称如此，它并非 DNS 专用：它存储所有关闭/恢复状态，包括 DNS 设置、SSH 配置、路由和自动更新进度。默认路径按配置文件划分（例如默认配置文件为 `/var/lib/netbird/state.json`）。设置此项会绕过按配置文件的状态隔离。主要由嵌入式客户端 API（`embed.Options.StatePath`）使用。 |
 | `NB_ROSENPASS_LOG_LEVEL` | 全部 | Rosenpass 后量子密钥交换子进程的日志级别。可接受的值：`debug`、`info`、`warn`、`error`（默认：`info`）。与主客户端日志级别分开。 |
+| `NB_ENABLE_PQ_MLKEM` | Linux、macOS、Windows、FreeBSD | 设为 `true` 可启用实验性的 ML-KEM 后量子密钥交换。默认 `false`。覆盖 `netbird up --enable-pq-mlkem` 保存的设置；MDM 策略会覆盖它。优先于 Rosenpass。参见 [ML-KEM](/client/post-quantum-key-exchange#ml-kem)。 |
+| `NB_PQ_MLKEM_STRICT` | Linux、macOS、Windows、FreeBSD | 设为 `true` 可在 ML-KEM 后量子密钥就位之前阻止与对等节点的流量，而不是先以经典方式启动再升级。默认 `false`。仅在启用 ML-KEM 时生效。覆盖 `netbird up --pq-mlkem-strict` 保存的设置；MDM 策略会覆盖它。无法识别的值会开启严格模式；如果 `NB_ENABLE_PQ_MLKEM` 同样无法识别，也会开启 ML-KEM。 |
+| `NB_PQ_MLKEM_LOG_LEVEL` | Linux、macOS、Windows、FreeBSD | ML-KEM 密钥交换的日志级别：`trace`、`debug`、`info`、`warn`、`error`（默认：`info`）。仅当客户端日志级别同样详细时显示。 |
 | `NB_AUTO_UPDATE_DRY_RUN` | 全部 | 设为 `true` 可运行自动更新的检查和下载步骤，而不实际替换二进制文件。适用于测试更新基础设施。 |
 | `NB_PPROF_ADDR` | 全部 | 在此地址启动 Go pprof HTTP 端点（例如 `localhost:6060`）。用于在生产环境中分析 CPU、内存和 goroutine 使用情况。 |
 | `NB_METRICS_PUSH_ENABLED` | 全部 | 设为 `true` 可启用定期向指标服务器推送客户端遥测数据（连接质量、对等节点数量）。默认禁用。 |

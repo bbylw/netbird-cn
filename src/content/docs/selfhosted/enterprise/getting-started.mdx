@@ -14,6 +14,8 @@ export const description = '使用 getting-started-enterprise.sh 和 migrate-to-
 
 这些脚本会生成 Compose 文件、配置、密钥和 Postgres 设置——以及可选的流量服务——因此无需手动编写 YAML。
 
+如果要在 Kubernetes 而非 Docker Compose 上运行 NetBird Enterprise，请参见[使用 Helm 在 Kubernetes 上运行 NetBird Enterprise](/selfhosted/enterprise/helm)。
+
 两者都运行**嵌入式身份提供者**，因此无需外部 OIDC 提供者。在全新安装时，你首次登录时从 Dashboard 创建所有者账户；之后可以连接外部提供者。
 
 NetBird 会随你的[企业商业许可证](https://netbird.io/pricing#on-prem)一并提供 `getting-started-enterprise.sh` 和许可证密钥。如果你希望升级社区版，可以使用下面的 `migrate-to-enterprise.sh`。
@@ -100,7 +102,7 @@ CrowdSec AppSec 仅检查 Dashboard、`/api` 和 `/oauth2`。通过代理暴露�
 
 | 服务 | 镜像 | 说明 |
 | --- | --- | --- |
-| `traefik` | `traefik:v3.7.18` | TLS 终止、反向代理、HTTP→HTTPS 重定向 |
+| `traefik` | `traefik:v3.7.23` | TLS 终止、反向代理、HTTP→HTTPS 重定向 |
 | `dashboard` | `ghcr.io/netbirdio/dashboard-cloud:latest` | UI |
 | `postgres` | `postgres:17` | 管理、嵌入式 IdP、流量事件的数据存储 |
 | `netbird-server` | `ghcr.io/netbirdio/netbird-server-cloud:latest` | 管理服务 + 信令服务 + 中继服务 + UDP/3478 上的嵌入式 STUN |

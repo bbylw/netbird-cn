@@ -25,13 +25,14 @@ NetBird 提供事件流功能，允许你将网络[活动事件](/manage/activit
 - [SentinelOne Data Lake](/manage/activity/event-streaming/sentinelone-data-lake)
 - [通用 HTTP](/manage/activity/event-streaming/generic-http)
 - [Wazuh](/manage/activity/event-streaming/wazuh)
+- [Splunk](/manage/activity/event-streaming/splunk)
 
 ## 投递
 
 NetBird 在保存每条审计事件和流量事件后对其进行流式传输，因此流式传输失败的事件不会丢失：它仍保留在[审计事件日志](/manage/activity)或[流量事件](/manage/activity/traffic-events-logging)存储中。当目标不可达或拒绝事件时，Datadog 和通用 HTTP 的行为有所不同：
 
 - **Datadog**：每个事件尝试投递一次。失败的投递不会重试。
-- **通用 HTTP**：失败的投递会重试两次，分别在 1 秒和 2 秒后，然后事件被丢弃（默认总共三次尝试）。
+- **通用 HTTP**：当目标不应答，或返回 5xx 或 429 状态码时，投递会在 1 秒和 2 秒后各重试一次，然后事件被丢弃（默认总共三次尝试）。任何其他 4xx 响应都不会重试：事件在第一次尝试后即被丢弃。
 
 创建、更新和删除流目标会在审计事件日志中记录为 `Integration created`（集成已创建）、`Integration updated`（集成已更新）和 `Integration deleted`（集成已删除）。更新包括启用和禁用目标。
 

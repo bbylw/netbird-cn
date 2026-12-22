@@ -1,0 +1,122 @@
+---
+title: "使用私有端点进行集成"
+description: "允许 NetBird Enterprise 服务器上的事件流、EDR 和 IdP 同步集成访问私有或内部地址上的端点。"
+---
+
+# 使用私有端点进行集成
+
+某些集成会从你的 NetBird 服务器向管理员在控制台中输入的 URL 或主机发送请求。默认情况下，服务器拒绝将这些请求发送到公网地址之外的任何目标。这可以防止拥有集成设置访问权限的人利用服务器访问其内部网络上的服务，例如数据库、管理面板或云元数据端点。
+
+如果你的部署需要与自有网络中的集成端点通信，例如自托管的 FleetDM 服务器或位于私有地址上的日志收集器，请使用本页介绍的环境变量，为对应的集成类别关闭这项限制。
+
+## 哪些集成受到限制
+
+每个集成类别都有自己的变量，因此你可以只为某一类集成允许私有目标，而不会放开其他类别。
+
+| 变量 | 集成 | 涉及的请求 |
+| --- | --- | --- |
+| `NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS` | 事件流：通用 HTTP 和 Datadog | 事件投递、创建或启用集成时发送的测试事件，以及通用 HTTP 使用 SSO 身份验证时的令牌请求 |
+| `NB_EDR_ALLOW_PRIVATE_DESTINATIONS` | EDR：SentinelOne 和 FleetDM | 连接检查以及设备状态的后台同步 |
+| `NB_IDP_ALLOW_PRIVATE_DESTINATIONS` | IdP 同步：Microsoft Entra ID 和 Google Workspace | 令牌请求、连接检查以及后台用户和组同步 |
+
+流量事件由 Enricher 服务流式传输，而不是 `netbird-server`。启用流量流后，请在两者上都设置 `NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS`。如果只在 `netbird-server` 上设置，测试事件和活动事件可以到达端点，但所有流量事件都会被拒绝。
+
+仅与固定供应商主机通信的集成（CrowdStrike Falcon、Huntress、Microsoft Intune）以及仅接收请求的集成（SCIM 和 Okta SCIM 配置）不受影响。
+
+## 哪些地址属于私有目标
+
+除非地址是可公开路由的单播地址，否则服务器都会拒绝。被拒绝的地址包括：
+
+- 环回地址（`127.0.0.0/8`、`::1`）和未指定地址（`0.0.0.0`、`::`）
+- 私有网络（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`，以及 IPv6 唯一本地地址 `fc00::/7`）
+- 链路本地地址（`169.254.0.0/16`、`fe80::/10`），其中包括云元数据端点 `169.254.169.254`
+- 运营商级 NAT（`100.64.0.0/10`），这也是 NetBird 覆盖网络的默认地址范围
+- 组播、广播、保留、基准测试和文档用途的地址范围
+- 内嵌上述任一 IPv4 地址的 IPv6 地址（IPv4 映射、NAT64 和 6to4）
+
+检查会在两个阶段运行：
+
+- **创建或启用集成时。** 在保存集成之前，服务器会解析主机；如果解析出的任一地址是私有地址，就会拒绝该主机。控制台会显示包含 `destination address is not allowed` 的错误。
+- **每次建立连接时。** 服务器会检查实际连接的地址，因此端点无法通过 HTTP 重定向或在保存后更改 DNS 记录来绕过检查。被拒绝的后台同步或事件投递会在发送该请求的服务的日志中记录相同的 `destination address is not allowed` 错误：这些服务是 `netbird-server`，或者流量事件对应的 Enricher。
+
+URL 必须使用 `http` 或 `https`。
+
+<Note>
+如果服务器通过 HTTP 代理（`HTTPS_PROXY`）发送出站流量，代理本身可能位于私有地址上。此时服务器会改为通过解析集成主机的名称来检查它。
+</Note>
+
+## 允许私有目标
+
+在发送请求的服务上，将需要放开的集成类别对应的变量设为 `true`：
+
+- `netbird-server`：适用于所有变量。
+- Enricher 服务：启用流量流时，设置 `NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS`。
+
+在[高可用](/selfhosted/maintenance/scaling/high-availability)部署中，请在每个管理实例上设置该变量；对于事件流，还需要在每个 Enricher 实例上设置。
+
+服务的定义位置取决于部署的安装方式：
+
+| 安装方式 | 需编辑的文件 | Enricher 服务 |
+| --- | --- | --- |
+| `getting-started-enterprise.sh` | `docker-compose.yml` | `enricher` |
+| `migrate-to-enterprise.sh` | `docker-compose.override.yml` | `flow-enricher` |
+
+1. 以现有条目相同的格式，将变量添加到每个服务已有的 `environment:` 列表中。例如，为内部网络中的自托管 SIEM 配置全新安装（`docker-compose.yml`）：
+
+   ```yaml
+   services:
+     netbird-server:
+       environment:
+         # 现有条目保持不变
+         - NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS=true
+     enricher:
+       environment:
+         # 现有条目保持不变
+         - NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS=true
+   ```
+
+   在迁移后的部署（`docker-compose.override.yml`）中，条目使用 `key: value` 形式，Enricher 为 `flow-enricher`：
+
+   ```yaml
+   services:
+     netbird-server:
+       environment:
+         # 现有条目保持不变
+         NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS: "true"
+     flow-enricher:
+       environment:
+         # 现有条目保持不变
+         NB_EVENT_STREAMING_ALLOW_PRIVATE_DESTINATIONS: "true"
+   ```
+
+   对于 EDR 或 IdP 同步，只需将 `NB_EDR_ALLOW_PRIVATE_DESTINATIONS` 或 `NB_IDP_ALLOW_PRIVATE_DESTINATIONS` 添加到 `netbird-server`。仅写在 `.env` 中的值不会传入服务，除非 Compose 文件将其传递给容器。
+
+2. 重新创建修改过的容器，使其加载新的环境变量。Enricher 服务名称请使用上表中的名称：
+
+   ```bash
+   docker compose up -d netbird-server enricher
+   ```
+
+   `docker compose restart` 会保留旧环境变量，不会应用更改。
+
+3. 在控制台中重新创建或启用该集成，此时应能通过连接检查。
+
+要确认变量已传入每个服务，请分别对 `netbird-server` 和 Enricher 服务运行以下命令：
+
+```bash
+docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(docker compose ps -q netbird-server)" | grep ALLOW_PRIVATE_DESTINATIONS
+docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$(docker compose ps -q enricher)" | grep ALLOW_PRIVATE_DESTINATIONS
+```
+
+该值按布尔值解析：`true` 或 `1` 会关闭限制；未设置、为空或无法识别的值会保持限制开启。
+
+<Warning>
+将变量设为 `true` 后，任何拥有 Owner 或 Admin 角色、能够创建和编辑集成的用户或服务用户，都可以让服务器向它可以访问的任何地址发送请求，包括内部网络上的服务。请只设置部署实际需要的变量。
+</Warning>
+
+## IdP 同步端点
+
+对于 Microsoft Entra ID 和 Google Workspace，`NB_IDP_ALLOW_PRIVATE_DESTINATIONS` 仅在供应商自己的主机在你的网络中解析为私有地址时才有意义，例如通过分离式 DNS 或私有端点。端点本身是固定的，该变量不会改变它们：
+
+- **Microsoft Entra ID** 从 `graph.microsoft.com` 的 Microsoft Graph 同步；对于美国政府租户，则从 `graph.microsoft.us` 同步。其他任何主机都会被拒绝。
+- **Google Workspace** 只接受服务账户密钥（`"type": "service_account"`），其 `token_uri` 必须是 Google 令牌端点（例如 `https://oauth2.googleapis.com/token`），并且如果存在 `universe_domain`，其值必须为 `googleapis.com`。从 Google Cloud 控制台下载的密钥满足这些规则；不满足规则的密钥在保存集成时会被拒绝，并在错误中指明相关字段。

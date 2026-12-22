@@ -19,10 +19,10 @@ NetBird 云版提供内置域名，无需额外 DNS 配置。自托管集群域�
 云版账户获得格式如下的免费域名：
 
 ```
-{subdomain}.{nonce}.{cluster}.proxy.netbird.io
+{subdomain}.{cluster-address}
 ```
 
-例如：`myapp.abc123.eu.proxy.netbird.io`，其中 `myapp` 是你选择的子域名，`abc123` 是你账户唯一的随机串，`eu` 是代理集群区域。
+例如：`myapp.eu1.netbird.services`，其中 `myapp` 是你选择的子域名，`eu1.netbird.services` 是代理集群的地址。免费域名上的子域名只能属于一个 NetBird 云版账户：如果另一个账户已使用相同地址，创建服务会失败并提示 `domain already taken`。
 
 NetBird 在不同区域运行多个代理集群，你可用的免费域名对应这些集群。在域名选择器中，免费域名带有 **免费** 徽章。
 
@@ -36,7 +36,7 @@ NetBird 在不同区域运行多个代理集群，你可用的免费域名对应
 
 例如：`myapp.proxy.mycompany.com`，其中 `myapp` 是你选择的子域名，`proxy.mycompany.com` 是通过 `NB_PROXY_DOMAIN` 环境变量在你的代理实例上配置的域名。
 
-自托管域名中没有随机串。在域名选择器中，共享集群带有 **共享** 徽章，账户专属集群带有 **账户** 徽章。
+在域名选择器中，共享集群带有 **共享** 徽章，账户专属集群带有 **账户** 徽章。
 
 ### 内置域名是如何派生的
 
@@ -187,8 +187,10 @@ NetBird 会在管理服务启动时以及每 60 分钟清理一次过期且未�
 要移除自定义域名，请点击列表中该域名旁的删除操作。删除自定义域名会将其从你的账户中移除，并使其无法用于任何新服务。内置域名无法删除。
 
 <Note>
-    当你账户中的任何服务（包括已禁用的服务）使用该域名或其子域名时，NetBird 会阻止删除。请先删除这些服务或将其移至其他域名，然后重试。删除注册记录并不会从你的 DNS 提供商处移除 DNS 记录。
+    当你账户中的任何服务（包括已禁用的服务）使用该域名或其子域名时，NetBird 会阻止删除。例如，使用 `app.proxy.example.com` 的服务会阻止删除 `proxy.example.com`。请先删除这些服务或将其移至其他域名，然后重试。删除注册记录并不会从你的 DNS 提供商处移除 DNS 记录。
 </Note>
+
+如果仍有服务依赖该域名，API 会返回 `412 Precondition Failed`。域名及其服务保持不变，也不会记录删除事件。
 
 ## 在服务中使用域名
 
@@ -225,7 +227,26 @@ CNAME 查询必须返回添加域名时选择的集群。指向另一个可用�
 
 ### 验证后证书未签发
 
-**已激活** 域名已通过 CNAME 检查，但证书签发仍可能失败。请检查服务的证书状态，对于自托管代理，还要检查代理日志。如果错误指向 CAA，请按照[检查你的 CAA 记录](#check-your-caa-records)针对服务主机名操作，并在适用的记录集中授权代理的证书颁发机构。还要检查 DNS 解析和代理的[TLS 验证要求](/manage/reverse-proxy#tls-alpn-01-requirements)。
+**已激活** 域名已通过 CNAME 检查，但证书签发仍可能失败。请检查服务的证书状态，对于自托管代理，还要检查代理日志。如果错误指向 CAA，请按照[检查你的 CAA 记录](#check-your-caa-records)针对服务主机名操作，并在适用的记录集中授权代理的证书颁发机构。还要检查代理的 [TLS 验证要求](/manage/reverse-proxy#tls-alpn-01-requirements)以及以下两种 DNS 问题。
+
+**通配符未覆盖服务主机名。** 对于 DNS 中已存在的任何名称，通配符记录都会被忽略，包括仅在它下面有记录的名称，例如 `_validation.dashboard.proxy.example.com`。请检查服务主机名：
+
+```bash
+dig CNAME dashboard.proxy.example.com +short
+```
+
+如果结果不是你的代理集群，请为该主机名添加指向集群的 `CNAME` 记录，或者在没有其他用途时删除冲突的记录。`CNAME` 不能与其他记录共用名称，因此如果必须在该主机名保留其他记录，请为服务使用不同的子域名。
+
+**自定义域名的 DNSSEC 验证失败。** 如果你的域名使用 DNSSEC，请通过验证解析器查询服务主机名和自定义域名本身：
+
+```bash
+dig CAA dashboard.proxy.example.com @9.9.9.9
+dig CAA proxy.example.com @9.9.9.9
+```
+
+`status: NOERROR` 是正常的，即使回答为空。`SERVFAIL` 可能会阻止证书签发。如果只有自定义域名失败，且除通配符外没有其他记录，某些 DNS 提供商会为它返回无效的 DNSSEC 应答。作为变通方法，请在 `proxy.example.com` 添加任意值的 `TXT` 记录并保留它。如果 `SERVFAIL` 仍然存在，请联系 DNS 提供商检查域名的 DNSSEC 配置。
+
+修复 DNS 记录后，请等待更改传播，然后再次保存服务以重试。
 
 ### 域名已被使用
 

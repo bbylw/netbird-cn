@@ -27,7 +27,7 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 NetBird 提供两种配置路由对等节点的方式。两者都在积极维护。
 
 **[网络](/manage/networks)（较新，推荐尽可能使用）**
-- 路由对等节点和资源都强制使用组。在策略允许之前，流量默认被拒绝。
+- 路由对等节点和资源使用可选的组。在策略允许之前，流量默认被拒绝。
 - 资源有类型：IP、IP 范围或域名。
 - 访问控制从一开始就内置其中。
 
@@ -225,7 +225,7 @@ sudo netbird service reconfigure --service-env NB_HA_RELAYED_SWITCH_DELAY=60s
     <img src="https://docs.netbird.io/docs-static/img/manage/networks/through-or-to-the-routing-peer.png" alt="两条路径对比。穿过路由对等节点：在转发链中评估的网络资源策略允许客户端访问路由对等节点后方 TCP 443 上的 Web 应用。到达路由对等节点：在输入链中评估的对等节点到对等节点策略允许客户端访问路由对等节点 NetBird IP 上 TCP 22 的 SSH。" className="imagewrapper-big"/>
 </p>
 
-如果用户既需要访问路由对等节点**后方<strong>的资源，</strong>又**需要访问运行在路由对等节点本身上的服务（Pi-hole、监控、跳板机 SSH），则每种策略都需要一条。
+如果用户既需要访问路由对等节点**后方**的资源，**又**需要访问运行在路由对等节点本身上的服务（Pi-hole、监控、跳板机 SSH），则每种策略都需要一条。
 
 **示例。** 一个路由对等节点位于 `10.10.0.0/16` 办公网络前端，同时还在 TCP/3000 上运行 Grafana，在 TCP/22 上运行 SSH。要让 `Engineers` 组访问两者，请创建两条策略：
 
@@ -290,7 +290,7 @@ sudo netbird service reconfigure --service-env NB_HA_RELAYED_SWITCH_DELAY=60s
 
 细节：
 
-- 阻止 IPv6 以防止隧道外泄漏。
+- 当客户端对等节点没有 NetBird IPv6 地址时，会阻止 IPv6 以防隧道外泄漏。当为客户端对等节点启用 IPv6 时，管理服务会添加匹配的 `::/0` 路由，IPv6 互联网流量也会经过出口节点。
 - 默认启用伪装，实际中也是必需的。
 - 出口节点正常工作所需的最小策略是从源组到路由对等节点组的 ICMP。
 - 自动应用控制客户端是自动使用出口节点（v0.55.0+）还是仅在手动选择时使用。

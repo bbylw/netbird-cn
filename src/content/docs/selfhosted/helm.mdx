@@ -1,0 +1,364 @@
+---
+title: "使用 Helm 在 Kubernetes 上安装 NetBird"
+description: "使用 netbird Helm chart 在 Kubernetes 上安装自托管 NetBird：凭据、单主机名的 values 文件、安装步骤，以及如何验证和升级。"
+---
+
+# 使用 Helm 在 Kubernetes 上安装 NetBird
+
+[快速入门指南](/selfhosted/selfhosted-quickstart)使用 Docker Compose 在单台虚拟机上运行自托管 NetBird。如果你的基础设施位于 Kubernetes 上，`netbird` Helm chart 可以在集群中运行同一套服务器。
+
+本页通过六个步骤，带你从一个空命名空间走到一个正在运行、且已连接一个对等节点的服务器。
+
+整页使用一个示例：主机名为 `netbird.example.com`，Ingress 控制器为 Traefik。命名空间和 Helm release 都叫 `netbird`（release 是 Helm 对 chart 一次安装实例的称呼）。
+
+<Note>
+还没有 Kubernetes 集群？请使用[快速入门指南](/selfhosted/selfhosted-quickstart)。它的脚本会为你配置反向代理和证书。
+</Note>
+
+## Chart 安装的内容
+
+该 chart 安装四个工作负载：
+
+| 工作负载 | 类型 | 作用 |
+| --- | --- | --- |
+| `netbird-management` | Deployment | 管理服务：API、对等节点配置以及内置身份提供商。 |
+| `netbird-signal` | Deployment | 信令服务，对等节点用它协商直接连接。 |
+| `netbird-relay` | Deployment | 中继服务，为无法直接连接的对等节点转发流量。它还响应 STUN 请求，对等节点通过 STUN 发现自己的公网地址。 |
+| `netbird-dashboard` | Deployment | Web 控制台。 |
+
+管理服务将其数据保存在名为 `netbird-management` 的 1 GiB PersistentVolumeClaim 上的 SQLite 中。要将主数据库放在 PostgreSQL 中，请参阅[使用 PostgreSQL 代替 SQLite](#use-postgresql-instead-of-sqlite)。
+
+该 chart 不安装 Ingress 控制器，也不签发证书。
+
+## 前置条件
+
+该 chart 不会配置以下任何内容。安装前，集群需要：
+
+- Kubernetes 1.24 或更高版本，以及 Helm 3.12 或更高版本。
+- 一个为你的主机名提供有效 HTTPS 证书的 Ingress 控制器。本页示例 values 面向 Traefik。
+- 指向该 Ingress 控制器的主机名 DNS 记录。
+- 对等节点可以访问 `3478/udp`，用于 STUN。Kubernetes Ingress 不承载 UDP，因此 chart 通过单独的 `LoadBalancer` Service 暴露 STUN，集群必须能为此 Service 分配外部地址。
+- 默认 StorageClass，供管理服务卷使用。
+
+## 1. 创建命名空间和凭据
+
+该 chart 不会生成凭据。请在首次安装前创建一次，保存在名为 `netbird-external-credentials` 的 Secret 中：
+
+```bash
+kubectl create namespace netbird
+kubectl --namespace netbird create secret generic netbird-external-credentials \
+  --from-literal=datastore-encryption-key="$(openssl rand -base64 32)" \
+  --from-literal=idp-session-cookie-encryption-key="$(openssl rand -hex 16)" \
+  --from-literal=relay-auth-secret="$(openssl rand -base64 32)"
+```
+
+请保留该 Secret，不要在之后的安装或升级中再次运行此命令。新的数据存储加密密钥会使已存储的数据无法读取。
+
+## 2. 编写 values 文件
+
+将以下内容保存为 `values.yaml`，并把所有 `netbird.example.com` 替换为你的主机名。文件中有四个部分取决于你的集群，列在文件下方：安装前请逐一检查。
+
+```yaml
+dashboard:
+  config:
+    api:
+      httpEndpoint: https://netbird.example.com
+      grpcEndpoint: https://netbird.example.com
+    auth:
+      authority: https://netbird.example.com/oauth2
+  ingress:
+    enabled: true
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+    hosts:
+      - host: netbird.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+backend:
+  split:
+    management:
+      service:
+        grpcAnnotations:
+          traefik.ingress.kubernetes.io/service.serversscheme: h2c
+      config:
+        dataStoreEncryptionKeyRef:
+          name: netbird-external-credentials
+          key: datastore-encryption-key
+        stuns:
+          - proto: udp
+            uri: stun:netbird.example.com:3478
+        relay:
+          addresses:
+            - rels://netbird.example.com:443
+        signal:
+          proto: https
+          uri: netbird.example.com:443
+        embeddedIdp:
+          issuer: https://netbird.example.com/oauth2
+          sessionCookieEncryptionKeyRef:
+            name: netbird-external-credentials
+            key: idp-session-cookie-encryption-key
+        reverseProxy:
+          trustedPeers:
+            - 10.42.0.0/16
+      ingress:
+        http:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /api
+                  pathType: Prefix
+                - path: /oauth2
+                  pathType: Prefix
+                - path: /ws-proxy/management
+                  pathType: Prefix
+        grpc:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /management.ManagementService
+                  pathType: Prefix
+                - path: /management.ProxyService
+                  pathType: Prefix
+    signal:
+      service:
+        grpcAnnotations:
+          traefik.ingress.kubernetes.io/service.serversscheme: h2c
+      ingress:
+        grpc:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /signalexchange.SignalExchange
+                  pathType: Prefix
+        http:
+          enabled: true
+          className: traefik
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.tls: "true"
+          hosts:
+            - host: netbird.example.com
+              paths:
+                - path: /ws-proxy/signal
+                  pathType: Prefix
+    relay:
+      config:
+        exposedAddress: rels://netbird.example.com:443
+        authSecretRef:
+          name: netbird-external-credentials
+          key: relay-auth-secret
+        stun:
+          enabled: true
+      stunService:
+        enabled: true
+      ingress:
+        enabled: true
+        className: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.tls: "true"
+        hosts:
+          - host: netbird.example.com
+            paths:
+              - path: /relay
+                pathType: Prefix
+```
+
+`values.yaml` 中取决于集群的四个部分：
+
+- **Ingress 控制器。** `className` 和 `traefik.ingress.kubernetes.io` 注解面向 Traefik。管理服务和信令服务提供 gRPC，`serversscheme: h2c` 注解告诉 Traefik 与它们使用 HTTP/2 通信。如果使用其他控制器，请从 [chart 仓库](https://github.com/netbirdio/helms/tree/main/charts/netbird/examples)中对应的示例开始，例如 `nginx-ingress` 或 `istio`。
+- **TLS。** 示例假定 Traefik 已在其 `websecure` 入口点为 `netbird.example.com` 提供有效证书。如果你的证书来自 certificate resolver 或 TLS Secret，请为每个 Ingress 添加所需的注解或 `tls` 配置块。
+- **STUN。** `stunService.enabled` 会在 `3478/udp` 上创建名为 `netbird-relay-stun` 的 `LoadBalancer` Service。`stuns` 中的主机名必须解析到该 Service 的地址。示例假定 Ingress 控制器与该 Service 共用一个地址。如果它们获得不同地址，请在 `stuns` 中设置单独的主机名，并将其指向该 Service。
+- **受信任的代理地址。** 管理服务从 `X-Forwarded-For` 标头读取对等节点地址，`trustedPeers` 列出了它接受该标头的代理。尽管名称如此，这些是管理服务前面的代理，而不是 NetBird 对等节点。请将 `10.42.0.0/16` 替换为你的 Ingress 控制器 Pod 的地址范围。不要将列表留空：否则管理服务会接受任何客户端的该标头，客户端就能自行决定 NetBird 为其记录的地址。Ingress 控制器只能传递它看到的地址：如果它前面的负载均衡器将对等节点地址替换为自己的地址，NetBird 会为所有对等节点记录该地址。
+
+示例使用管理服务内置的身份提供商，因此不需要外部身份提供商。
+
+<Note>
+**请将 Traefik `websecure` 入口点的读取超时设置为 `0`**，使用参数 `--entryPoints.websecure.transport.respondingTimeouts.readTimeout=0`。如果使用默认超时，每个对等节点到信令和管理服务的长连接大约每分钟就会断开一次，NetBird 客户端会记录 `disconnected from the Signal service` 和 `job stream disconnected`。
+</Note>
+
+## 3. 安装 chart
+
+```bash
+helm upgrade --install netbird oci://ghcr.io/netbirdio/helm-charts/netbird \
+  --namespace netbird \
+  -f values.yaml \
+  --wait --timeout 10m
+```
+
+每当修改 `values.yaml` 时，请再次运行同一个 `helm upgrade --install` 命令。
+
+## 4. 验证安装
+
+检查所有 Pod 是否都在运行：
+
+```bash
+kubectl --namespace netbird get pods
+```
+
+```
+NAME                                  READY   STATUS    RESTARTS   AGE
+netbird-dashboard-<id>                1/1     Running   0          2m
+netbird-management-<id>               1/1     Running   0          2m
+netbird-relay-<id>                    1/1     Running   0          2m
+netbird-signal-<id>                   1/1     Running   0          2m
+```
+
+然后检查 STUN Service 是否具有外部地址，并且该地址与 STUN 主机名解析到的地址一致：
+
+```bash
+kubectl --namespace netbird get service netbird-relay-stun
+```
+
+这两项检查覆盖了集群侧。验证整个安装是否可用的检查是连接一个对等节点，见[第 6 步](#6-connect-a-peer)末尾。
+
+## 5. 创建第一个用户
+
+该 chart 安装的 NetBird 没有任何用户。打开 `https://netbird.example.com` 并创建所有者账户，方法见[初始设置](/selfhosted/selfhosted-quickstart#initial-setup-onboarding)。
+
+## 6. 连接对等节点
+
+在控制台中创建一个[设置密钥](/manage/peers/register-machines-using-setup-keys)。在一台已[安装 NetBird 客户端](/get-started/install)的机器上连接到你的服务器：
+
+```bash
+netbird up --management-url https://netbird.example.com --setup-key <SETUP KEY>
+```
+
+然后在该机器上运行 `netbird status`。如果显示 `Management: Connected`、`Signal: Connected` 和 `Relays: 2/2 Available`，说明安装可用。`2/2` 统计的是 Relay 服务及其 STUN 端点：`netbird status -d` 会将它们列为 `rels://netbird.example.com:443` 和 `stun:netbird.example.com:3478`。
+
+## 升级
+
+每个 chart 版本默认安装一个对应的 NetBird 版本。要升级到更新的 chart，请再次运行[第 3 步](#3-install-the-chart)中的 `helm upgrade --install` 命令，并保持 `netbird-external-credentials` Secret 不变。
+
+升级期间：
+
+- **API 会短暂不可用。** Kubernetes 会先停止旧的管理服务 Pod，再启动新 Pod，在后者就绪前 API 不可用。
+- **对等节点无需操作。** 它们会自动重新连接，并保留自己的 NetBird IP。
+- **中继连接会中断**，因为 Relay Pod 会重启。对等节点之间的直接连接不受影响。
+
+## 使用 PostgreSQL 代替 SQLite
+
+本页的安装将管理服务的所有数据保存在卷上的 SQLite 文件中。这不需要其他服务，你可以继续使用。管理服务也可以将其主数据库放在 PostgreSQL 中：包括账户、用户、对等节点、组、策略和设置密钥。 [企业版](/selfhosted/enterprise/helm)中的流量事件日志需要 PostgreSQL，[从 SQLite 迁移到 PostgreSQL](/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql)还列出了选择它的其他原因。
+
+首先需要了解两点：
+
+- **PostgreSQL 由你运行。** 该 chart 不会安装它。你需要向 chart 提供一个空数据库的连接字符串。
+- **卷会保留。** 管理服务仍会将活动事件和内置身份提供商的数据保存在 `netbird-management` 卷上的 SQLite 文件中。只有企业版中的高可用部署才会把这些数据也迁移到 PostgreSQL。
+
+具体步骤取决于 NetBird 是否已经安装。
+
+### 全新安装时
+
+请在[第 3 步](#3-install-the-chart)之前执行。
+
+1. 创建一个名为 `netbird-postgres` 的 Secret，保存连接字符串。把示例值替换为你自己的值。
+
+   ```bash
+   kubectl --namespace netbird create secret generic netbird-postgres \
+     --from-literal=store-dsn='host=postgres.example.internal user=netbird password=<PASSWORD> dbname=netbird port=5432 sslmode=require'
+   ```
+
+2. 将下面的 `storeConfig` 行添加到 `values.yaml`。文件中 `backend.split.management` 下已有 `config` 键：请把 `storeConfig` 放在它下面，与 `dataStoreEncryptionKeyRef` 同级。
+
+   ```yaml
+   backend:
+     split:
+       management:
+         config:
+           storeConfig:
+             engine: postgres
+             dsnRef:
+               name: netbird-postgres
+               key: store-dsn
+   ```
+
+3. 继续执行[第 3 步](#3-install-the-chart)。安装后，检查管理服务使用的是哪个数据库：
+
+   ```bash
+   kubectl --namespace netbird logs deployment/netbird-management | grep "store engine"
+   ```
+
+   其中一行以 `using Postgres store engine` 结尾。另一行显示 `using sqlite as activity event store engine`：这是预期行为，因为活动事件仍保存在 SQLite 中。
+
+### 已有安装时
+
+<Note>
+**仅修改 values 无法切换数据库。** 向数据位于 SQLite 的 release 添加 `storeConfig` 会使管理服务使用空数据库启动：你的对等节点会被登出，控制台中也不会列出任何用户、对等节点或其他对象。请先迁移数据，再修改 values。
+</Note>
+
+你需要一个空的 PostgreSQL 数据库，以及机器上的 `pgloader` 和 `sqlite3`。请预留停机时间：从下面四个步骤的第一步到最后一个步骤期间，管理服务将处于停止状态。
+
+1. 停止管理服务并等待其 Pod 消失，确保文件不再变化：
+
+   ```bash
+   kubectl --namespace netbird scale deployment netbird-management --replicas=0
+   kubectl --namespace netbird wait --for=delete pod \
+     -l app.kubernetes.io/name=netbird-management --timeout=120s
+   ```
+
+2. 通过一个挂载 `netbird-management` 卷声明的临时 Pod，将文件从卷中复制出来：
+
+   ```bash
+   kubectl --namespace netbird run netbird-data --image=busybox:1.36 --restart=Never \
+     --overrides='{"spec":{"containers":[{"name":"netbird-data","image":"busybox:1.36","command":["sleep","3600"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"netbird-management"}}]}}'
+   kubectl --namespace netbird wait --for=condition=Ready pod/netbird-data
+   kubectl --namespace netbird cp netbird-data:/data backup
+   kubectl --namespace netbird delete pod netbird-data
+   ```
+
+   当前目录下的 `backup` 文件夹现在包含 SQLite 文件。请保留它作为备份。在复制完成之前不要继续：`kubectl cp` 没有报错，并且 `ls -l backup` 列出了 `.db` 文件，其中包括 `store.db`。如果复制失败（例如磁盘已满），请释放空间后重新执行此步骤。
+
+3. 使用 [pgloader](https://github.com/dimitri/pgloader) 将下面的 SQLite 文件导入空的 PostgreSQL 数据库。社区版有两个文件：`store.db` 和 `access_logs.db`。企业版还有 `integrations.db`。请按下面的顺序，为每个 SQLite 文件单独运行一次 pgloader。其余两个文件 `events.db` 和 `idp.db` 留在卷上：管理服务会继续从那里读取它们。
+
+   - **`store.db`：** 使用[从 SQLite 迁移到 PostgreSQL](/selfhosted/maintenance/scaling/migrate-sqlite-to-postgresql)中的 pgloader 文件。
+   - **`integrations.db`**（仅企业版）：使用同一个 pgloader 文件，但将其 `CAST` 块的各行替换为 `integrations.db` 的布尔列。以下命令会为每列打印一行 `CAST`；请用逗号连接这些行：
+
+     ```bash
+     sqlite3 backup/integrations.db "select '     column '||m.name||'.'||p.name||' to boolean' from sqlite_master m, pragma_table_info(m.name) p where m.type='table' and (lower(p.type) like '%bool%' or lower(p.type)='numeric')"
+     ```
+
+     [chart 的高可用指南](https://github.com/netbirdio/helms/blob/main/charts/netbird/docs/ha.md#turn-ha-on-for-a-running-release)列出了可以忽略的 pgloader 错误。即使不启用高可用，也请遵循该部分说明。
+   - **`access_logs.db`**（所有版本）：使用同一个 pgloader 文件，但去掉 `CAST` 块。
+
+   然后对比 SQLite 和 PostgreSQL 中每张表的行数。pgloader 可能在某张表上失败却仍以 0 退出，因此行数不同意味着该表没有导入成功。在企业版中，`extra_settings` 表同时存在于 `store.db` 和 `integrations.db`：请将其 PostgreSQL 行数与 `integrations.db` 对比。
+
+4. 按照[全新安装](#on-a-new-install)的第 1、2 步创建 `netbird-postgres` Secret，并在 `values.yaml` 中添加 `storeConfig`。然后运行你安装时使用的 `helm upgrade --install` 命令：[第 3 步](#3-install-the-chart)中的命令；如果是企业版，则是带 `-f values.yaml -f enterprise-values.yaml` 的命令。升级会重新启动管理服务，此时使用 PostgreSQL。对等节点会自动重新连接，无需再次登录。
+
+**如果你在没有迁移数据的情况下修改了 values，** 数据并未丢失：它们仍在卷上的 SQLite 文件中。请从 `values.yaml` 中移除 `storeConfig`，然后再次运行相同的 `helm upgrade --install` 命令。在管理服务使用空数据库期间运行的对等节点会被登出：请在每台设备上运行 `netbird up`。
+
+## 卸载
+
+`helm uninstall` 会删除工作负载并保留数据：它不会删除 `netbird-management` PersistentVolumeClaim 和 `netbird-external-credentials` Secret。如果使用相同的 values 再次安装 chart，NetBird 会带着原有的用户、对等节点和设置恢复。当你不再需要这些数据时，请自行删除该 PersistentVolumeClaim。
+
+## 后续步骤
+
+- 要让集群中的工作负载可以通过 NetBird 访问，请安装 [NetBird Kubernetes operator](/use-cases/kubernetes)。
+- 要添加来自自有身份提供商的用户，请参阅[身份提供商](/selfhosted/identity-providers)。
+- 要在该安装上使用企业商业许可证运行 NetBird，请参阅[使用 Helm 在 Kubernetes 上运行 NetBird Enterprise](/selfhosted/enterprise/helm)。
+
+## 简而言之
+
+- 该 chart 安装管理、信令、中继和控制台服务。它不会配置 `netbird.example.com` 的 Ingress 控制器、证书或 DNS 记录：这些必须在安装前准备好。
+- 创建一次 `netbird-external-credentials` Secret 并妥善保留。
+- 将你的主机名填入 `values.yaml` 的每个端点，并在 `trustedPeers` 中列出 Ingress 控制器 Pod 的地址范围。
+- 通过 `netbird-relay-stun` Service 为 STUN 暴露 `3478/udp`。
+- 使用同一个 `helm upgrade --install` 命令完成安装、修改和升级。

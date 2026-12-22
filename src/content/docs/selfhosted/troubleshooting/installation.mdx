@@ -48,7 +48,7 @@ Traefik 通过 Docker 标签发现 NetBird 容器。如果套接字已挂载但�
 **4. Traefik 和 NetBird 不在同一网络上（仅选项 1）**
 
 ```bash
-docker network inspect <your-network-name> | grep -A 2 Containers
+docker network inspect <your-network-name> --format '{{range .Containers}}{{println .Name}}{{end}}'
 ```
 
 您应该看到 Traefik 和 NetBird 容器都列在其中。

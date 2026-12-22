@@ -94,7 +94,7 @@ sudo netbird up --allow-server-vnc
 
 | 选项 | 取值 | 说明 |
 | --- | --- | --- |
-| **服务器** | **NetBird** 或 **External** | **NetBird<strong> 使用内置服务器。</strong>External** 连接对等节点上已运行的 VNC 服务器。 |
+| **服务器** | **NetBird** 或 **External** | **NetBird** 使用内置服务器。**External** 连接对等节点上已运行的 VNC 服务器。 |
 | **端口** | 1 到 65535，默认 5900 | 仅适用于 **External**。 |
 | **会话** | **Current screen** 或 **New desktop** | 运行 NetBird 服务器的 Linux 和 FreeBSD 对等节点提供 **New desktop**。 |
 | **用户** | 某个操作系统用户 | 仅适用于 **New desktop**。 |
@@ -106,15 +106,18 @@ sudo netbird up --allow-server-vnc
 | --- | --- | --- |
 | 可用平台 | Linux、FreeBSD、macOS、Windows | Linux 和 FreeBSD |
 | 您看到的内容 | 对等节点上已登录用户的屏幕 | 为您指定的用户准备的独立桌面 |
-| 对等节点上的要求 | 有人在控制台登录 | 已安装 `Xvfb`，或带 dummy 驱动的 `Xorg`，并且存在某个操作系统用户 |
+| 对等节点上的要求 | 有人在控制台登录。在 Linux 上，需要 X11 会话 | 已安装 `Xvfb`，或带 dummy 驱动的 `Xorg`，并且存在某个操作系统用户 |
 | **用户**字段 | 不使用 | 必填 |
 | 多个查看器 | 共享同一屏幕 | 每个用户共享一个桌面 |
 
+<Note>
+    在 Linux 上，**当前屏幕**仅捕获 X11 会话。尚不支持 Wayland：查看器会连接，但屏幕保持黑色。连接屏幕会为 Linux 对等节点提示这一点。要访问桌面运行 Wayland 的机器，请使用**新桌面**。
+</Note>
 <p>
     <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-connect-modal-new-desktop.png" alt="vnc-connect-modal-new-desktop" className="imagewrapper-big"/>
 </p>
 
-当您想帮助某人或查看他们所看到的内容时，**当前屏幕<strong>是正确的选择。</strong>新桌面**让您可以在 Linux 或 FreeBSD 机器上工作，而不打扰正在使用其屏幕的人。最后一个查看器离开几分钟后，桌面会关闭。
+当您想帮助某人或查看他们所看到的内容时，**当前屏幕**是正确的选择。**新桌面**让您可以在 Linux 或 FreeBSD 机器上工作，而不打扰正在使用其屏幕的人。最后一个查看器离开几分钟后，桌面会关闭。
 
 <p>
     <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/vnc-session-new-desktop.png" alt="vnc-session-new-desktop" className="imagewrapper-big"/>
@@ -226,7 +229,7 @@ sudo netbird up --allow-server-vnc
 | | Linux 和 FreeBSD | Windows | macOS |
 | --- | --- | --- | --- |
 | **新桌面** | 支持 | 不支持 | 不支持 |
-| 需要用户登录 | 图形会话，没有图形会话时需要文本控制台 | 开启审批时，锁定或登录界面会被拒绝。关闭审批时可用 | 支持。在登录窗口处连接会被拒绝 |
+| 需要用户登录 | X11 会话，没有时使用文本控制台。Wayland 会话会连接但显示黑屏 | 开启审批时，锁定或登录界面会被拒绝。关闭审批时可用 | 支持。在登录窗口处连接会被拒绝 |
 | 远程光标 | 支持 | 支持 | 不支持。不会显示 Mac 使用者的指针，因此您看不到他们的鼠标移动 |
 | 文本控制台 | Linux：支持，`uinput` 可用时可输入。FreeBSD：仅查看 | 不适用 | 不适用 |
 | 显示的画面 | 屏幕 | 主屏幕 | 仅主显示器，在 Retina 显示屏上以一半分辨率显示 |
@@ -281,7 +284,7 @@ NetBird 会每隔几秒再次请求辅助功能权限，直到获得授权；如
     <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-screen-recording-pane-on.png" alt="macos-screen-recording-pane-on" className="imagewrapper"/>
 </p>
 
-**辅助功能<strong>列表的操作方式相同。</strong>NetBird** 出现时开关关闭，您将其打开，更改立即生效。此处 macOS 不会要求输入密码或重启。
+**辅助功能**列表的操作方式相同。**NetBird** 出现时开关关闭，您将其打开，更改立即生效。此处 macOS 不会要求输入密码或重启。
 
 <p>
     <img src="https://docs.netbird.io/docs-static/img/manage/peers/vnc/macos-accessibility-pane-off.png" alt="macos-accessibility-pane-off" className="imagewrapper"/>
@@ -304,7 +307,7 @@ Windows 可以同时存在多个会话：机器自身屏幕上的会话（控制
 如果有多个会话都有已登录用户，NetBird 会选择它找到的第一个活动会话。您无法从查看器中选择会话。
 
 - **审批**会发送给正在显示的会话中的用户。如果该会话已锁定或处于登录界面，就没人能应答，因此在开启审批时连接会被拒绝。
-- **登录和锁定界面<strong>只有在关闭连接审批时才能访问。无论审批开启还是关闭，</strong>Ctrl+Alt+Del** 在已登录的会话中都可用。
+- **登录和锁定界面**只有在关闭连接审批时才能访问。无论审批开启还是关闭，**Ctrl+Alt+Del** 在已登录的会话中都可用。
 - **会话变化**，例如用户切换，或远程桌面连接或断开，会让 NetBird 跟随新的会话。此时已打开的 VNC 会话可能结束，您可以重新连接。
 - **通过远程桌面连接的用户**在其会话是带已登录用户的活动会话时会被显示。
 
@@ -337,7 +340,8 @@ Windows 可以同时存在多个会话：机器自身屏幕上的会话（控制
 | 对等节点的用户未及时响应连接请求。 | 60 秒内无人应答。请重试并请用户留意提示。 |
 | 无法向对等节点的用户显示连接请求。请确保 NetBird UI 正在对等节点上运行。 | 在对等节点上启动 NetBird UI。 |
 | 对等节点上没有已登录的用户。 | 没有已登录用户，例如处于登录界面或锁定的 Windows 机器上。请让人登录。在 Linux 和 Windows 上也可以关闭审批。在 macOS 上请在本地登录。 |
-| 对等节点无法捕获其屏幕。 | 在 macOS 上，检查是否允许**屏幕录制**。在 Linux 上，检查是否有图形会话或控制台可用。 |
+| 对等节点无法捕获其屏幕。 | 在 macOS 上，检查是否允许**屏幕录制**。在 Linux 上，检查是否有 X11 会话或控制台可用。 |
+| 查看器连接后屏幕为黑色。 | 对等节点的桌面运行 Wayland，目前尚不支持。请改用**新桌面**。 |
 | 无法在对等节点上启动虚拟会话。 | **新桌面**失败。请检查是否安装了 `Xvfb` 或带 dummy 驱动的 `Xorg`，以及该用户是否存在。 |
 | 对等节点的平台不支持此操作。 | 例如 Windows 或 macOS 上的**新桌面**。请改用**当前屏幕**。 |
 | 无法访问对等节点。它可能已离线。 | 连接超时。查看器会自动重试一次。 |
@@ -350,5 +354,6 @@ Windows 可以同时存在多个会话：机器自身屏幕上的会话（控制
 - 内置服务器只能通过控制台的浏览器查看器访问。
 - 访问策略没有 VNC 规则类型。访问权限是按会话授予给发起会话的控制台用户的。
 - 每个对等节点只显示一个显示器。
+- 在 Linux 上，**当前屏幕**仅显示 X11 会话。尚不支持 Wayland：查看器会连接，但屏幕保持黑色。请改用**新桌面**。
 - 在 macOS 对等节点上，不会显示正在使用 Mac 的人的指针，因此您无法跟随他们的鼠标。**远程光标**控件在那里不可用。
 - 图像质量和缩放等设置无法从界面更改。

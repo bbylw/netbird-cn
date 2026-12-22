@@ -14,12 +14,12 @@ export const description = '通过预填充的 default.json 文件引导 NetBird
 关于凭据方面 &mdash; 安装密钥是什么、一次性与可重复使用、临时对等节点、自动分配组 &mdash; 请参阅[使用安装密钥大规模将机器添加到您的网络](/manage/peers/register-machines-using-setup-keys)。
 
 <Warning>
-此工作流适用于**无人值守的工作负载<strong> &mdash; 服务器、容器、自动扩缩容的 VM、IaC 配置的基础设施。</strong>请勿使用安装密钥注册最终用户设备。** 零信任依赖于持续重新验证对等节点背后的用户；使用安装密钥注册的对等节点没有关联的用户身份，因此会话过期时无法重新认证，也无法按基于用户的策略限定范围。请改用 SSO 登录流程注册用户的笔记本和手机 &mdash; 请参阅[安装 NetBird](/get-started/install)。
+此工作流适用于**无人值守的工作负载** &mdash; 服务器、容器、自动扩缩容的 VM、IaC 配置的基础设施。**请勿使用安装密钥注册最终用户设备。** 零信任依赖于持续重新验证对等节点背后的用户；使用安装密钥注册的对等节点没有关联的用户身份，因此会话过期时无法重新认证，也无法按基于用户的策略限定范围。请改用 SSO 登录流程注册用户的笔记本和手机 &mdash; 请参阅[安装 NetBird](/get-started/install)。
 </Warning>
 
 ## 使用 `default.json` 预配置
 
-NetBird 守护进程将其系统默认配置文件存储在 JSON 文件中。如果守护进程首次启动时该文件已存在，它会采用您设置的值，而不是从空白状态开始。这使您可以将管理服务 URL、接口设置和功能开关烘焙到基础镜像中。
+NetBird 守护进程将其系统默认配置文件存储在 JSON 文件中。如果守护进程首次启动时该文件已存在，它会采用您设置的值，而不是从空白状态开始。这使您可以将管理服务 URL、接口设置和功能开关烘焙到基础镜像中。[客户端配置文件参考](/client/configuration-file)列出了你可以设置的每个字段。
 
 ### 文件位置
 
@@ -36,9 +36,8 @@ NetBird 守护进程将其系统默认配置文件存储在 JSON 文件中。如
 ```json
 {
   "ManagementURL": { "Scheme": "https", "Host": "api.netbird.io:443" },
-  "AdminURL": { "Scheme": "https", "Host": "app.netbird.io:443" },
   "WgIface": "wt0",
-  "IFaceBlackList": ["docker", "br-", "veth"],
+  "WgPort": 51820,
   "BlockInbound": false,
   "BlockLANAccess": false,
   "RosenpassEnabled": false,
@@ -48,7 +47,7 @@ NetBird 守护进程将其系统默认配置文件存储在 JSON 文件中。如
 ```
 
 <Warning>
-`ManagementURL` 和 `AdminURL` 是对象，而非字符串。写成 `"ManagementURL": "https://api.netbird.io:443"` 会导致守护进程完全无法启动：
+`ManagementURL` 是对象，而非字符串。写成 `"ManagementURL": "https://api.netbird.io:443"` 会导致守护进程完全无法启动：
 
 ```shell
 FATL failed to start daemon: failed to get config:
@@ -60,12 +59,14 @@ FATL failed to start daemon: failed to get config:
 
 值得注意的字段：
 
-- `ManagementURL` 和 `AdminURL` &mdash; 仅在指向自托管部署时需要。云版默认值为 `https://api.netbird.io:443` 和 `https://app.netbird.io:443`。`Scheme` 和 `Host` 就足够了；客户端会在首次启动时用其余的 URL 字段重写该对象。
+- `ManagementURL` &mdash; 仅在指向自托管部署时需要。云版默认值为 `https://api.netbird.io:443`。`Scheme` 和 `Host` 就足够了；客户端会在首次启动时用其余的 URL 字段重写该对象。
 - `WgIface` &mdash; WireGuard 接口名称（默认为 `wt0`）。
-- `IFaceBlackList` &mdash; 客户端侦听连接时应忽略的接口。
+- `WgPort` &mdash; WireGuard 侦听端口。请始终包含它；`51820` 是默认端口。
 - `BlockInbound`、`BlockLANAccess`、`RosenpassEnabled`、`ForceRelay` &mdash; 与 [`netbird up` 标志](/get-started/cli#up)对应的功能开关。
 - `PrivateKey` &mdash; **留空。** 守护进程会在首次启动时生成唯一的 WireGuard 私钥。每个对等节点最终都必须拥有自己的密钥，因此切勿在基础镜像中附带已填充的 `PrivateKey`。
 - `PreSharedKey` &mdash; **可选。** WireGuard 预共享密钥不会自动生成。仅当您的部署需要 PSK 认证时才设置此项；否则留空或在运行时传递 `--preshared-key`。
+
+这些是常用字段。有关该文件的每个字段及其类型、默认值，以及设置相同设置的 `netbird up` 标志和 MDM 策略键，请参见[客户端配置文件参考](/client/configuration-file)。
 
 <Note>
 获得可用模板的最快方法是：在您计划部署的确切 NetBird 版本上手动引导一个对等节点，复制其 `default.json`，清除 `PrivateKey`，然后将其作为基础。schema 可能在不同版本之间变化，因此在主要版本升级后请重新生成模板，而不是重用旧模板。
@@ -119,8 +120,8 @@ data:
   default.json: |
     {
       "ManagementURL": { "Scheme": "https", "Host": "api.netbird.io:443" },
-      "AdminURL": { "Scheme": "https", "Host": "app.netbird.io:443" },
       "WgIface": "wt0",
+      "WgPort": 51820,
       "BlockInbound": false,
       "BlockLANAccess": false,
       "RosenpassEnabled": false,
