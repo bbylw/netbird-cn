@@ -3,6 +3,9 @@
   "version": "0.9.1",
   "lastReviewedNimbusVersion": "0.21.1",
   "templatesTag": "templates-v0.9.1",
+  "templatesTagByFile": {
+    "AGENT.md": "templates-v0.10.0"
+  },
   "variant": "empty",
   "registry": "https://nimbus-docs.com/registry",
   "install": {

@@ -556,15 +556,15 @@ config domain
 
 **症状**：
 - 匹配域名在 Windows 客户端上无法解析，尽管 `netbird status -d` 显示域名服务器可用，客户端日志也记录了 NRPT（名称解析策略表）规则已写入。
-- 按 IP 解析同一主机仍然可用；只有匹配域名的名称解析失败。
-- 常见于已加入域或曾经加入域的机器（一台后来脱离域的远程或个人设备）。
+- 按 IP 连接同一主机仍然可用。
+- 常见于已加入域或曾经加入域的机器。
 
 **诊断**：
 
-为了将匹配域名查询导向其解析器，NetBird 客户端会在 Windows 上写入一条*本地* NRPT 规则。Windows 赋予**组策略** NRPT 规则高于本地规则的优先级：它们位于 `DnsPolicyConfig` 策略存储中，只要该存储存在，就会覆盖 NetBird 写入的规则。有两种情况会导致此问题：
+为了将匹配域名查询导向其解析器，NetBird 客户端会在 Windows 上写入一条*本地* NRPT 规则。**组策略** NRPT 规则位于 `DnsPolicyConfig` 注册表键中。只要该键存在（即使为空），Windows 就会忽略本地规则。有两个原因：
 
-- **某个 GPO 定义了 NRPT 规则。** 策略存储中的规则胜过 NetBird 的本地规则，因此匹配域名查询永远到不了 NetBird 的解析器。
-- **残留的空 NRPT 列表。** 在较旧 Windows 版本下创建后又删除的 NRPT 规则，会在 GPO 的 `registry.pol` 中留下一个空列表。应用到设备后，这个空的策略存储仍然优先，且不留任何可用规则。
+- **某个 GPO 定义了 NRPT 规则。** 它们会覆盖仅位于本地的 NetBird 规则。
+- **残留的空 NRPT 列表。** 在较旧 Windows 版本下创建后又删除的 NRPT 规则，会在 GPO 的 `registry.pol` 中留下一个空列表。在设备上，它会变成一个仍然会覆盖本地规则的空键。
 
 1. 确认 NetBird 的规则已写入但未生效（PowerShell）：
 
@@ -573,15 +573,15 @@ Get-DnsClientNrptRule                # the rule NetBird wrote
 Get-DnsClientNrptPolicy -Effective   # what Windows is actually applying
 ```
 
-如果规则出现在 `Get-DnsClientNrptRule` 中但没有出现在 `-Effective` 输出中，说明有组策略容器覆盖了它。[调试包](/help/troubleshooting-client#debug-bundle)中的 `client.log` 和 `state.json` 也会记录客户端是否检测到了 GPO。
+如果规则出现在 `Get-DnsClientNrptRule` 中但没有出现在 `-Effective` 输出中，说明 `DnsPolicyConfig` 键覆盖了它。
 
-2. 通过检查设备上的策略存储容器，确认是 GPO 造成的：
+2. 检查设备上 `DnsPolicyConfig` 键包含的内容：
 
 ```
 HKLM\Software\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig
 ```
 
-如果该键存在，说明正在应用组策略 NRPT 规则。
+如果该键存在，Windows 会使用其中的规则并忽略本地规则。检查它的子键：名称以 `NetBird-` 开头的是客户端自己的规则，其余的是组策略规则。没有任何子键和值的键就是上文所述的空列表。
 
 3. 找出是哪个 GPO。在设备上生成策略报告并查找 NRPT 部分：
 
@@ -605,13 +605,12 @@ else          { "No GPOs with NRPT rules found." }
 
 **解决方案：**
 
-这是 Windows 组策略状态问题，而非 NetBird 配置错误，因此修复要在 Windows 侧进行。按情况选择：
+- **设备上的空列表：** 将客户端更新到 v0.80.0 或更高版本。它会在连接和断开连接时删除空的 `DnsPolicyConfig` 键。
+- **旧规则或空列表（脱离域的机器）：** 从设备注册表中删除陈旧的 `DnsPolicyConfig` 键，或者将机器重新连接到公司网络并运行 `gpupdate /force` 以将其移除。
+- **源头上的空残留列表：** 编辑有问题的 GPO 的 NRPT 部分。如果它为空，先添加一条临时规则，更新策略，删除该规则，再更新一次。这会移除 `registry.pol` 中遗留的 `DnsPolicyConfig`。
+- **源头上的真实规则：** 删除不再需要的规则。与 NetBird 不匹配的域名规则可以保留：当客户端连接并在设备上发现组策略规则时，它也会将自己的规则写入 `DnsPolicyConfig`，Windows 会同时应用两组规则。如果组策略规则是在客户端连接期间到达的，请运行 `netbird down`，然后运行 `netbird up`。
 
-- **设备本地（脱离域的机器）：** 让本地 IT 从设备注册表中清除陈旧的 `DnsPolicyConfig` 容器，或者将机器重新连接到公司网络并运行 `gpupdate /force`，让 Windows 重新协调并丢弃残留容器。
-- **源头上的空残留列表：** 编辑有问题的 GPO 的 NRPT 部分。如果它为空，先添加一条临时规则，更新策略，删除该规则，再更新一次。这会移除旧版 Windows 在 `registry.pol` 中遗留的 `DnsPolicyConfig`。
-- **源头上的真实规则：** 如果该部分确实包含规则，请确认它们是否仍然需要，不需要就删除。如果确实需要，请注意：将那个 GPO 应用到运行 NetBird 客户端的设备上会覆盖 NetBird 的规则，破坏匹配域名解析。两者必须相互协调规划。
-
-NetBird 无法从客户端侧移除组策略容器。
+客户端绝不会删除不是它自己写入的规则；在已加入域的机器上，请在组策略中移除这些规则。
 
 ---
 

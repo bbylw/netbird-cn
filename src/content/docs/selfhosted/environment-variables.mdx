@@ -219,6 +219,7 @@ PostgreSQL 设置详情请参阅[管理 Postgres 存储](/selfhosted/maintenance
 | `NB_LETSENCRYPT_EMAIL` | - | Let's Encrypt 电子邮件 |
 | `NB_HEALTH_LISTEN_ADDRESS` | - | 健康检查监听地址 |
 | `NB_TRUSTED_PROXIES` | - | 直接上游代理的 IP 地址或 CIDR，以逗号分隔，中继服务可以信任这些代理的 `X-Real-Ip` 和 `X-Real-Port` 请求头。为空时不信任任何转发头。 |
+| `NB_RELAY_DISABLE_QUIC_CTRL_STREAM` | `false` | 关闭 [QUIC 控制流](/about-netbird/understanding-nat-and-connectivity#control-messages-over-quic)，使 QUIC 上的所有消息重新以数据报形式发送。仅用于故障排查：设置后，丢包可能会导致控制消息丢失。按布尔值读取 |
 | `NB_ENABLE_STUN` | `false` | 启用嵌入式 STUN 服务器 |
 | `NB_STUN_PORTS` | `3478` | STUN 服务器 UDP 端口（以逗号分隔） |
 | `NB_STUN_LOG_LEVEL` | `info` | STUN 服务器日志级别 |
@@ -226,6 +227,10 @@ PostgreSQL 设置详情请参阅[管理 Postgres 存储](/selfhosted/maintenance
 | `NB_PEER_AUTH_REQUIRED` | `false` | 拒绝不进行身份验证的对等节点。需要 `NB_PEER_AUTH_PUBLIC_KEYS`。取代 `NB_AUTH_SECRET`：设置它时请移除该密钥 |
 | `NB_PEER_AUTH_HOSTNAMES` | - | 对等节点身份验证证明中接受的主机名，以逗号分隔。未设置时：不进行主机名检查 |
 | `NB_PEER_AUTH_CHECK_TIME` | `false` | 拒绝签名时间与本地时钟相差超过 10 分钟的对等节点身份验证证明 |
+
+<Note>
+`NB_RELAY_DISABLE_QUIC_CTRL_STREAM` 没有对应的命令行标志。中继服务只在启动时读取它一次，因此更改后请重启中继服务。使用 Docker Compose 时，请运行 `docker compose up -d`，以便使用新值重新创建容器。非布尔值会被忽略，并在中继日志中记录一条警告。该变量对 `netbird-server` 内部的中继无效，因为它只提供 WebSocket 服务。
+</Note>
 
 ## Dashboard 变量
 
