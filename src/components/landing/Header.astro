@@ -70,15 +70,9 @@ const nav = [
 
   <div class="lp-mobile" id="lp-mobile-nav" data-menu-panel>
     {nav.map((item) => (
-      <a href={item.href}>
-        {item.label}
-        <Icon name="ph:arrow-up-right" />
-      </a>
+      <a href={item.href}>{item.label}</a>
     ))}
-    <a href="https://github.com/netbirdio/netbird" target="_blank" rel="noopener">
-      GitHub
-      <Icon name="ph:arrow-up-right" />
-    </a>
+    <a href="https://github.com/netbirdio/netbird" target="_blank" rel="noopener">GitHub</a>
     <a href="/get-started/" class="lp-btn lp-btn-primary">立即开始</a>
   </div>
 </header>

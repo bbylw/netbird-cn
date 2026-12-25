@@ -181,12 +181,12 @@ const showDescription = Boolean(description && description.trim() !== GENERIC_DE
                 )}
               </div>
               {hasPagination ? <slot name="pagination" /> : <Pagination prevNext={prevNext} />}
-              <footer class="mt-12 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-                <span>NetBird 中文文档 · 内容取自官方文档与开源仓库</span>
-                <div class="flex items-center gap-4">
-                  <a href={homeHref} class="text-muted-foreground hover:text-foreground transition-colors no-underline">返回首页</a>
-                  <a href="https://github.com/netbirdio/netbird" target="_blank" rel="noopener" class="text-muted-foreground hover:text-foreground transition-colors no-underline">GitHub</a>
-                  <a href="https://netbird.io" target="_blank" rel="noopener" class="text-muted-foreground hover:text-foreground transition-colors no-underline">NetBird 官网</a>
+              <footer class="mt-10 flex flex-col items-start gap-2.5 border-t border-border pt-5 text-xs text-muted-foreground sm:mt-12 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:pt-6">
+                <span class="leading-relaxed">NetBird 中文文档 · 内容取自官方文档与开源仓库</span>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <a href={homeHref} class="py-1 text-muted-foreground hover:text-foreground transition-colors no-underline">返回首页</a>
+                  <a href="https://github.com/netbirdio/netbird" target="_blank" rel="noopener" class="py-1 text-muted-foreground hover:text-foreground transition-colors no-underline">GitHub</a>
+                  <a href="https://netbird.io" target="_blank" rel="noopener" class="py-1 text-muted-foreground hover:text-foreground transition-colors no-underline">NetBird 官网</a>
                 </div>
               </footer>
             </div>

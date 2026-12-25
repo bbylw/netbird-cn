@@ -77,7 +77,7 @@ export default defineConfig({
         hastPlugins: [
           tableScroll(),
           stripBodyH1(),
-          externalLinks({ internalHosts: ["netbird.ndjp.net"] }),
+          externalLinks({ internalHosts: ["netbird.ndjp.net"], arrow: null }),
         ],
         features: { headingAttributes: true },
       },
