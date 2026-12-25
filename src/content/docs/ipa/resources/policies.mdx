@@ -1,5 +1,5 @@
 ---
-title: "策略.Mdx"
+title: "策略"
 description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
 ---
 
@@ -208,7 +208,7 @@ echo $response;
         ],
         "sourceResource": {
           "id": "chacdk86lnnboviihd7g",
-          "type": "host"
+          "type": "peer"
         },
         "destinations": [
           {
@@ -221,7 +221,7 @@ echo $response;
         ],
         "destinationResource": {
           "id": "chacdk86lnnboviihd7g",
-          "type": "host"
+          "type": "peer"
         }
       }
     ]
@@ -420,9 +420,9 @@ echo $response;
             资源 ID
         
         </Property>
-    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer","exit_node"]}>
         
-            根据地址推断的网络资源类型
+            policy 规则资源的类型。host、subnet 和 domain 属于网络资源类型
         
         </Property>
     </Properties>
@@ -447,9 +447,9 @@ echo $response;
             资源 ID
         
         </Property>
-    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer","exit_node"]}>
         
-            根据地址推断的网络资源类型
+            policy 规则资源的类型。host、subnet 和 domain 属于网络资源类型
         
         </Property>
     </Properties>
@@ -510,14 +510,14 @@ curl -X POST https://api.netbird.io/api/policies \
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -560,14 +560,14 @@ let data = JSON.stringify({
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -632,14 +632,14 @@ payload = json.dumps({
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -704,14 +704,14 @@ func main() {
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -795,14 +795,14 @@ request.body = JSON.dump({
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -849,14 +849,14 @@ RequestBody body = RequestBody.create(mediaType, '{
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -919,14 +919,14 @@ curl_setopt_array($curl, array(
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -990,7 +990,7 @@ echo $response;
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         {
@@ -1003,7 +1003,7 @@ echo $response;
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -1290,7 +1290,7 @@ echo $response;
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         {
@@ -1303,7 +1303,7 @@ echo $response;
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -1507,9 +1507,9 @@ echo $response;
             资源 ID
         
         </Property>
-    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer","exit_node"]}>
         
-            根据地址推断的网络资源类型
+            policy 规则资源的类型。host、subnet 和 domain 属于网络资源类型
         
         </Property>
     </Properties>
@@ -1534,9 +1534,9 @@ echo $response;
             资源 ID
         
         </Property>
-    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer","exit_node"]}>
         
-            根据地址推断的网络资源类型
+            policy 规则资源的类型。host、subnet 和 domain 属于网络资源类型
         
         </Property>
     </Properties>
@@ -1597,14 +1597,14 @@ curl -X PUT https://api.netbird.io/api/policies/{policyId} \
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -1647,14 +1647,14 @@ let data = JSON.stringify({
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -1719,14 +1719,14 @@ payload = json.dumps({
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -1791,14 +1791,14 @@ func main() {
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -1882,14 +1882,14 @@ request.body = JSON.dump({
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -1936,14 +1936,14 @@ RequestBody body = RequestBody.create(mediaType, '{
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -2006,14 +2006,14 @@ curl_setopt_array($curl, array(
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         "ch8i4ug6lnn4g9h7v7m0"
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]
@@ -2077,7 +2077,7 @@ echo $response;
       ],
       "sourceResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       },
       "destinations": [
         {
@@ -2090,7 +2090,7 @@ echo $response;
       ],
       "destinationResource": {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     }
   ]

@@ -207,6 +207,7 @@ echo $response;
       "auto_update_version": "0.51.2",
       "auto_update_always": false,
       "metrics_push_enabled": false,
+      "peer_login_select_account_enabled": false,
       "peer_hostname_collision_rejected": false,
       "pq_mlkem_mode": "permissive",
       "agent_network_only": false,
@@ -269,6 +270,7 @@ echo $response;
       "auto_update_version": "string",
       "auto_update_always": "boolean",
       "metrics_push_enabled": "boolean",
+      "peer_login_select_account_enabled": "boolean",
       "peer_hostname_collision_rejected": "boolean",
       "pq_mlkem_mode": "string",
       "agent_network_only": "boolean",
@@ -626,6 +628,11 @@ echo $response;
             启用或禁用账户内所有对等节点的客户端指标推送
         
         </Property>
+    <Property name="peer_login_select_account_enabled" type="boolean" required={false}>
+        
+            启用后，客户端在 SSO 登录时显示身份提供方的账户选择器（prompt=select_account），而不是发送登录提示（login hint）。适用于会拒绝两者同时使用的身份提供方，例如 Microsoft Entra ID。仅对支持该行为的客户端生效；旧版客户端保持默认登录行为。
+        
+        </Property>
     <Property name="peer_hostname_collision_rejected" type="boolean" required={false}>
         
             启用后，如果将对等节点注册或重命名为账户中另一对等节点已使用的主机名，操作将失败，而不是自动添加基于 IP 的后缀。同样适用于临时对等节点。
@@ -755,8 +762,9 @@ curl -X PUT https://api.netbird.io/api/accounts/{accountId} \
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -816,8 +824,9 @@ let data = JSON.stringify({
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -899,8 +908,9 @@ payload = json.dumps({
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -982,8 +992,9 @@ func main() {
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1084,8 +1095,9 @@ request.body = JSON.dump({
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1149,8 +1161,9 @@ RequestBody body = RequestBody.create(mediaType, '{
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1230,8 +1243,9 @@ curl_setopt_array($curl, array(
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1306,8 +1320,9 @@ echo $response;
     "auto_update_version": "0.51.2",
     "auto_update_always": false,
     "metrics_push_enabled": false,
+    "peer_login_select_account_enabled": false,
     "peer_hostname_collision_rejected": false,
-      "pq_mlkem_mode": "permissive",
+    "pq_mlkem_mode": "permissive",
     "agent_network_only": false,
     "dashboard_features": {
       "agent_network": true
@@ -1366,8 +1381,9 @@ echo $response;
     "auto_update_version": "string",
     "auto_update_always": "boolean",
     "metrics_push_enabled": "boolean",
+    "peer_login_select_account_enabled": "boolean",
     "peer_hostname_collision_rejected": "boolean",
-      "pq_mlkem_mode": "string",
+    "pq_mlkem_mode": "string",
     "agent_network_only": "boolean",
     "dashboard_features": {
       "agent_network": "boolean"

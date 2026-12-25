@@ -651,6 +651,14 @@ location /flow.FlowService/ {
 
 要将 NetBird 服务器置于 Cloudflare 的代理（橙云）之后，请进行以下更改，然后关闭直连路径。Cloudflare 会解密其代理的 HTTPS，因此它可以读取 Dashboard 和 REST API 流量。管理、信令和对等节点流量仍使用对等节点的 WireGuard 密钥保持加密。
 
+<Note>
+**客户端会定期重连，但这只发生在域名处于代理状态时。** Cloudflare 的代理会重置客户端的 gRPC 流：管理服务每两到四分钟一次，信令服务每 10 分钟一次。客户端会在几秒内自行重连，因此这些重置并不意味着配置有误。如果断开频率约为每分钟一次，原因则不同：请检查反向代理的读取超时，例如 [Traefik 的设置](/selfhosted/helm#2-write-the-values-file)。
+
+重置不会中断流量：已建立的点对点连接和中继连接会保持在线。客户端与管理服务断开期间所做的策略更改会在其重连后生效，通常在两秒内。在此之前，客户端继续沿用原有的规则。
+
+客户端日志中，管理服务的重置表现为 `disconnected from the Management service` 并带有 `INTERNAL_ERROR`，或 `job stream disconnected` 并带有 `524`；信令服务的重置表现为 `disconnected from the Signal service` 并带有 `PROTOCOL_ERROR`。
+</Note>
+
 ### Cloudflare 设置
 
 - **gRPC 开启**，在该区域的 **Network** 设置下。关闭时，Dashboard 会加载，但客户端会失败并显示 `403 (Forbidden)` 和 `received unexpected content-type "text/html; charset=UTF-8"`。
@@ -667,6 +675,8 @@ server:
   stuns:
     - uri: "stun:stun-us.example.com:3478"   # your external relay's DNS-only name
 ```
+
+**经中继的流量。** 无法直连的对等节点会使用服务器在代理域名上的内置中继，因此它们的流量也会经过 Cloudflare，可能增加延迟。要让中继流量避开 Cloudflare，请在仅 DNS 解析的名称上使用[外部中继](/selfhosted/maintenance/scaling/set-up-external-relays)。
 
 **客户端 IP。** 在服务器信任 Cloudflare 的 [IP 范围](https://www.cloudflare.com/ips/)之前，每个对等节点的连接 IP 都是 Cloudflare 地址，Dashboard 登录审计事件上记录的 IP 也是如此。将它们添加到 `trustedHTTPProxies`：
 

@@ -190,7 +190,7 @@ echo $response;
     "resources": [
       {
         "id": "chacdk86lnnboviihd7g",
-        "type": "host"
+        "type": "peer"
       }
     ]
   }
@@ -257,9 +257,9 @@ echo $response;
             资源的 ID
         
         </Property>
-    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer","exit_node"]}>
         
-            基于地址的网络资源类型
+            policy 规则资源的类型。host、subnet 和 domain 属于网络资源类型
         
         </Property>
     </Properties>
@@ -288,7 +288,7 @@ curl -X POST https://api.netbird.io/api/groups \
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }'
@@ -304,7 +304,7 @@ let data = JSON.stringify({
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 });
@@ -342,7 +342,7 @@ payload = json.dumps({
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 })
@@ -380,7 +380,7 @@ func main() {
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }`)
@@ -437,7 +437,7 @@ request.body = JSON.dump({
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 })
@@ -457,7 +457,7 @@ RequestBody body = RequestBody.create(mediaType, '{
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }');
@@ -493,7 +493,7 @@ curl_setopt_array($curl, array(
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }',
@@ -530,7 +530,7 @@ echo $response;
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }
@@ -747,7 +747,7 @@ echo $response;
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }
@@ -819,9 +819,9 @@ echo $response;
             资源的 ID
         
         </Property>
-    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer"]}>
+    <Property name="type" type="string" required={true} enumList={["host","subnet","domain","peer","exit_node"]}>
         
-            基于地址的网络资源类型
+            policy 规则资源的类型。host、subnet 和 domain 属于网络资源类型
         
         </Property>
     </Properties>
@@ -850,7 +850,7 @@ curl -X PUT https://api.netbird.io/api/groups/{groupId} \
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }'
@@ -866,7 +866,7 @@ let data = JSON.stringify({
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 });
@@ -904,7 +904,7 @@ payload = json.dumps({
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 })
@@ -942,7 +942,7 @@ func main() {
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }`)
@@ -999,7 +999,7 @@ request.body = JSON.dump({
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 })
@@ -1019,7 +1019,7 @@ RequestBody body = RequestBody.create(mediaType, '{
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }');
@@ -1055,7 +1055,7 @@ curl_setopt_array($curl, array(
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }',
@@ -1092,7 +1092,7 @@ echo $response;
   "resources": [
     {
       "id": "chacdk86lnnboviihd7g",
-      "type": "host"
+      "type": "peer"
     }
   ]
 }
