@@ -1,0 +1,216 @@
+---
+title: "创建和管理出口节点"
+description: "在 NetBird 控制台中创建出口节点、添加对等节点和访问控制策略，以及后续的编辑、禁用或删除。"
+---
+
+# 创建和管理出口节点
+
+本页演示如何在控制台中创建出口节点，然后在出口节点页面、对等节点页面和控制中心中管理它。全文使用同一个示例：一个名为 `US Egress` 的出口节点，把 `Remote Workers` 组的互联网流量通过美国的两个对等节点发送出去，其中 `us-central-egress-01` 为主用，`us-central-egress-02` 为故障转移。
+
+开始之前，请在一台或多台常开机器上[安装 NetBird](/get-started/install)，这些机器将负责转发流量，例如位于流量出口区域的 VPS。连接后，每台机器都会作为对等节点出现在**对等节点**页面。完整要求请参阅[出口节点](/manage/exit-nodes#requirements)。
+
+## 创建出口节点
+
+打开 **网络路由** > **出口节点**，点击**添加出口节点**。对话框有四个选项卡：**对等节点**、**名称与描述**、**附加设置** 和 **访问控制**。
+
+你也可以从对等节点开始：在**对等节点**页面打开该对等节点的菜单，选择**设置出口节点**，或者打开该对等节点并进入其**出口节点**选项卡。此时对话框打开时已经带上了这个对等节点。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/peer-menu-set-up-exit-node.png" alt="对等节点页面上的操作菜单，其中有“设置出口节点”项" className="imagewrapper-small"/>
+</p>
+
+### 1. 添加对等节点
+
+在**对等节点**选项卡中点击**添加对等节点**，选择你安装了 NetBird 的机器。可以按对等节点名称或 NetBird IP 搜索。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/add-exit-node-peer-picker.png" alt="对等节点选择器，搜索词为 us-central，匹配到两个对等节点" className="imagewrapper-big"/>
+</p>
+
+每个添加的对等节点都会获得一个 **Metric** 和一个**活跃**开关：
+
+- **Metric** 决定客户端使用这些对等节点的顺序，取值范围为 1 到 9999。活跃对等节点中 metric 最低的是主用节点。第一个对等节点默认为 100，之后每添加一个对等节点，metric 比上一个多 100，因此对等节点会按照你添加的顺序依次故障转移。把 metric 设为相同值，则每个客户端会改为使用离自己最近的对等节点；请参阅[区域出口节点](/manage/exit-nodes/deployment-patterns#regional-exit-nodes)。
+- **活跃**用于开启或关闭某个对等节点在该出口节点中的使用，而无需将其移除。至少需要保留一个活跃的对等节点。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/add-exit-node-peers.png" alt="对等节点选项卡：us-central-egress-01 的 metric 为 100，us-central-egress-02 的 metric 为 200，两者均处于活跃状态" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    为同一个出口节点添加多个对等节点，获得的是带故障转移的出口节点高可用（主备模式），而不是负载均衡：每个客户端在同一时间只通过一个对等节点发送其全部互联网流量。要把流量分摊到多个对等节点上，请创建多个独立的出口节点，每个出口节点配置一条针对不同来源组的策略，并让这些来源组[互不重叠](/manage/exit-nodes/auto-apply-and-client-selection#one-automatic-exit-node-per-device)。
+</Note>
+
+一个对等节点只能属于一个出口节点。已经属于其他出口节点的对等节点在选择器中会显示为灰色。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/peer-picker-already-assigned.png" alt="对等节点选择器中被置灰的对等节点，提示为：该对等节点已属于某个出口节点，无法再次分配" className="imagewrapper-big"/>
+</p>
+
+点击**继续**。
+
+### 2. 命名出口节点
+
+在**名称与描述**选项卡中，输入名称和可选的描述。NetBird 客户端会在出口节点列表中显示该名称，因此请选择用户容易识别的名字，例如流量出口所在的区域。名称最多 40 个字符，并且在账户内必须唯一；`US Egress` 和 `us egress` 会被视为同一个名称。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/add-exit-node-name.png" alt="名称与描述选项卡，名称为 US Egress，描述为 Internet egress for remote workers in the US" className="imagewrapper-big"/>
+</p>
+
+### 3. 选择是否自动应用
+
+在**附加设置**选项卡中，保持**自动应用**开启，被允许的对等节点会在收到出口节点后立即通过它路由互联网流量。将其关闭，则出口节点只是作为选项出现，由用户在 NetBird 客户端中自行选择。自动应用要求使用出口节点的对等节点运行 NetBird 客户端 v0.55.0 或更高版本；请参阅[自动应用与客户端选择](/manage/exit-nodes/auto-apply-and-client-selection)。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/add-exit-node-auto-apply.png" alt="附加设置选项卡，自动应用处于开启状态" className="imagewrapper-big"/>
+</p>
+
+### 4. 添加访问控制策略
+
+在**访问控制**选项卡中点击**添加策略**。策略对话框打开时，出口节点已经设为目标。选择其互联网流量应经过该出口节点的来源组，这里选择 `Remote Workers`。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/exit-node-policy-modal.png" alt="新建访问控制策略对话框：来源为 Remote Workers，目标为出口节点 US Egress，协议为 ALL" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    策略的协议和端口决定出口节点转发哪些互联网流量。协议为 **ALL** 时会转发所有流量。如果策略只允许 **TCP** 端口 **443**，来源组可以通过出口节点访问 HTTPS 网站，而出口节点会丢弃其他所有流量。例如，TCP 端口 80 上的 `http://` 网站将无法打开，发往公共解析器 UDP 端口 53 的 DNS 查询也会失败。被丢弃的流量不会回退到设备自身的互联网连接。如需允许更多流量，请为同一个出口节点再添加一条策略，例如放行 UDP 端口 53。
+</Note>
+
+要让所有互联网流量都经过出口节点，请把协议保留为 **ALL**。在**状态检查**选项卡中，你可以附加决定哪些来源对等节点能收到该出口节点的检查，例如按国家筛选；请参阅[部署模式](/manage/exit-nodes/deployment-patterns#location-based-exit-nodes)。在**名称与描述**选项卡中，策略默认以出口节点命名，例如 `US Egress Access`。点击**添加策略**。
+
+策略会出现在列表中。你可以继续添加更多策略，例如为每个团队各配一条，也可以从每一行的菜单中编辑或移除它们。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/add-exit-node-access-control.png" alt="访问控制选项卡列出策略 US Egress Access，来源组为 Remote Workers，协议为 ALL" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    在用例允许的范围内，尽量把来源组收窄，除非每个对等节点都应当通过该出口节点发送互联网流量，否则不要使用内置的 **All** 组。使用 `Remote Workers` 这样的专用组，可以清楚地表明谁在使用出口节点。
+</Note>
+
+### 5. 创建出口节点
+
+点击**添加出口节点**。新的出口节点会出现在出口节点页面，并分发给其策略允许的对等节点。
+
+如果你创建出口节点时没有配置任何策略，控制台会要求你确认，因为在有策略允许之前，任何对等节点都无法使用该出口节点。你可以之后再添加策略。
+
+## 检查出口节点
+
+出口节点页面上的每一行显示：
+
+| 列 | 显示内容 |
+|---|---|
+| **名称** | 出口节点的名称和描述。圆点在出口节点启用时为绿色，禁用时为灰色。 |
+| **活跃** | 出口节点是否启用。用开关启用或禁用它。 |
+| **位置** | 其活跃对等节点所在的国家，依据每个对等节点的公网 IP 判断。 |
+| **高可用性** | 活跃对等节点的数量。绿色表示多于一个，出口节点可以故障转移。**添加** 可再添加一个对等节点。 |
+| **策略** | 以该出口节点为目标的策略数量。齿轮图标会打开这些策略。 |
+| **自动应用** | 对等节点是否自动应用该出口节点。用开关更改。 |
+
+展开一行，可以查看其下对等节点的位置、metric 和**活跃**开关。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/exit-node-peers-expanded.png" alt="展开的 US Egress 行：us-central-egress-01 的 metric 为 100，us-central-egress-02 的 metric 为 200，两者都位于美国 Council Bluffs" className="imagewrapper-big"/>
+</p>
+
+搜索框会匹配出口节点的名称和描述、其下对等节点的名称，以及其策略的来源组，因此搜索某个组，就能看到该组可以使用的出口节点。
+
+出口节点的策略也会出现在 **访问控制** > **策略** 页面中，目标为该出口节点：
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/access-control-exit-node-policy.png" alt="策略表：策略 US Egress Access，来源 Remote Workers，目标为出口节点 US Egress，协议 ALL" className="imagewrapper-big"/>
+</p>
+
+你也可以在该页面为出口节点创建策略：点击**添加策略**，在目标选择器的**出口节点**选项卡中选择出口节点。**NetBird SSH** 协议不能把出口节点作为目标。
+
+在对等节点页面的**出口节点**选项卡中，会显示该对等节点所属的出口节点。以 `0.0.0.0/0` 网络路由方式配置的出口节点（即将弃用）也会列在该选项卡下方。要迁移它们，请参阅[从网络路由迁移](/manage/exit-nodes/migrate-from-network-routes)。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/peer-exit-node-tab.png" alt="对等节点 us-central-egress-01 的出口节点选项卡，显示出口节点 US Egress" className="imagewrapper-big"/>
+</p>
+
+要确认流量确实经过出口节点，请在来源组中的某个对等节点上运行 `netbird networks ls`：出口节点会以其名称列出并显示为已选中。然后把设备的公网 IP（例如用 `curl ifconfig.me` 查看）与出口节点主用对等节点的公网 IP 进行对比。
+
+## 管理出口节点
+
+打开出口节点行末尾的菜单，可以**编辑**、**禁用**或**删除**它。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/exit-node-row-menu.png" alt="出口节点行菜单，包含编辑、禁用和删除" className="imagewrapper-small"/>
+</p>
+
+### 编辑
+
+**编辑**会打开与创建出口节点时相同的对话框，四个选项卡都可用。你可以重命名出口节点、添加或移除对等节点、更改它们的 metric、开启或关闭自动应用，以及添加、编辑或移除策略。保存时所有更改会一起生效。
+
+不打开对话框也能添加对等节点：点击**高可用性**列中的**添加**。要打开策略，点击**策略**列中的齿轮图标。
+
+要对某个对等节点进行维护、暂时停止其服务，请关闭展开行中的**活跃**开关，客户端会故障转移到下一个活跃对等节点。只有当该对等节点不应再为该出口节点转发流量时，才把它从出口节点中移除。
+
+### 禁用
+
+关闭出口节点行中的**活跃**开关，或在其菜单中选择**禁用**。被禁用的出口节点不会分发给任何对等节点，之前使用它的对等节点会恢复使用自己的互联网连接。它的对等节点和策略会被保留，你可以随时重新启用它。
+
+### 删除
+
+在出口节点菜单中选择**删除**。删除出口节点时，以它为目标的访问控制策略也会一并删除，且无法撤销。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/exit-node-delete-dialog.png" alt="确认对话框：删除 US Egress？确定要删除该出口节点及其访问控制策略吗？此操作无法撤销。" className="imagewrapper-small"/>
+</p>
+
+### 删除属于出口节点的对等节点
+
+属于出口节点的对等节点无法被删除。控制台会显示类似 `Peer is linked to an exit node: <exit node ID>` 的错误。请先把该对等节点从出口节点中移除，或者删除该出口节点，然后再删除对等节点。
+
+## 控制中心中的出口节点
+
+[控制中心](/manage/control-center)会以卡片形式显示出口节点，位于指向它的策略末尾，并显示其位置和对等节点数量。在卡片菜单中选择**编辑出口节点**，即可打开该出口节点。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/control-center-exit-node.png" alt="控制中心的组视图：Developers Group 通过策略 EU Egress Access 连接到位于德国的出口节点卡片 EU Egress，旁边是其他策略" className="imagewrapper-big"/>
+</p>
+
+在[草稿模式](/manage/control-center/draft-mode)中，你可以规划出口节点的更改，并把它与其他更改一起部署：
+
+- 在**添加**面板的**出口节点**部分，把现有出口节点加入画布，或新建一个出口节点。
+- 把组或对等节点连接到出口节点卡片，为其创建策略。
+- 右键点击出口节点卡片，可以**编辑**、**禁用**或**删除**它。**移除**只是把卡片从画布上拿掉。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/control-center-draft-exit-node-menu.png" alt="草稿模式中出口节点卡片的右键菜单：聚焦、编辑、禁用、移除和删除" className="imagewrapper-small"/>
+</p>
+
+**审核并部署**会列出每一项出口节点更改及其对应的 API 请求，例如包含变更字段的 `PUT`，或 `DELETE`。在草稿中删除出口节点时，部署后其策略也会一并删除。
+
+## 活动记录
+
+创建、更新和删除出口节点都会记录在**活动**页面，例如 **Exit node US Egress created**。启用、禁用以及更改自动应用都算作更新。出口节点策略的变更会记录为策略事件。在把[事件流](/manage/activity/event-streaming)发送到其他系统时，可以按活动代码 `exit.node.create`、`exit.node.update` 和 `exit.node.delete` 进行筛选。
+
+## 使用 API 管理出口节点
+
+出口节点在 [NetBird API](/ipa) 中有自己的端点：`/api/exit-nodes` 上的 `GET` 和 `POST`，以及 `/api/exit-nodes/{exitNodeId}` 上的 `GET`、`PUT` 和 `DELETE`。`PUT` 会替换整个出口节点，包括它的对等节点列表。
+
+```json
+{
+  "name": "US Egress",
+  "description": "Internet egress for remote workers in the US",
+  "enabled": true,
+  "auto_apply": true,
+  "peers": [
+    { "peer_id": "<us-central-egress-01 peer ID>", "metric": 100, "enabled": true },
+    { "peer_id": "<us-central-egress-02 peer ID>", "metric": 200, "enabled": true }
+  ]
+}
+```
+
+省略 `auto_apply` 时默认为 `true`。要让对等节点使用该出口节点，请创建一条只有一条规则的[策略](/ipa/resources/policies)，其 `destinationResource` 为 `{"id": "<exit node ID>", "type": "exit_node"}`。
+
+违反出口节点规则的请求会被 API 拒绝，例如：
+
+| 请求 | 响应 |
+|---|---|
+| 与另一个出口节点重名（不区分大小写） | `409`：`exit node with name <name> already exists` |
+| 对等节点已属于另一个出口节点 | `409`：`peer <peer ID> already belongs to exit node <name>` |
+| 没有对等节点、同一个对等节点出现两次，或 metric 超出 1 到 9999 | `422`，并附带原因 |
+| 一条策略同时包含出口节点规则和其他规则 | `422`：`a policy with an exit node destination must have only that rule` |

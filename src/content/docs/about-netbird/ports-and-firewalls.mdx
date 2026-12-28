@@ -241,7 +241,7 @@ sudo firewall-cmd --reload
 
 ### Windows 防火墙
 
-当客户端连接时，NetBird 会添加名为 `Netbird` 和 `Netbird-v6`（针对具有 NetBird IPv6 地址的对等节点）的 Windows 防火墙规则。它们允许入站流量到达对等节点的 NetBird IP，因此仅覆盖隧道内的流量。有关对等节点之间的直接连接，请参阅[Windows 上直接连接仍经中继](#direct-connections-stay-relayed-on-windows)。
+当客户端连接时，NetBird 会添加名为 `NetBird` 和 `NetBird-v6`（针对具有 NetBird IPv6 地址的对等节点）的 Windows 防火墙规则。它们允许入站流量到达对等节点的 NetBird IP，因此仅覆盖隧道内的流量。有关对等节点之间的直接连接，请参阅[Windows 上直接连接仍经中继](#direct-connections-stay-relayed-on-windows)。
 
 如果尽管 NetBird 显示对等节点已连接但流量仍被阻止，请检查：
 
@@ -273,7 +273,7 @@ Get-NetFirewallProfile | Format-List Name, Enabled, DefaultInboundAction
 
 ### Windows 上直接连接仍经中继
 
-Windows 防火墙可能会丢弃其他对等节点发送的直接数据包，导致对等节点回退到中继。这些数据包通过物理网卡到达 WireGuard 端口，而 `Netbird` 规则并不覆盖它们。许多配置无论如何都能直连，无论对等节点之间是否有 NAT。
+Windows 防火墙可能会丢弃其他对等节点发送的直接数据包，导致对等节点回退到中继。这些数据包通过物理网卡到达 WireGuard 端口，而 `NetBird` 规则并不覆盖它们。许多配置无论如何都能直连，无论对等节点之间是否有 NAT。
 
 **症状**：
 - 对于本应直连的对等节点，`netbird status -d` 显示 `Connection type: Relayed`
@@ -282,7 +282,7 @@ Windows 防火墙可能会丢弃其他对等节点发送的直接数据包，导
 
 **解决方法**：添加防火墙规则，允许 WireGuard P2P 流量的入站 UDP，范围限定到 NetBird 进程：
 ```powershell
-New-NetFirewallRule -DisplayName "NetBird P2P" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49152-65535 -Program "C:\Program Files\Netbird\netbird.exe"
+New-NetFirewallRule -DisplayName "NetBird P2P" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49152-65535 -Program "C:\Program Files\NetBird\netbird.exe"
 ```
 
 此规则：
@@ -360,4 +360,4 @@ Get-NetFirewallProfile
 | UFW (Linux) | `sudo ufw status` | `sudo ufw allow in on wt0` |
 | firewalld (Linux) | `sudo firewall-cmd --get-zone-of-interface=wt0` | `sudo firewall-cmd --permanent --zone=trusted --add-interface=wt0 && sudo firewall-cmd --reload` |
 | Windows | `Get-NetFirewallRule \| Where-Object { $_.DisplayName -like "*NetBird*" }` | 检查组策略或第三方软件 |
-| Windows（P2P 经中继） | `netbird status -d` 显示 `Connection type: Relayed` | `New-NetFirewallRule -DisplayName "NetBird P2P" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49152-65535 -Program "C:\Program Files\Netbird\netbird.exe"` |
+| Windows（P2P 经中继） | `netbird status -d` 显示 `Connection type: Relayed` | `New-NetFirewallRule -DisplayName "NetBird P2P" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49152-65535 -Program "C:\Program Files\NetBird\netbird.exe"` |

@@ -376,7 +376,7 @@ netbird service install --allow-group "NetBird Users" --service-env NB_DISABLE_P
 Error: resolve allowed group "netbird": look up account: The trust relationship between this workstation and the primary domain failed.
 ```
 
-**原因：** 服务将 `--allow-group` 名称保存在 `%ProgramData%\Netbird\service.json` 中。每次 `install` 和 `reconfigure` 都会重新解析这些名称。如果设备无法连接到域控制器，名称就无法解析，命令会停止。
+**原因：** 服务将 `--allow-group` 名称保存在 `%ProgramData%\NetBird\service.json` 中。每次 `install` 和 `reconfigure` 都会重新解析这些名称。如果设备无法连接到域控制器，名称就无法解析，命令会停止。
 
 **修复：** 在提权终端中执行以下任一操作：
 
@@ -486,7 +486,7 @@ cannot resolve sid:S-1-12-1-... to an account name, its legacy profiles stay uno
    netbird profile list --show-owner --show-id
    ```
 
-   只认领该用户创建的配置文件。旧配置文件存储在一个以创建它的账户命名的文件夹中（不含反斜杠），例如 `AzureAD\bob` 对应 `C:\ProgramData\Netbird\AzureADbob\<id>.json`。如果你不确定某个配置文件属于谁，请不要认领它。请向设备管理员查明是谁创建的。
+   只认领该用户创建的配置文件。旧配置文件存储在一个以创建它的账户命名的文件夹中（不含反斜杠），例如 `AzureAD\bob` 对应 `C:\ProgramData\NetBird\AzureADbob\<id>.json`。如果你不确定某个配置文件属于谁，请不要认领它。请向设备管理员查明是谁创建的。
 
    如果两个配置文件名称相同，请在下一条命令中使用 ID 或 ID 前缀作为 `<profile>`。
 

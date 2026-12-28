@@ -23,7 +23,9 @@ export const description = '配置 NetBird 与 Active Directory、BIND 和 Unbou
 
 当您使用域名定义[网络资源](/manage/networks)（例如 `crm.corp.local`）时，**路由对等节点**会使用其自身的本地 DNS 配置来解析该域名。启用**[路由对等节点 DNS 解析](/manage/networks/how-routing-peers-work#routing-peer-dns-resolution)**（默认启用）后，客户端会将针对该域名的 DNS 查询发送给路由对等节点，由后者查询域名并返回结果 —— 因此客户端无需自己的域名服务器即可解析该名称。
 
-这意味着路由对等节点必须能够解析该域名。如果不能 —— 例如某台未配置为使用 Active Directory DNS 的 Linux 路由对等节点 —— 域名资源查找就会失败。
+<Diagram src="DnsInternalNameResolution.png" light="DnsInternalNameResolution-light.png" alt="内部域名由谁解析：客户端把域名查询交给路由对等节点，由它使用自己的本地 DNS 配置解析" />
+
+路由对等节点必须能够解析该域名。如果不能 —— 例如某台未配置为使用 Active Directory DNS 的 Linux 路由对等节点 —— 域名资源查找就会失败。
 
 <Note>
 这涵盖资源自身域名的常规名称到 IP 查询（**A/AAAA** 记录）。以下两种情况仍需要在客户端配置域名服务器：

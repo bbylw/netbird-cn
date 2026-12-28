@@ -24,9 +24,7 @@ NetBird 反向代理让你可以将运行在对等节点上或网络资源后面
 
 当你创建反向代理服务时，NetBird 会配置一个公共域名并为其自动签发 TLS 证书。发往该域名的入站流量由 NetBird 代理集群接收，然后通过加密的 NetBird 隧道转发到运行你应用程序的目标对等节点或网络资源。目标服务只需在你的 NetBird 网络内可达：它不需要公网 IP 地址或开放端口。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-diagram.png" alt="反向代理流量示意图，显示用户经由 TLS 到代理服务，再通过 WireGuard 隧道到 NetBird 对等节点或经路由对等节点到网络资源" className="imagewrapper-big"/>
-</p>
+<Diagram src="ReverseProxy.png" light="ReverseProxy-light.png" alt="反向代理流量示意图：用户通过 TLS 连接到代理服务，经 WireGuard 隧道到达 NetBird 对等节点，或经由路由对等节点到达网络资源" />
 
 NetBird 支持两类服务：
 
@@ -322,9 +320,7 @@ L4 目标不支持基于路径的路由或 HTTP/HTTPS 协议选择。
 
 每个服务的选项在 HTTP 和 L4（TCP/UDP/TLS）服务之间有所不同，并在请求路径的不同位置生效：
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-service-options-diagram.png" alt="显示各服务选项的示意图：HTTP 服务（传递 Host 请求头、重写重定向）和 L4 服务（PROXY 协议 v2、会话空闲超时），以及各自在用户、代理服务和后端之间的作用位置" className="imagewrapper-big"/>
-</p>
+<Diagram src="ReverseProxyServiceOptions.png" light="ReverseProxyServiceOptions-light.png" alt="各服务选项示意图：HTTP 服务（传递 Host 请求头、重写重定向）与 L4 服务（PROXY Protocol v2、会话空闲超时）以及它们各自适用的位置" />
 
 **HTTP 服务：**
 - **传递 Host 请求头** - 启用后，客户端请求中原始的 `Host` 请求头会转发到后端服务，而不是目标的主机名。当后端应用需要知道它被访问的公共域名时，这很有用。

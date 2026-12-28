@@ -77,7 +77,7 @@ NetBird 对等节点（运行 NetBird 客户端的设备）访问远程网络上
 - 为合规要求让流量经过受信任的网络
 - 隐藏你的位置以保护隐私
 
-**实现方式：** 请参阅[出口节点指南](/use-cases/remote-access/exit-nodes)（使用[路由](/manage/network-routes)）
+**实现方式：** 请参阅[出口节点](/manage/exit-nodes)
 
 ## 我需要哪种场景？
 
@@ -90,7 +90,7 @@ NetBird 对等节点（运行 NetBird 客户端的设备）访问远程网络上
 | 将两个家庭网络连接在一起 | 站点到站点 | [网络](/use-cases/remote-access/site-to-site) |
 | 互联分支机构 | 站点到站点 | [网络](/use-cases/remote-access/site-to-site) |
 | 桥接云 VPC 与本地网络 | 站点到站点 | [网络](/use-cases/remote-access/cloud-to-on-premise) |
-| 让所有互联网流量经过特定对等节点 | 出口节点 | 仅使用[路由](/use-cases/remote-access/exit-nodes) |
+| 让所有互联网流量经过特定对等节点 | 出口节点 | [出口节点](/manage/exit-nodes) |
 | 为内部应用提供 HTTPS 地址（公网或仅 NetBird） | 反向代理 | [反向代理](/use-cases/remote-access/expose-internal-domain) |
 
 ## 工作原理
@@ -154,11 +154,11 @@ NetBird 对等节点（运行 NetBird 客户端的设备）访问远程网络上
 
 ## 网络与路由
 
-NetBird 提供两种将流量路由到私有网络的方式：[网络](/manage/networks)（较新，推荐）和[路由](/manage/network-routes)（最初的实现，现已弃用）。现有的路由配置仍可继续工作，但除[出口节点](/use-cases/remote-access/exit-nodes)外，所有使用案例都已迁移到网络——新配置请使用网络。
+NetBird 提供两种将流量路由到私有网络的方式：[网络](/manage/networks)（较新，推荐）和[路由](/manage/network-routes)（最初的实现，现已弃用）。现有的路由配置仍可继续工作，但所有路由使用案例都已迁移到网络——新配置请使用网络。出口节点则有自己的[出口节点](/manage/exit-nodes)页面。
 
 **使用网络**处理所有路由场景——VPN 到站点、站点到 VPN 和站点到站点——提供引导式设置和按资源的访问策略。
 
-**仅在**出口节点，或需要通过禁用伪装来保留源 IP 时**使用路由**。旧的[使用路由实现站点到站点](/manage/network-routes/use-cases/site-to-site)方案仍可用于现有配置。
+**仅**在需要通过禁用伪装来保留源 IP 时**使用路由**。旧的[使用路由实现站点到站点](/manage/network-routes/use-cases/site-to-site)方案仍可用于现有配置。
 
 ### 场景支持
 
@@ -179,8 +179,8 @@ NetBird 提供两种将流量路由到私有网络的方式：[网络](/manage/n
 | 创建后编辑资源 | 是 | 否 |
 | 通配符域名 | 是 | 否 |
 | 伪装控制 | 始终开启 | 可配置 |
-| 出口节点支持 | 否 | 是 |
+| 出口节点支持 | 使用[出口节点](/manage/exit-nodes) | 旧版 `0.0.0.0/0` 路由，即将弃用 |
 
 ### 未来方向
 
-目标是将所有路由功能迁移到网络，以提供统一的体验。**路由现已弃用** —— 除[出口节点](/use-cases/remote-access/exit-nodes)外，所有使用案例都已迁移到网络，现有路由配置仍可继续工作。所有新配置请使用网络。
+目标是将所有路由功能迁移到网络，以提供统一的体验。**路由现已弃用** —— 所有路由使用案例都已迁移到网络，出口节点有了独立的[出口节点](/manage/exit-nodes)页面，现有路由配置仍可继续工作。所有新配置请使用网络。

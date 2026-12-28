@@ -103,7 +103,7 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 - 点击 `下一步` 进入 `程序` 选项卡。在安装和卸载字段中使用以下命令：
 
 - **安装命令：** `netbird_installer_0.43.0_windows_amd64.exe /S`
-- **卸载命令：** `"%ProgramFiles%\Netbird\netbird_uninstall.exe" /S`
+- **卸载命令：** `"%ProgramFiles%\NetBird\netbird_uninstall.exe" /S`
 
 <Note>
     上述命令假设使用 `/S` 标志指定静默模式的标准安装。如果您需要在不同路径安装 NetBird，请相应更改它们。从 v0.75.0 开始，安装程序不会创建机器范围的 UI 自启动条目。桌面应用按用户管理**登录时启动 NetBird UI**；当管理员需要禁止它时，请使用 [`disableAutostart` MDM 设置](/client/mdm-integration#disableAutostart)。
@@ -123,7 +123,7 @@ NetBird 通过提供基于 WireGuard 的覆盖网络和零信任网络访问能�
 - 点击 `下一步` 进入 `检测规则` 选项卡。Intune 允许您选择**使用自定义检测脚本**或**手动配置检测规则**。选择后者并配置如下：
 
 - **规则类型：** 文件
-- **路径：** `%ProgramFiles%\Netbird`
+- **路径：** `%ProgramFiles%\NetBird`
 - **文件或文件夹：** `netbird.exe`
 - **检测方法：** 文件或文件夹存在
 - **与 64 位客户端上的 32 位应用关联：** 否

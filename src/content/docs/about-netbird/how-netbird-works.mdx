@@ -16,18 +16,13 @@ NetBird 依赖四个组件——**客户端**应用程序、**管理**服务、*
 <strong>对等节点（Peer）</strong>是指连接到网络的机器或任何设备。
 它可以是运行在云端或本地的 Linux 服务器、个人笔记本电脑、手机，甚至是一台树莓派。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/about-netbird/high-level-dia.png" alt="高层架构图" className="imagewrapper-big"/>
-</p>
+<Diagram src="HighLevelArchitecture.png" light="HighLevelArchitecture-light.png" alt="NetBird 高层架构：客户端、管理服务、信令服务与中继服务" />
 
-当 NetBird 客户端在管理服务上安装并授权后，机器之间便通过加密的点对点 WireGuard 隧道直接互连，形成网状网络。
+在**全互联（full mesh）**网络中，每个对等节点都可以与所有其他对等节点连接。在下面的示例中，四个对等节点中的每一个都与其余三个建立了直接的 WireGuard 隧道，合起来共六条加密连接。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/about-netbird/mesh.png" alt="网状网络图" className="imagewrapper"/>
-</p>
+<Diagram src="PeerToPeerMesh.png" light="PeerToPeerMesh-light.png" alt="四个对等节点两两直连的全互联网状网络，共六条加密隧道" />
 
-虽然可以建立完整的网状网络，但这可能并非理想结果。
-在这种情况下，可以使用[组和访问控制](/manage/access-control/manage-network-access)来限制对某些机器的访问。
+你可以使用[组和访问控制](/manage/access-control/manage-network-access)来限制哪些对等节点可以相互连接。例如，可以只允许文件服务器访问数据库。
 
 现在让我们更详细地了解一下 NetBird 的各个组件。
 
@@ -55,9 +50,7 @@ NetBird 依赖四个组件——**客户端**应用程序、**管理**服务、*
 
 管理服务运行在 NetBird 管理的云中，也可以进行自托管。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/about-netbird/management.png" alt="管理架构图" className="imagewrapper-big"/>
-</p>
+<Diagram src="ManagementService.png" light="ManagementService-light.png" alt="管理服务架构图" />
 
 ## 客户端应用程序
 
@@ -95,9 +88,7 @@ Signal 唯一的职责是：
 * **充当对等节点的通知机制。** 在建立连接之前，对等节点需要找到彼此并交换最合适的连接候选。
 这是通过 Signal 完成的。连接建立后，Signal 便退出流程。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/about-netbird/signal.png" alt="信令架构图" className="imagewrapper-big"/>
-</p>
+<Diagram src="SignalAndStun.png" light="SignalAndStun-light.png" alt="信令与 STUN 架构图" />
 
 <Note>
     通过 Signal 发送的消息是**点对点加密**的，因此 Signal 无法看到内容。
@@ -111,9 +102,7 @@ NetBird Signal 与 [WebRTC](https://developer.mozilla.org/en-US/Web/API/WebRTC_A
 中继服务在 WebRTC 术语中是一个 [TURN 服务器](https://webrtc.org/getting-started/turn-server)。
 事实上，我们使用一个名为 [Coturn](https://github.com/coturn/coturn) 的开源实现。
 中继服务的目的是在无法建立直接点对点连接时，通过对等节点之间的流量中继来优雅地实现"Plan B"。不过，从 v0.29.0 开始，引入了一种新的基于 WebSocket 的中继，旨在取代之前的 TURN 中继（Coturn）。[更多信息](https://netbird.io/knowledge-hub/september-newsletter)。
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/about-netbird/relay.png" alt="中继架构图" className="imagewrapper-big"/>
-</p>
+<Diagram src="RelayService.png" light="RelayService-light.png" alt="中继服务架构图" />
 
 <Note>
     与 Signal 类似，由于 **WireGuard 点对点加密**，流经中继的流量无法被解密。

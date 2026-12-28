@@ -6,12 +6,12 @@ description: "NetBird 中文文档：安装、配置、管理与自托管指南�
 # 路由
 
 <Warning>
-路由已被弃用。除[出口节点](/use-cases/remote-access/exit-nodes)之外的所有用例都已迁移到[网络](/manage/networks)。所有新配置请使用网络。有关两种模型的并排比较，请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work)。
+路由已被弃用。所有路由用例都已迁移到[网络](/manage/networks)，出口节点则有了独立的[出口节点](/manage/exit-nodes)页面。所有新配置请使用网络。有关两种模型的并排比较，请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work)。
 </Warning>
 
 路由使您无需在每台设备上安装 NetBird 客户端，即可将对等节点的流量路由到私有网络。路由对等节点在您的 NetBird 网状网络与内部网络（LAN、VPC、数据中心）之间转发数据包。
 
-路由还支撑[出口节点](/use-cases/remote-access/exit-nodes)：一条默认路由（`0.0.0.0/0`），将其分发组中对等节点的所有互联网流量通过路由对等节点发送。该路由授予对路由对等节点可访问的任何网络的访问权限；有关如何使用 **阻止 LAN 访问** 来限制此权限，请参阅[出口节点指南](/use-cases/remote-access/exit-nodes#routing-peer)。
+出口节点过去是通过网络为 `0.0.0.0/0` 的路由配置的。这种方式即将弃用：现有路由目前仍可正常工作，新的出口节点则在[出口节点](/manage/exit-nodes)页面创建。要迁移已有的出口节点路由，请参阅[从网络路由迁移](/manage/exit-nodes/migrate-from-network-routes)。
 
 <p>
     <img src="https://docs.netbird.io/docs-static/img/manage/network-routes/concepts/netbird-network-routes.png" alt="路由示意图" className="imagewrapper-big"/>
@@ -317,7 +317,7 @@ root@srv.nb.test: Permission denied (publickey).
             description: '通过两端的路由对等节点连接两个网络',
         },
         {
-            href: '/use-cases/remote-access/exit-nodes',
+            href: '/manage/exit-nodes',
             name: '出口节点',
             description: '将所有互联网流量通过特定对等节点路由',
         },

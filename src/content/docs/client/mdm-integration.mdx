@@ -48,6 +48,7 @@ Linux 目前没有 MDM 通道。参见 [何时不使用 MDM 策略](#when-not-to
 | 让用户手动连接 | 将 [`disableAutoConnect`](#disableAutoConnect) 设为 `true` | 客户端以断开状态启动；用户点击 **连接** 或运行 `netbird up`。 |
 | 阻止 NetBird 应用登录时打开 | 将 [`disableAutostart`](#disableAutostart) 设为 `true` | 后台服务仍会运行。用户可以重新开启登录时启动，但应用下次启动时会再次关闭它。 |
 
+<a id="lock-the-client-app"></a>
 ### 锁定客户端应用
 
 | 你想做到 | 设置 | 须知 |
@@ -298,7 +299,7 @@ Windows 上每个键的注册表类型参见 [在 Windows 上强制实施设置]
 | `allowGroups` | string | 只允许列出的组连接到守护进程套接字。覆盖 `--allow-group`。空值会移除限制。在 macOS 上设置一个 `gid:<id>` 值。在 Windows 上设置逗号分隔的 `sid:<SID>` 值。参见 [将守护进程访问限制到某个组](/client/profile-ownership#restrict-daemon-access-to-a-group)。 |
 
 - **`disableUpdateSettings` 涵盖没有键对应的设置。** DNS、防火墙、接口和 SSH 子选项都没有自己的键，因此阻止用户更改它们的唯一方法就是只读模式。在设置了 `disableUpdateSettings: true` 的设备上，需要更改其中某项设置的管理员必须先解除策略。
-- **`disableNetworks` 加上出口节点会将设备固定到该出口节点。** 对于启用了 **自动应用** 的出口节点，出口节点会自动应用，用户无法取消选择。完整方法参见 [在受管设备上强制实施出口节点](/use-cases/remote-access/exit-nodes#enforcing-the-exit-node-on-managed-devices)，包括为什么策略必须在用户触碰出口节点开关之前到达设备。
+- **`disableNetworks` 加上出口节点会将设备固定到该出口节点。** 对于启用了 **自动应用** 的出口节点，出口节点会自动应用，用户无法取消选择。完整方法参见 [在受管设备上强制实施出口节点](/manage/exit-nodes/auto-apply-and-client-selection#enforce-an-exit-node-on-managed-devices)，包括为什么策略必须在用户触碰出口节点开关之前到达设备。
 
 ### 设备暴露键
 
@@ -434,6 +435,7 @@ Windows 上每个键的注册表类型参见 [在 Windows 上强制实施设置]
 | --- | --- | --- |
 | <span id="disableMetricsCollection"></span>`disableMetricsCollection` | boolean | 为未来的客户端遥测功能保留。与 `enableLocalMetrics` 无关。 |
 
+<a id="verifying-enforcement"></a>
 ## 验证强制实施
 
 在 Windows 和 macOS 上，可以询问守护进程它正在强制实施什么：
@@ -454,7 +456,7 @@ netbird debug config
 
 如果你发送的某个键不在该数组中，说明策略没有到达设备，或使用了客户端无法识别的名称。
 
-`netbird debug config` 在你运行时读取策略文件，因此会立即显示变化。守护进程会在下一次重载（一分钟内）应用该变化，并记录：`MDM policy changed: added=[...] removed=[...] changed=[...]`，在客户端连接时随后还会记录 `MDM policy changed; restarting engine to apply new configuration`。这些行才是策略被强制实施（而不只是被下发）的确认。客户端日志在每次重载时也会记录相同信息：一行 `MDM enrolled with N managed key(s): [...]`，以及为每个被覆盖的设置记录一行 `MDM override <key> = <value>`，机密已被脱敏。在 macOS 上日志为 `/var/log/netbird/client.log`，在 Windows 上为 `C:\ProgramData\Netbird\client.log`。
+`netbird debug config` 在你运行时读取策略文件，因此会立即显示变化。守护进程会在下一次重载（一分钟内）应用该变化，并记录：`MDM policy changed: added=[...] removed=[...] changed=[...]`，在客户端连接时随后还会记录 `MDM policy changed; restarting engine to apply new configuration`。这些行才是策略被强制实施（而不只是被下发）的确认。客户端日志在每次重载时也会记录相同信息：一行 `MDM enrolled with N managed key(s): [...]`，以及为每个被覆盖的设置记录一行 `MDM override <key> = <value>`，机密已被脱敏。在 macOS 上日志为 `/var/log/netbird/client.log`，在 Windows 上为 `C:\ProgramData\NetBird\client.log`。
 
 在 iOS 和 Android 上没有 CLI。iOS 参见 [在设备上验证](/manage/peers/mdm-deployment/ios-mdm-policy#verifying-on-a-device)，Android 参见 [用户看到的内容](/manage/peers/mdm-deployment/android-mdm-policy#what-a-user-sees)。
 

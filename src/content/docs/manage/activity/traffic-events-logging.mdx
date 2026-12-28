@@ -27,9 +27,7 @@ NetBird 既可作为对等节点到对等节点（p2p）的覆盖网络，也可
 当两个对等节点直接连接（p2p）时，NetBird 会在两个对等节点上捕获并记录该连接的流量事件。
 例如，如果用户通过浏览器和端口 443 从笔记本电脑访问内部 CRM 服务器，NetBird 会在用户机器和 CRM 服务器上都记录该连接的流量事件。如果连接被阻止，例如存在限制访问 CRM 服务器的[策略](/manage/access-control/manage-network-access#managing-policies)，NetBird 会在拒绝连接的对等节点上记录被阻止的事件。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/p2p-traffic-events.png" alt="流量事件 p2p 示意图" className="imagewrapper-big"/>
-</p>
+<Diagram src="TrafficEventsPeerToPeer.png" light="TrafficEventsPeerToPeer-light.png" alt="点对点流量事件示意图" />
 
 #### 成功的 P2P 连接事件
 
@@ -67,9 +65,7 @@ NetBird 通过聚合相关事件并以清晰、有组织的方式呈现，帮助
 
 CRM 服务器连接场景的一个稍作修改的例子是：不在 CRM 服务器上运行 NetBird 客户端，而是使用[网络功能](/manage/networks)为 CRM 服务器创建一个网络资源。在这种情况下，如果用户通过浏览器和端口 443 从笔记本电脑访问内部 CRM，NetBird 会在用户机器和将连接路由到 CRM 服务器的路由对等节点上都记录该连接的流量事件。如果连接被阻止，NetBird 会在路由对等节点上记录被阻止的事件。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/activity/traffic-events-logging/routed-traffic-events.png" alt="流量事件路由示意图" className="imagewrapper-big"/>
-</p>
+<Diagram src="TrafficEventsRouted.png" light="TrafficEventsRouted-light.png" alt="经路由的流量事件示意图" />
 
 #### 成功的对等节点到网络资源事件
 

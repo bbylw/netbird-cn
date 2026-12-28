@@ -826,7 +826,7 @@ netbird version
 
 守护进程设置（如 `--disable-profiles` 或 `--allow-group`）仅是 `install` 和 `reconfigure` 的标志。`start`、`stop`、`restart`、`status` 和 `uninstall` 作用于已安装的服务，并会以 `unknown flag` 拒绝它们。
 
-`service.json` 存储在状态目录中：Linux 和 macOS 上为 `/var/lib/netbird`，FreeBSD 上为 `/var/db/netbird`，Windows 上为 `%ProgramData%\Netbird`。如果某个服务使用自定义的 `NB_STATE_DIR`，请在为其运行 `install`、`reconfigure` 或 `reset-params` 时设置相同的变量，例如 `sudo NB_STATE_DIR=/opt/netbird netbird service reset-params --service custom-name`。否则，该命令会读取或删除默认状态目录中的 `service.json`。
+`service.json` 存储在状态目录中：Linux 和 macOS 上为 `/var/lib/netbird`，FreeBSD 上为 `/var/db/netbird`，Windows 上为 `%ProgramData%\NetBird`。如果某个服务使用自定义的 `NB_STATE_DIR`，请在为其运行 `install`、`reconfigure` 或 `reset-params` 时设置相同的变量，例如 `sudo NB_STATE_DIR=/opt/netbird netbird service reset-params --service custom-name`。否则，该命令会读取或删除默认状态目录中的 `service.json`。
 
 ### service install
 安装守护进程服务。最简形式为：
@@ -846,7 +846,7 @@ sudo netbird service install --config /opt/netbird/config.json
 `service install` 和 `service reconfigure` 接受相同的标志。使用 `reconfigure` 时，未指定的标志会保留其已保存的值。
 ```shell
       --allow-group strings       Restricts the daemon control socket and the JSON socket to the given group.
-  -c, --config string             Overrides the default profile file location (default "/var/lib/netbird/default.json", "%ProgramData%\Netbird\default.json" on Windows)
+  -c, --config string             Overrides the default profile file location (default "/var/lib/netbird/default.json", "%ProgramData%\NetBird\default.json" on Windows)
       --disable-networks          Disables network selection.
       --disable-profiles          Disables profiles feature.
       --disable-update-settings   Disables update settings feature.
@@ -966,14 +966,14 @@ netbird debug for 5m
 
 输出类似于：
 ```
-Netbird up
+NetBird up
 Log level set to trace.
-Netbird down
-Netbird up
+NetBird down
+NetBird up
 Remaining time: 00:00:01
 Duration completed
 Creating debug bundle...
-Netbird down
+NetBird down
 Log level restored to INFO
 /tmp/netbird.debug.3162242909.zip
 ```

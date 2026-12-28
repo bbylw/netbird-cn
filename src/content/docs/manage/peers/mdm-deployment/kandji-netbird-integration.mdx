@@ -71,7 +71,7 @@ mkdir -p /var/log/netbird/
         echo "NetBird has been installed with Brew. Please use Brew to update the package."
         exit 1
     fi
-    osascript -e 'quit app "Netbird"' || true
+    osascript -e 'quit app "NetBird"' || true
     $NETBIRD_BIN service stop || true
 
     echo "Preinstall complete"
@@ -120,7 +120,7 @@ mkdir -p /usr/local/bin/
     $NETBIRD_BIN up --hostname YOUR_CUSTOM_HOSTNAME_HERE
     open $APP
 
-    echo "Finished Netbird installation successfully"
+    echo "Finished NetBird installation successfully"
     exit 0 # all good
 } &> $LOG_FILE
 ```

@@ -58,9 +58,7 @@ NetBird 对等节点无需开放入站端口。它们通过 HTTPS（TCP 端口 4
 - <strong>HTTPS（TCP/443）</strong>：用于控制平面通信的安全 Web 协议
 - <strong>STUN/TURN（UDP）</strong>：用于 NAT 穿越的协议，帮助对等节点穿过防火墙和路由器建立连接
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/about-netbird/high-level-dia.png" alt="展示管理、信令和中继服务的 NetBird 架构图" className="imagewrapper-big"/>
-</p>
+<Diagram src="HighLevelArchitecture.png" light="HighLevelArchitecture-light.png" alt="NetBird 高层架构：客户端、管理服务、信令服务与中继服务" />
 
 <Note>
 - 有关 NetBird 云版所需的出站端口列表，请参阅[端口与防火墙](/about-netbird/ports-and-firewalls#network-firewall-ports)
@@ -517,9 +515,7 @@ DNS 故障是“NetBird 坏了”这类抱怨的最常见原因。对于每个�
 - 能够访问一个或多个内部子网（例如 `10.10.0.0/16`）
 - 在[网络](/manage/networks)或[网络路由](/manage/network-routes)配置中被选为路由对等节点
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/networks/networks-overview.png" alt="覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点。路由对等节点上的访问策略允许访问 TCP 5432 上的数据库、TCP 443 上的 Web 应用和 TCP/UDP 3389 上的 RDP 工作站；没有策略的打印机无法访问。" className="imagewrapper-big"/>
-</p>
+<Diagram src="RoutingPeerPrivateNetwork.png" light="RoutingPeerPrivateNetwork-light.png" alt="网络资源与访问策略示意图" />
 
 ### 5.2 使用路由对等节点时的流量方向
 
@@ -537,9 +533,7 @@ NetBird 网络访问策略是单向的。它们允许流量从 NetBird 对等节
 
 借助网络和域名资源，NetBird 既可以路由 IP 范围（如 `10.10.0.0/16`），也可以路由基于 DNS 的资源（如 `*.corp.internal`），并且可以通过路由对等节点转发 DNS 查询。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/dns/netbird-dns-diagram.png" alt="NetBird 通过路由对等节点进行 DNS 解析" className="imagewrapper-big"/>
-</p>
+<Diagram src="DnsQueryRouting.png" light="DnsQueryRouting-light.png" alt="NetBird 通过路由对等节点进行 DNS 解析" />
 
 通用规则：
 

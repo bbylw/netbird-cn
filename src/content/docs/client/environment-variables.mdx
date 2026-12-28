@@ -179,7 +179,7 @@ sudo ip -6 rule del not from all fwmark 0x1bd00 lookup netbird priority 110
 |---|---|---|
 | `NB_DISABLE_PROFILE_OWNERSHIP` | Linux、macOS、Windows、FreeBSD | 设为 `true` 可关闭 [配置文件所有权](/client/profile-ownership)。所有已识别的本地用户都可以使用所有配置文件并控制所有连接。仅适用于单用户设备或遗留场景。 |
 | `NB_DISABLE_DEFAULT_PROFILE_CLAIM` | Linux、macOS、Windows、FreeBSD | 设为 `true` 可停止 [自动认领](/client/profile-ownership#automatic-claims) 默认配置文件。此后默认配置文件在管理员运行 `netbird profile claim` 之前没有所有者。 |
-| `NB_STATE_DIR` | 全部 | 覆盖客户端存储持久状态文件（配置、state.json、WireGuard 密钥）的目录。默认为 Linux/macOS 上的 `/var/lib/netbird`、FreeBSD 上的 `/var/db/netbird`、Windows 上的 `%PROGRAMDATA%\Netbird`。 |
+| `NB_STATE_DIR` | 全部 | 覆盖客户端存储持久状态文件（配置、state.json、WireGuard 密钥）的目录。默认为 Linux/macOS 上的 `/var/lib/netbird`、FreeBSD 上的 `/var/db/netbird`、Windows 上的 `%PROGRAMDATA%\NetBird`。 |
 | `NB_DNS_STATE_FILE` | 全部 | 覆盖客户端状态文件（`state.json`）的路径。尽管名称如此，它并非 DNS 专用：它存储所有关闭/恢复状态，包括 DNS 设置、SSH 配置、路由和自动更新进度。默认路径按配置文件划分（例如默认配置文件为 `/var/lib/netbird/state.json`）。设置此项会绕过按配置文件的状态隔离。主要由嵌入式客户端 API（`embed.Options.StatePath`）使用。 |
 | `NB_ROSENPASS_LOG_LEVEL` | 全部 | Rosenpass 后量子密钥交换子进程的日志级别。可接受的值：`debug`、`info`、`warn`、`error`（默认：`info`）。与主客户端日志级别分开。 |
 | `NB_ENABLE_PQ_MLKEM` | Linux、macOS、Windows、FreeBSD | 设为 `true` 可启用实验性的 ML-KEM 后量子密钥交换。默认 `false`。覆盖 `netbird up --enable-pq-mlkem` 保存的设置；MDM 策略会覆盖它。优先于 Rosenpass。参见 [ML-KEM](/client/post-quantum-key-exchange#ml-kem)。 |

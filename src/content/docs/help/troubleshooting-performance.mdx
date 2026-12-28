@@ -107,7 +107,7 @@ iperf3 -c 100.92.0.5 -R
 **方向很重要。** `iperf3 -c` 测量你的**上传**，`-R` 测量你的**下载**。请分别与那一侧的互联网套餐比较。如果某用户在“300 下行、20 上行”的家庭套餐下，通过隧道看到约 20 的上行和 90 多的下行，说明隧道已尽职，上限来自套餐，而不是 NetBird。
 
 <Note>
-**出口节点。** 当所有流量都经过[出口节点](/use-cases/remote-access/exit-nodes)时，你的**下载受出口节点上传带宽限制**，而且整个流量在单个 CPU 核心上的一条隧道中传输。缓慢的出口节点或带宽很小的出口节点会限制其后面的所有人。请参阅[性能预期](/use-cases/remote-access/exit-nodes#performance-expectations)。
+**出口节点。** 当所有流量都经过[出口节点](/manage/exit-nodes)时，你的**下载受出口节点上传带宽限制**，而且整个流量在单个 CPU 核心上的一条隧道中传输。缓慢的出口节点或带宽很小的出口节点会限制其后面的所有人。请参阅[出口节点性能](/manage/exit-nodes/security-dns-and-performance#performance)。
 </Note>
 
 ### 速度不等于响应速度
@@ -206,7 +206,7 @@ NetBird 默认发送保守的数据包大小（MTU，即它发送的最大数据
             description: '每个对等节点的实测吞吐量、调节手段和数据中心中的巨型帧。',
         },
         {
-            href: '/use-cases/remote-access/exit-nodes',
+            href: '/manage/exit-nodes/security-dns-and-performance',
             name: '出口节点',
             description: '为什么出口节点速度受单条隧道限制并受该节点制约。',
         },

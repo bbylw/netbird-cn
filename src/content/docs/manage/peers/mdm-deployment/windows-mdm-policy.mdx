@@ -60,7 +60,7 @@ reg query HKLM\Software\Policies\NetBird
 netbird debug config
 ```
 
-`reg query` 显示 Intune 写入的值。在 `netbird debug config` 中，`mDMManagedFields` 数组列出客户端读取的策略中的每个设置；对于用户设备基线，它包含 `disableProfiles`、`disableUpdateSettings` 和 `managementURL`。位于 `C:\ProgramData\Netbird\client.log` 的客户端日志在客户端应用更改后有一行 `MDM policy changed: added=[...]`。更多信息请参阅[验证强制实施](/client/mdm-integration#verifying-enforcement)。
+`reg query` 显示 Intune 写入的值。在 `netbird debug config` 中，`mDMManagedFields` 数组列出客户端读取的策略中的每个设置；对于用户设备基线，它包含 `disableProfiles`、`disableUpdateSettings` 和 `managementURL`。位于 `C:\ProgramData\NetBird\client.log` 的客户端日志在客户端应用更改后有一行 `MDM policy changed: added=[...]`。更多信息请参阅[验证强制实施](/client/mdm-integration#verifying-enforcement)。
 
 ### 如果无法导入模板：自定义 OMA-URI
 

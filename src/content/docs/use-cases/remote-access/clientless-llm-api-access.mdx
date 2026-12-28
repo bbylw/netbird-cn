@@ -23,9 +23,7 @@ description: "让客户或合作伙伴等第三方在固定 HTTPS URL 上访问�
 
 代理可以通过两种方式访问你的 API：
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/reverse-proxy-diagram.png" alt="反向代理流量示意图，显示用户经由 TLS 到代理服务，再通过 WireGuard 隧道直接到 NetBird 对等节点，或经路由对等节点到网络资源" className="imagewrapper-big"/>
-</p>
+<Diagram src="ReverseProxy.png" light="ReverseProxy-light.png" alt="反向代理流量示意图：用户通过 TLS 连接到代理服务，经 WireGuard 隧道到达 NetBird 对等节点，或经由路由对等节点到达网络资源" />
 
 1. **通过对等节点。** API 主机运行 NetBird 客户端。本指南采用这种方式。
 2. **通过网络资源。** API 主机不运行 NetBird 客户端，由同一局域网内的路由对等节点（运行 NetBird 的对等节点）将流量转发给它。在第 2 步之前，请先创建一个[网络](/manage/networks)，将 API 主机作为资源，并将该对等节点设为它的路由对等节点。

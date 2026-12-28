@@ -1,33 +1,36 @@
 ---
 title: "NetBird REST API"
-description: "NetBird 中文文档：安装、配置、管理与自托管指南。"
+description: "使用 NetBird REST API 从你的应用程序和脚本中管理用户、对等节点、网络和访问策略。"
 ---
-
-export const description =
-  '全面了解 NetBird 公共 API 的一切。'
 
 # NetBird REST API
 
-使用 NetBird 公共 API，从您的应用程序或脚本中管理用户、对等节点、网络规则等，从而自动化您的网状网络配置。 {{ className: 'lead' }}
+从你的应用程序和脚本中管理用户、对等节点、网络和访问策略。
 
 <div className="not-prose mb-16 mt-6 flex gap-3">
-  <Button href="/api/guides/quickstart" arrow="right" children="快速开始" />
+  <Button href="/ipa/guides/quickstart" arrow="right" children="快速开始" />
 </div>
 
-## 入门指南 {{ anchor: false }}
+## 入门指南
 
-首先，建议创建一个[服务用户](/manage/public-api#creating-a-service-user)，稍后可使用该用户与 NetBird API 通信。
-要向我们的 API 发送请求，您需要在每个请求上进行[身份验证](/ipa/guides/authentication)。这可以通过身份提供者签发的 Bearer 令牌，或在 NetBird 控制台中创建[个人访问令牌](/ipa/guides/authentication#using-personal-access-tokens)来实现。{{ className: 'lead' }}
+使用身份提供者签发的 Bearer 令牌或[个人访问令牌](/ipa/guides/authentication#using-personal-access-tokens)对每个请求进行[身份验证](/ipa/guides/authentication)。对于同一账户内的自动化，我们建议创建一个[服务用户](/manage/public-api#creating-a-service-user)。
 
-<div className="not-prose">
-  <Button
-    href="/manage/public-api#creating-an-access-token"
-    variant="text"
-    arrow="right"
-    children="获取您的个人访问令牌"
-  />
-</div>
+要在 NetBird 云版上列出你的对等节点，请[创建一个访问令牌](/manage/public-api#creating-an-access-token)，并替换下例中的 `<TOKEN>`。
+
+<CodeGroup tag="GET" label="/api/peers">
+
+```bash {{ title: 'cURL' }}
+curl -X GET https://api.netbird.io/api/peers \
+  -H 'Accept: application/json' \
+  -H 'Authorization: Token <TOKEN>'
+```
+
+</CodeGroup>
+
+## 指南
 
 <Guides />
+
+## 资源
 
 <Resources />

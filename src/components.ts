@@ -16,6 +16,7 @@ import Button from "./components/netbird/Button.astro";
 import Badge from "./components/netbird/Badge.astro";
 import CodeGroup from "./components/netbird/CodeGroup.astro";
 import Col from "./components/netbird/Col.astro";
+import Diagram from "./components/netbird/Diagram.astro";
 import Misc from "./components/netbird/Misc.astro";
 import Note from "./components/netbird/Note.astro";
 import Properties from "./components/netbird/Properties.astro";
@@ -34,6 +35,7 @@ export const components = {
   CardGrid,
   CodeGroup,
   Col,
+  Diagram,
   Guides: Misc,
   HashRedirect: Misc,
   Note,

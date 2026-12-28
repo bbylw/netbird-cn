@@ -1,0 +1,30 @@
+---
+/**
+ * Theme-aware diagram image.
+ *
+ * Diagrams live in the upstream docs asset directory, with a light-theme export
+ * next to the default (dark) one. Both images render and CSS shows the one that
+ * matches the site theme; the hidden lazy image is skipped by the browser.
+ */
+interface Props {
+  src: string;
+  light?: string;
+  alt?: string;
+}
+
+const { src, light, alt = "" } = Astro.props;
+const base = "https://docs.netbird.io/docs-static/img/diagrams/";
+---
+
+<p class="nb-diagram">
+  {
+    light ? (
+      <>
+        <img class="nb-diagram-light" src={base + light} alt={alt} loading="lazy" decoding="async" />
+        <img class="nb-diagram-dark" src={base + src} alt={alt} loading="lazy" decoding="async" />
+      </>
+    ) : (
+      <img src={base + src} alt={alt} loading="lazy" decoding="async" />
+    )
+  }
+</p>

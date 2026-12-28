@@ -34,13 +34,11 @@ NetBird 提供两种配置路由对等节点的方式。两者都在积极维护
 **[路由](/manage/network-routes)（旧版，已弃用）**
 - 分发组和 ACL 组分别配置。
 - ACL 组是可选的，这意味着没有 ACL 组的路由会向分发组中的每个对等节点授予对目标 CIDR 不受限制的访问。
-- 如今仅在[出口节点](/use-cases/remote-access/exit-nodes)设置中需要。其他一切（包括[站点到站点](/use-cases/remote-access/site-to-site)）请使用网络。
+- 仅为兼容现有配置而保留。新的路由配置请使用网络（包括[站点到站点](/use-cases/remote-access/site-to-site)），出口节点请使用[出口节点](/manage/exit-nodes)。
 
 ## 思维模型：流量如何流动
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/networks/networks-overview.png" alt="覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点。路由对等节点上的访问策略允许 TCP 5432 上的数据库、TCP 443 上的 Web 应用以及 TCP/UDP 3389 上的 RDP 工作站；没有策略的打印机不可达。" className="imagewrapper-big"/>
-</p>
+<Diagram src="RoutingPeerPrivateNetwork.png" light="RoutingPeerPrivateNetwork-light.png" alt="网络资源与访问策略：覆盖网络上的三个 NetBird 对等节点通过 WireGuard 隧道连接到私有网络中的路由对等节点，策略只允许访问数据库的 TCP 5432、Web 应用的 TCP 443 和 RDP 工作站的 TCP/UDP 3389，未配置策略的打印机不可达" />
 
 下面的演练描述的是 **Linux 内核模式**路径，其中转发和防火墙通过 `nftables` / `iptables` 在内核中完成。在其他平台上，NetBird 在用户空间过滤器中执行相同的逻辑步骤，但实现方式不同。
 
@@ -50,6 +48,7 @@ NetBird 提供两种配置路由对等节点的方式。两者都在积极维护
 4. 如果启用了伪装（默认），路由对等节点会在数据包离开前将源 IP SNAT 为其自身的 LAN 侧地址。禁用伪装时，原始 NetBird IP 被保留，目标网络必须通过将返回流量路由回路由对等节点。
 5. 回复沿反向路径返回。路由对等节点上的有状态防火墙跟踪已建立的连接，因此返回流量不需要显式策略。
 
+<a id="requirements"></a>
 ## 要求
 
 ### 操作系统
@@ -98,6 +97,7 @@ netbird service reconfigure --service-env NB_ENABLE_LOCAL_FORWARDING=true
 
 路由对等节点必须对其所服务的资源具有直接网络可达性。这是云环境中部署失败的最常见原因：对等节点最终落在错误的子网、错误的安全组中，或位于 VPC 对等边界的错误一侧。
 
+<a id="high-availability"></a>
 ## 高可用性
 
 多个路由对等节点可以服务于同一网络或路由。每个使用该网络的对等节点（例如用户的笔记本）会选择其中一个路由对等节点，并将该网络的所有流量通过它发送，直到某种原因导致切换。您在控制台中为每个路由对等节点分配的**跃点数**是主要控制手段。
@@ -108,6 +108,7 @@ netbird service reconfigure --service-env NB_ENABLE_LOCAL_FORWARDING=true
 本节描述 NetBird v0.82.0 及更高版本。较早的客户端仅在建立到路由对等节点的连接时测量一次延迟。它们还会在与路由对等节点的连接回退到中继时立即切换到另一个路由对等节点，并且延迟差异达到 10 ms 或更多时也会切换，因此在启用伪装时更频繁地重置连接。
 </Note>
 
+<a id="how-a-peer-picks-a-routing-peer"></a>
 ### 对等节点如何选择路由对等节点
 
 对等节点按以下顺序比较它可以使用的路由对等节点：
@@ -221,9 +222,7 @@ sudo netbird service reconfigure --service-env NB_HA_RELAYED_SWITCH_DELAY=60s
 - **转发链。** 被*穿过*对等节点路由到后端资源的数据包。网络资源策略（网络）和 ACL 组（路由）在此应用。
 - **输入链。** 目标为路由对等节点自身 IP 的数据包。[对等节点到对等节点策略](/manage/access-control/manage-network-access)在此应用。
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/networks/through-or-to-the-routing-peer.png" alt="两条路径对比。穿过路由对等节点：在转发链中评估的网络资源策略允许客户端访问路由对等节点后方 TCP 443 上的 Web 应用。到达路由对等节点：在输入链中评估的对等节点到对等节点策略允许客户端访问路由对等节点 NetBird IP 上 TCP 22 的 SSH。" className="imagewrapper-big"/>
-</p>
+<Diagram src="RoutingPeerThroughOrTo.png" light="RoutingPeerThroughOrTo-light.png" alt="两条路径对比：穿过路由对等节点（转发链中的网络资源策略）与到达路由对等节点本身（输入链中的对等节点到对等节点策略）" />
 
 如果用户既需要访问路由对等节点**后方**的资源，**又**需要访问运行在路由对等节点本身上的服务（Pi-hole、监控、跳板机 SSH），则每种策略都需要一条。
 
@@ -286,18 +285,19 @@ sudo netbird service reconfigure --service-env NB_HA_RELAYED_SWITCH_DELAY=60s
 
 ## 出口节点模式
 
-出口节点是带有 `0.0.0.0/0` 路由的路由对等节点。分配的分发组中对等节点的互联网流量通过该节点出口。
+一个[出口节点](/manage/exit-nodes)是一组带有 `0.0.0.0/0` 路由的路由对等节点。出口节点访问控制策略中来源对等节点的互联网流量通过这些对等节点出口。
 
 细节：
 
-- 当客户端对等节点没有 NetBird IPv6 地址时，会阻止 IPv6 以防隧道外泄漏。当为客户端对等节点启用 IPv6 时，管理服务会添加匹配的 `::/0` 路由，IPv6 互联网流量也会经过出口节点。
-- 默认启用伪装，实际中也是必需的。
-- 出口节点正常工作所需的最小策略是从源组到路由对等节点组的 ICMP。
-- 自动应用控制客户端是自动使用出口节点（v0.55.0+）还是仅在手动选择时使用。
-- 设置匹配域为 `ALL` 的 DNS 服务器以防止基于 DNS 的位置泄漏。无论如何，本地 DNS 服务器可能无法从出口节点访问。
-- `0.0.0.0/0` 路由会暴露出口节点可访问的任何网络，包括其本地 LAN，而不仅仅是互联网。
+- 访问权限仅由目标为出口节点的策略决定，无需为路由对等节点单独配置策略。
+- 伪装始终开启。
+- 出口节点的对等节点与其他路由对等节点一样按 metric 排序：metric 不同时形成主用与故障转移，metric 相等时选择最近的对等节点。
+- 自动应用控制客户端是自动使用出口节点（v0.55.0+），还是仅在用户选择时使用。
+- 当客户端对等节点启用 IPv6 时，管理服务会添加一条匹配的 `::/0` 路由，IPv6 互联网流量也会经过出口节点。当客户端对等节点没有 NetBird IPv6 地址时，IPv6 会被阻止，以防隧道外泄漏。
+- 设置匹配所有域名的 DNS 服务器，以防基于 DNS 的位置泄漏。无论如何，本地 DNS 服务器都可能无法从出口节点访问。
+- `0.0.0.0/0` 路由会暴露出口节点能到达的任何网络，包括其本地 LAN，而不仅仅是互联网。
 
-有关设置步骤和限制出口节点暴露范围的方法（阻止 LAN 访问、网络隔离），请参阅[为互联网流量配置出口节点](/use-cases/remote-access/exit-nodes#routing-peer)。有关将出口节点与仅访问特定内部资源相结合，请参阅[出口节点后方的选择性内部访问](/use-cases/remote-access/exit-nodes#selective-internal-access-behind-an-exit-node)。
+有关设置步骤，请参阅[创建和管理出口节点](/manage/exit-nodes/create-and-manage)。有关限制出口节点暴露范围的方法（阻止 LAN 访问、网络隔离），请参阅[出口节点安全、DNS 与性能](/manage/exit-nodes/security-dns-and-performance#limit-what-an-exit-node-exposes)。有关将出口节点与仅访问特定内部资源相结合，请参阅[出口节点背后的选择性内部访问](/manage/exit-nodes/deployment-patterns#selective-internal-access-behind-an-exit-node)。
 
 ## 可观测性与故障排除
 
@@ -338,7 +338,7 @@ sudo netbird service reconfigure --service-env NB_HA_RELAYED_SWITCH_DELAY=60s
         {
             href: '/manage/network-routes',
             name: '路由',
-            description: '旧版路由对等节点功能，现已弃用——除出口节点外请使用网络',
+            description: '旧版路由对等节点功能，现已弃用——请使用网络，出口节点请使用出口节点页面',
         },
         {
             href: '/manage/network-routes/access-control',
@@ -351,7 +351,7 @@ sudo netbird service reconfigure --service-env NB_HA_RELAYED_SWITCH_DELAY=60s
             description: '何时启用或禁用路由上的源 IP 重写',
         },
         {
-            href: '/use-cases/remote-access/exit-nodes',
+            href: '/manage/exit-nodes',
             name: '出口节点',
             description: '将所有互联网流量通过受控位置路由',
         },

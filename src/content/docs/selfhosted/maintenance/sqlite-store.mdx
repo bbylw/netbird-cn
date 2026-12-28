@@ -13,7 +13,7 @@ SQLite 是 NetBird 管理服务的默认存储引擎。它不需要任何外部�
 
 ## SQLite 实体关系图
 
-要大致了解 SQLite 模式，请参阅下面的实体关系图（ERD）：
+下图给出 SQLite 模式中一组选定核心表的高层概览，基于 NetBird v0.86.0 的管理数据模型。它不是完整的模式。实线表示模型中声明的关联，从 `peers` 到 `group_peers` 的虚线是没有声明关联的概念性连接。图中不表示 SQLite 是否将这些关联作为外键强制执行。
 
 <p>
     <img src="https://docs.netbird.io/docs-static/img/selfhosted/sqlite-erd.png" alt="高层概览图" className="imagewrapper-big"/>
@@ -99,7 +99,7 @@ Flags:
   -h, --help             help for sqlite-migration
 
 Global Flags:
-      --log-file string    sets Netbird log path. If console is specified the the log will be output to stdout (default "/var/log/netbird/management.log")
+      --log-file string    sets NetBird log path. If console is specified the the log will be output to stdout (default "/var/log/netbird/management.log")
       --log-level string   (default "info")
 
 Use "netbird-mgmt sqlite-migration [command] --help" for more information about a command.

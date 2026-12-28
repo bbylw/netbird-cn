@@ -63,7 +63,7 @@ NetBird 企业版支持管理和信令的<strong>主动-主动高可用（HA）<
 
 如果你使用流量事件，管理池旁边还会运行两项服务：流接收器和流富化器。参见[部署流接收器和富化器](#deploy-the-flow-receiver-and-enricher)。
 
-这些资源池依赖以下共享基础设施：
+每个管理副本都会连接到 PostgreSQL、Redis 和 NATS。每个信令副本都连接到同一个 NATS 集群。
 
 - **NATS 集群：** 路由跨实例信令消息、分发动态配置（日志级别和速率限制），并承载流量事件流。必须有法定票数（quorum）。失去法定票数会停止跨实例信令。
 - **PostgreSQL HA 端点：** 存储持久管理数据，包括账户、对等节点、策略、OAuth 状态和集成。由运营方管理。NetBird 将其视为不透明的连接字符串，并期望故障转移在 DSN 之后透明发生。
@@ -71,49 +71,7 @@ NetBird 企业版支持管理和信令的<strong>主动-主动高可用（HA）<
 
 管理和信令池各自使用一个由负载均衡实例支撑的稳定 URL，因此增减其中一个实例的对等节点是透明的。中继池则通过每个实例自己的地址访问。
 
-```mermaid
-flowchart TB
-    Peers[NetBird Peers]
-
-    LBM[Load Balancer<br/>netbird.example.com]
-    LBS[Load Balancer<br/>signal.example.com]
-
-    subgraph Mgmt[Management pool: Enterprise]
-        M1[Management 1]
-        M2[Management 2]
-    end
-
-    subgraph Sig[Signal pool: Enterprise]
-        S1[Signal 1]
-        S2[Signal 2]
-    end
-
-    subgraph Rel[Relay pool]
-        R1[Relay us-1<br/>us-1.relay.example.com]
-        R2[Relay eu-1<br/>eu-1.relay.example.com]
-    end
-
-    subgraph NATSC[NATS cluster: 3 nodes with JetStream]
-        N1[nats-1]
-        N2[nats-2]
-        N3[nats-3]
-    end
-
-    PG[(PostgreSQL HA<br/>operator-managed)]
-    RD[(Redis HA endpoint<br/>operator-managed)]
-
-    Peers --> LBM
-    Peers --> LBS
-    Peers -.->|relay traffic, direct to each instance| R1 & R2
-
-    LBM --> M1 & M2
-    LBS --> S1 & S2
-
-    M1 & M2 --> PG
-    M1 & M2 --> RD
-    M1 & M2 --> NATSC
-    S1 & S2 --> NATSC
-```
+<Diagram src="HighAvailability.png" light="HighAvailability-light.png" alt="高可用部署架构：对等节点经负载均衡器访问管理与信令池，直连各中继实例，管理与信令共享 NATS 集群、PostgreSQL HA 与 Redis HA" />
 
 两个负载均衡器可以是独立的负载均衡器、同一个共享负载均衡器上的前端，或托管的负载均衡器资源。选择适合你基础设施的模式。管理和信令必须各自通过一个稳定 URL 访问，且至少有两个后端实例和一个能在数秒内故障转移的负载均衡器。
 

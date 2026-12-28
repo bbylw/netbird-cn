@@ -1,0 +1,103 @@
+---
+title: "自动应用与客户端选择"
+description: "NetBird 客户端如何获取出口节点、用户如何选择和取消选择出口节点，以及如何在受管设备上强制使用某个出口节点。"
+---
+
+# 自动应用与客户端选择
+
+出口节点会到达每一条指向它的策略所包含的来源对等节点。**自动应用**决定每台设备接下来会发生什么：是立即开始使用该出口节点，还是等用户自行开启。
+
+## 自动应用的工作方式
+
+- **开启自动应用**（默认）：对等节点在收到出口节点后，立即开始通过它路由互联网流量。用户无需做任何事，大多数人甚至不会察觉。
+- **关闭自动应用**：出口节点会出现在客户端的出口节点列表中，就像一个用户尚未加入的网络。在用户选择它之前，什么都不会改变。
+
+无论哪种情况，用户自己的选择都优先。取消选择了出口节点的用户，即使自动应用处于开启状态，也会保持不使用；选择了它的用户则会保持使用。自动应用只是设置每台设备上开关的初始位置，并不会锁住它。要阻止用户关闭出口节点，请参阅[在受管设备上强制使用出口节点](#enforce-an-exit-node-on-managed-devices)。
+
+你随时可以更改自动应用：使用出口节点页面 **自动应用** 列中的开关，或在编辑出口节点时进入**附加设置**选项卡。
+
+<Note>
+    自动应用要求使用该出口节点的对等节点运行 NetBird 客户端 v0.55.0 或更高版本。旧版客户端不会自动应用出口节点，需要用户自行选择。
+</Note>
+
+## 在客户端中选择出口节点
+
+客户端会以名称列出每个出口节点。
+
+在桌面应用中，打开 NetBird 菜单，在**出口节点**下选择出口节点。再次点击已选中的出口节点，或选择“无”，即可停止使用它。
+
+在命令行中，出口节点会与其他网络一起列出：
+
+```bash
+netbird networks ls
+```
+
+自动应用未开启的出口节点会显示为 `Not Selected`。使用 `--append` 按名称选择它，这样可以保留你已选择的其他网络（不加 `--append` 时，`select` 会替换之前的选择）；取消选择的方式相同：
+
+```bash
+netbird networks select --append "US Egress"
+netbird networks deselect "US Egress"
+```
+
+选择结果会保存在设备上，并在重启后保留。
+
+<a id="one-automatic-exit-node-per-device"></a>
+## 每台设备只自动应用一个出口节点
+
+请确保每台设备最多只收到一个开启自动应用的出口节点。当设备收到多个时，客户端只会开启其中一个：名称按字母顺序最靠前的那个。对等节点的 metric、延迟以及是否在线都不参与这一选择。如果该出口节点的对等节点全部离线，设备仍会保持选中它并失去互联网访问，即使另一个出口节点仍然可达。
+
+为避免这种情况：
+
+- 每个来源组只为一个出口节点开启自动应用，并让这些来源组互不重叠。同时属于两个来源组的对等节点会收到两个出口节点。
+- 其他出口节点在关闭自动应用的情况下提供，让用户可以手动切换。
+- 如果要为用户提供就近的对等节点或故障转移，请向同一个出口节点添加更多对等节点，而不是创建更多出口节点。metric 和最近对等节点选择只在一个出口节点内部的对等节点之间生效。请参阅[区域出口节点](/manage/exit-nodes/deployment-patterns#regional-exit-nodes)。
+
+<a id="enforce-an-exit-node-on-managed-devices"></a>
+## 在受管设备上强制使用出口节点
+
+自动应用会开启出口节点，但用户仍可在客户端中关闭它，或运行 `netbird networks deselect`。当公司设备必须通过出口节点发送互联网流量、且不允许用户选择退出时，可以把自动应用与 `disableNetworks` 客户端策略结合使用。设备上的 NetBird 守护进程会强制执行该策略并拒绝每一次网络选择，因此无法从客户端应用或 CLI 更改选择。
+
+示例继续使用 `Remote Workers` 组中的笔记本和 `US Egress` 出口节点。
+
+<Note>
+    `disableNetworks` MDM 键要求 NetBird 客户端 v0.73.0 或更高版本。`--disable-networks` 服务标志要求 v0.69.0 或更高版本。
+</Note>
+
+### 1. 保持自动应用开启
+
+按[创建和管理出口节点](/manage/exit-nodes/create-and-manage)所述，创建一个开启**自动应用**的出口节点，并配置一条从 `Remote Workers` 到该出口节点的策略。使用的组应当只包含必须使用该出口节点的设备。
+
+### 2. 锁定设备上的网络选择
+
+通过设备管理工具向设备下发 `disableNetworks: true`：Windows 上使用注册表策略或 Intune 配置文件，macOS 上使用配置描述文件。客户端如何应用策略请参阅 [MDM 集成](/client/mdm-integration)，有效负载格式请参阅 [Windows](/manage/peers/mdm-deployment/windows-mdm-policy)、[macOS](/manage/peers/mdm-deployment/macos-mdm-policy) 和 [iOS](/manage/peers/mdm-deployment/ios-mdm-policy) 页面。守护进程大约每分钟读取一次策略，因此无需重启 NetBird 即可生效。
+
+在没有 MDM 通道的 Linux 设备和服务器上，请在安装服务时设置该标志：
+
+```bash
+netbird service install --disable-networks
+```
+
+策略生效后，客户端应用中的“网络”和“出口节点”菜单会消失，守护进程也会拒绝选择命令：
+
+```bash
+netbird networks deselect all
+# Error: failed to deselect networks: network selection is disabled by the administrator
+```
+
+`disableUpdateSettings` 不能替代它：它只会把客户端设置变为只读，并不影响网络选择。`disableNetworks` 才是锁定出口节点的键。
+
+### 3. 在用户更改选择之前部署锁定
+
+用户的选择保存在设备上。如果用户在策略到达之前取消选择了出口节点，这一选择会继续优先于自动应用：策略会阻止新的选择，但不会清除已经保存的选择。请在出口节点之前、或与出口节点同时推出 `disableNetworks`。
+
+如果设备已经处于这种状态，请清除一次它保存的选择：停止 NetBird 服务，删除守护进程状态文件，然后重新启动服务。对于默认配置文件，该文件在 Linux 上是 `/var/lib/netbird/state.json`，在其他平台上是 NetBird 数据目录中的 `state.json`。对于其他配置文件，请删除该配置文件旁边的 `<profile-id>.state.json`。如果为该服务设置了 `NB_DNS_STATE_FILE`，则删除它指向的文件。客户端重新连接后，出口节点会自动应用。
+
+### 4. 验证
+
+在已锁定的设备上，`netbird networks ls` 不会返回列表，而是返回 `network selection is disabled by the administrator` 错误；设备的公网 IP（例如通过 `curl ifconfig.me` 查看）与出口节点主用对等节点的公网 IP 一致。要确认策略已经到达守护进程，请按[验证强制执行](/client/mdm-integration#verifying-enforcement)中的说明使用 `netbird debug config`。
+
+### 它能做什么、不能做什么
+
+`Remote Workers` 中的每台设备都会通过出口节点路由其互联网流量，任何用户都无法在设备上选择、取消选择或切换出口节点。
+
+但它并不会让隧道本身成为强制性的。用户仍然可以用 `netbird down` 断开 NetBird，拥有管理员权限的用户也可以停止或移除服务；NetBird 没有常开（always-on）或 kill-switch 模式。请通过操作系统来强制这一点：给用户分配标准账户，用 MDM 管理 NetBird 服务，并设计好策略，使断开 NetBird 的代价是失去对公司资源的访问。`disableUpdateSettings` 和 `disableProfiles` 键可以堵住重新配置客户端或切换到非受管配置文件的其他途径；请参阅[锁定客户端应用](/client/mdm-integration#lock-the-client-app)。

@@ -1,0 +1,110 @@
+---
+title: "出口节点"
+description: "将选定对等节点的互联网流量通过你网络中的一个或多个对等节点转发，并用访问控制策略决定谁能使用每个出口节点。"
+---
+
+# 出口节点
+
+出口节点把其他对等节点的互联网流量通过你网络中的一个或多个对等节点转发出去。流量从出口节点的公网 IP 地址离开互联网，而不是使用设备自身的连接。团队使用出口节点，为远程办公人员提供固定的出口 IP 以便加入允许列表；在外出差时让流量始终走可信网络；或者满足关于互联网流量出口位置的合规要求。
+
+出口节点在控制台中有独立页面，位于 **网络路由** > **出口节点**。每个出口节点都是一个具名对象，拥有自己的对等节点、设置和访问控制策略。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/exit-nodes-table.png" alt="出口节点页面列出 EU Egress 和 US Egress 两个出口节点，以及它们的状态、位置、对等节点、策略和自动应用设置" className="imagewrapper-big"/>
+</p>
+
+<Note>
+    出口节点过去是通过网络为 `0.0.0.0/0` 的网络路由来配置的。这种方式即将弃用。现有路由目前仍可正常工作，但请按照[从网络路由迁移](/manage/exit-nodes/migrate-from-network-routes)中的说明，把它们迁移到出口节点页面。
+</Note>
+
+要设置一个出口节点，请按照[创建和管理出口节点](/manage/exit-nodes/create-and-manage)操作。
+
+下面的截图展示了在[控制中心](/manage/control-center)的组视图中完成配置后的样子。`Remote Workers` 组通过 `US Egress Access` 策略连接到位于美国的 `US Egress` 出口节点。该出口节点有两个对等节点，因此其中一个离线时，流量会故障转移到另一个。
+
+<p>
+    <img src="https://docs.netbird.io/docs-static/img/manage/exit-nodes/control-center-us-egress-ha.png" alt="NetBird 控制台的控制中心组视图：Remote Workers 组通过 US Egress Access 策略连接到位于美国的出口节点 US Egress，该出口节点有 2 个对等节点" className="imagewrapper-big"/>
+</p>
+
+## 出口节点的工作原理
+
+一个出口节点由三部分组成：
+
+- **对等节点**：一个或多个转发互联网流量、并通过自身公网 IP 伪装流量的对等节点。一个对等节点最多只能属于一个出口节点。
+- **访问控制策略**：目标为出口节点的策略决定哪些对等节点可以使用它。策略的来源组就是流量将经过该出口节点的用户和设备。
+- **自动应用**：这些对等节点在收到出口节点后立即开始使用，还是等用户在 NetBird 客户端中自行选择后才使用。
+
+<Diagram src="ExitNodeFlow.png" light="ExitNodeFlow-light.png" alt="出口节点流量路径：Remote Workers 的默认路由经 US Egress 出口，主对等节点 us-central-egress-01（metric 100）不可用时故障转移到 us-central-egress-02（metric 200）" />
+
+当一个对等节点是某条指向已启用出口节点的已启用策略的来源时，NetBird 会通过该出口节点已启用的对等节点向它下发默认路由（`0.0.0.0/0`）。没有这样的策略，任何对等节点都无法使用该出口节点，即使出口节点本身已启用。
+
+### 对等节点、metric 与高可用
+
+出口节点的每个对等节点都有一个 1 到 9999 之间的 **metric** 和一个 **活跃** 开关。客户端优先使用 metric 最低的活跃对等节点；当它不可用时，再故障转移到下一个：
+
+- **metric 不同**时，形成主用与故障转移：所有客户端都使用 metric 最低的对等节点，直到它不可达。
+- **metric 相等**时，每台客户端会选择一个与它有直连的对等节点，并在其中选择延迟最低的，实际上就是最近的那个。请参阅[区域出口节点](/manage/exit-nodes/deployment-patterns#regional-exit-nodes)。
+
+拥有多个活跃对等节点的出口节点是高可用的，控制台会在 **高可用性** 列中以绿色显示对等节点数量。客户端如何选择和切换路由对等节点，请参阅[路由对等节点的工作方式](/manage/networks/how-routing-peers-work#high-availability)。
+
+### 访问控制
+
+出口节点的策略就是普通的[访问控制策略](/manage/access-control)，只是目标为出口节点。它们需要遵循一些规则：
+
+- 目标为出口节点的策略只能包含这一条规则。
+- 规则的协议和端口限制可以通过出口节点的流量。例如，只允许 TCP 端口 443 的规则会让对等节点通过出口节点访问 HTTPS 网站，而其他发往互联网的流量会在出口节点被丢弃。
+- 策略上的[状态检查](/manage/access-control/posture-checks)决定哪些来源对等节点能收到出口节点。你可以借此按位置或按网络开启或关闭出口节点，请参阅[部署模式](/manage/exit-nodes/deployment-patterns)。
+- 删除出口节点时，以它为目标的策略也会一并删除。
+
+### 自动应用
+
+**自动应用**默认开启。出口节点策略所允许的对等节点在收到出口节点后，会立即开始通过它路由互联网流量。关闭自动应用后，出口节点会出现在客户端的出口节点列表中，在用户选择它之前不会有任何变化。无论哪种情况，用户在客户端中自己做的选择都优先。请参阅[自动应用与客户端选择](/manage/exit-nodes/auto-apply-and-client-selection)。
+
+<a id="requirements"></a>
+## 要求
+
+| 要求 | 版本 |
+|---|---|
+| 为出口节点转发流量的对等节点上的 NetBird 客户端 | v0.36.6 或更高版本 |
+| 自动应用出口节点（自动应用）的 NetBird 客户端 | v0.55.0 或更高版本 |
+| 通过出口节点传输 IPv6 流量（`::/0`） | 出口节点的对等节点和客户端均为 v0.71.0 或更高版本 |
+
+任何能充当路由对等节点的平台都可以作为出口节点的对等节点：Linux、Windows、macOS、FreeBSD、Android、tvOS 和 Docker。生产环境通常选择 Linux，因为它使用内核态 WireGuard。请参阅[路由对等节点要求](/manage/networks/how-routing-peers-work#requirements)。
+
+出口节点遵循[用户角色](/manage/team/user-roles)中的**路由**权限：能查看或管理路由的用户，也能查看或管理出口节点。
+
+<Warning>
+    出口节点的默认路由匹配所有流量，而不仅仅是发往互联网的流量。使用出口节点的对等节点可以访问其出口对等节点能到达的任何网络，包括它们的本地 LAN。部署之前请阅读[安全、DNS 与性能](/manage/exit-nodes/security-dns-and-performance)。
+</Warning>
+
+## 开始使用
+
+<Tiles
+    title="出口节点"
+    items={[
+        {
+            href: '/manage/exit-nodes/create-and-manage',
+            name: '创建和管理出口节点',
+            description: '添加出口节点、对等节点和策略，以及后续的编辑、禁用或删除。',
+        },
+        {
+            href: '/manage/exit-nodes/auto-apply-and-client-selection',
+            name: '自动应用与客户端选择',
+            description: '客户端如何获取出口节点、用户如何选择，以及如何强制使用某个出口节点。',
+        },
+        {
+            href: '/manage/exit-nodes/deployment-patterns',
+            name: '部署模式',
+            description: '区域出口节点、按位置路由以及选择性内部访问。',
+        },
+        {
+            href: '/manage/exit-nodes/security-dns-and-performance',
+            name: '安全、DNS 与性能',
+            description: '限制出口节点暴露的范围、避免 DNS 泄漏、IPv6 与吞吐量预期。',
+        },
+        {
+            href: '/manage/exit-nodes/migrate-from-network-routes',
+            name: '从网络路由迁移',
+            description: '迁移原先以 0.0.0.0/0 网络路由方式配置的出口节点。',
+        },
+    ]}
+/>

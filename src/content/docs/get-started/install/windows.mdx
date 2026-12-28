@@ -74,7 +74,7 @@ netbird up --setup-key <SETUP KEY>
 
 ## 更新现有安装
 
-没有单独的更新包。同一个安装程序会就地升级现有安装：运行较新版本，它会替换已安装的版本，并将对等节点的注册和配置保留在 `C:\ProgramData\Netbird` 下。升级后无需重新运行 `netbird up` 或再次传入安装密钥。
+没有单独的更新包。同一个安装程序会就地升级现有安装：运行较新版本，它会替换已安装的版本，并将对等节点的注册和配置保留在 `C:\ProgramData\NetBird` 下。升级后无需重新运行 `netbird up` 或再次传入安装密钥。
 
 ```bash
 netbird_installer_<VERSION>_windows_amd64.exe /S
@@ -106,7 +106,7 @@ msiexec /i netbird_installer_<VERSION>_windows_amd64.msi /quiet /norestart /L*v 
 
 两种安装程序对降级的处理方式不同：
 
-- **MSI 拒绝降级。** 安装比已安装版本更旧的 MSI 不会有任何变化，并失败并提示 *"已安装较新版本的 NetBird"*。在静默模式下 `msiexec` 以 `1603` 退出，但 `1603` 是 Windows Installer 的通用致命错误代码，也可能因无关失败而触发，因此请通过 `/L*v` 日志而不是仅凭退出代码来确认疑似降级尝试。要回滚 MSI 安装，请卸载 NetBird 然后安装较旧的 MSI；卸载会保留 `C:\ProgramData\Netbird` 下的配置，因此对等节点会保留其身份。
+- **MSI 拒绝降级。** 安装比已安装版本更旧的 MSI 不会有任何变化，并失败并提示 *"已安装较新版本的 NetBird"*。在静默模式下 `msiexec` 以 `1603` 退出，但 `1603` 是 Windows Installer 的通用致命错误代码，也可能因无关失败而触发，因此请通过 `/L*v` 日志而不是仅凭退出代码来确认疑似降级尝试。要回滚 MSI 安装，请卸载 NetBird 然后安装较旧的 MSI；卸载会保留 `C:\ProgramData\NetBird` 下的配置，因此对等节点会保留其身份。
 - **EXE 不检查版本。** 它会移除现有的 EXE 安装并安装压缩包中的版本，即使该版本更旧，因此回滚 EXE 安装只需正常静默运行较旧的安装程序。
 
 ## 使用 SSO 登录运行 NetBird

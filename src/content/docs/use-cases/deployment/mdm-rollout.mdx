@@ -93,7 +93,7 @@ NetBird 使用三种 MDM 能力，不添加自己的代理：应用部署、托�
 - 策略模板：Windows 用 <a href="/docs-static/files/netbird.admx" download>netbird.admx</a> 和 <a href="/docs-static/files/netbird.adml" download>netbird.adml</a>，macOS 用 <a href="/docs-static/files/netbird-macos.mobileconfig" download>netbird-macos.mobileconfig</a>。
 
 <Warning>
-**找出用户已自行安装 NetBird 的笔记本。** 在 Windows 上，EXE 和 MSI 不会相互检测：向装有 EXE 的笔记本推送 MSI 会产生两个重叠的安装，而不是升级。请先卸载 EXE，或者改用 Intune 部署 EXE。无论哪种方式，对等节点在 `C:\ProgramData\Netbird` 中的注册都会在卸载后保留，因此用户无需重新注册。
+**找出用户已自行安装 NetBird 的笔记本。** 在 Windows 上，EXE 和 MSI 不会相互检测：向装有 EXE 的笔记本推送 MSI 会产生两个重叠的安装，而不是升级。请先卸载 EXE，或者改用 Intune 部署 EXE。无论哪种方式，对等节点在 `C:\ProgramData\NetBird` 中的注册都会在卸载后保留，因此用户无需重新注册。
 </Warning>
 
 ### 第 1 步：定义策略

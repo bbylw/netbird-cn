@@ -55,7 +55,7 @@ netbird up --disable-ipv6
 
 ### 出口节点
 
-当配置了出口节点路由（`0.0.0.0/0`）且对等节点支持 IPv6 时，管理服务会自动创建一条匹配的 `::/0` 路由。详见[出口节点](/use-cases/remote-access/exit-nodes#ipv6-support)。
+当对等节点使用出口节点且支持 IPv6 时，管理服务会在出口节点的 `0.0.0.0/0` 路由旁自动添加一条匹配的 `::/0` 路由。这对以 `0.0.0.0/0` 网络路由方式设置的出口节点同样适用。详情请查阅[出口节点 IPv6](/manage/exit-nodes/security-dns-and-performance#i-pv6)。
 
 ### 网络路由
 

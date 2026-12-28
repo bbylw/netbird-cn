@@ -309,6 +309,33 @@
   text-align: center;
 }
 
+/* Theme-aware diagrams: the upstream exports have a light and a dark variant.
+   Both render, and the site theme decides which one is shown. */
+.docs-content p.nb-diagram {
+  margin: 1.5rem 0;
+}
+
+.docs-content p.nb-diagram img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--nb-radius);
+  border: 1px solid var(--nb-border);
+  box-shadow: var(--nb-shadow-sm);
+}
+
+.docs-content p.nb-diagram .nb-diagram-dark {
+  display: none;
+}
+
+[data-mode="dark"] .docs-content p.nb-diagram .nb-diagram-light {
+  display: none;
+}
+
+[data-mode="dark"] .docs-content p.nb-diagram .nb-diagram-dark {
+  display: block;
+}
+
 .docs-content :where(a:not([class])) {
   color: var(--nb-foreground);
   text-decoration-line: underline;

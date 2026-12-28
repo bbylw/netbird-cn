@@ -273,9 +273,7 @@ docker run -d \
 
 使用 **代理集群** 目标（或在服务器/资源目标上启用 **直接上游**）时，服务仍然只能通过 NetBird 隧道访问，并且仍由组成员身份把关，但代理通过主机网络栈直接到达上游——代理与后端之间不需要 WireGuard 对等节点：
 
-<p>
-    <img src="https://docs.netbird.io/docs-static/img/manage/reverse-proxy/byop/netbird-only-direct-upstream-diagram.png" alt="使用直接上游的仅 NetBird 服务示意图：设备通过隧道连接到代理集群，管理服务检查组成员身份，代理通过主机网络栈直接到达后端服务而无需 WireGuard 对等节点" className="imagewrapper-big"/>
-</p>
+<Diagram src="ReverseProxyDirectUpstream.png" light="ReverseProxyDirectUpstream-light.png" alt="使用直接上游的仅 NetBird 服务示意图：设备经隧道连接到代理集群，管理服务检查组归属，代理直接通过主机网络栈访问后端服务，无需 WireGuard 对等节点" />
 
 NetBird 云版的共享集群目前不宣告 `Private`。运行你自己的 BYOP 集群是为云版账户启用私有服务的受支持方式。对于自托管，同样如此——代理必须在设置了该标志的情况下运行。
 
